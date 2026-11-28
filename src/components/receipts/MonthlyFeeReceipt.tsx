@@ -662,9 +662,9 @@ export default function MonthlyFeeReceipt({
           >
             CLOSE
           </button>
-          {student.receiptId && (
+          {officialReceiptId && (
             <a
-              href={`/api/feetrack/receipts/${encodeURIComponent(student.receiptId)}`}
+              href={`/api/feetrack/receipts/${encodeURIComponent(officialReceiptId)}`}
               target="_blank"
               rel="noreferrer"
               className="btn-ghost flex-1 font-sans tracking-wider text-center"

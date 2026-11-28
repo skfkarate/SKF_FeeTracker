@@ -68,6 +68,26 @@ describe("FeeTrack API cache and verification flow", () => {
     expect(after[0].monthStatus).toBe("Paid");
   });
 
+  it("ignores a stale in-flight fetch that settles after a forced refresh", async () => {
+    let resolveOld!: (response: Response) => void;
+    fetchMock
+      .mockImplementationOnce(
+        () => new Promise<Response>((resolve) => { resolveOld = resolve; }),
+      )
+      .mockResolvedValueOnce(jsonResponse(studentPayload("Paid")));
+
+    const stale = getStudents("MPSC", 5, true, 2027);
+    const verified = await getStudents("MPSC", 5, true, 2027);
+
+    resolveOld(jsonResponse(studentPayload("Pending")));
+    await stale;
+
+    const cached = await getStudents("MPSC", 5, false, 2027);
+    expect(verified[0].paid).toBe(true);
+    expect(cached[0].paid).toBe(true);
+    expect(cached[0].monthStatus).toBe("Paid");
+  });
+
   it("editMonthlyFee sends the scoped edit and invalidates cached students", async () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse(studentPayload("Pending")))
