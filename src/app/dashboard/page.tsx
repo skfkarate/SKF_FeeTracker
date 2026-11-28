@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Activity,
   AlertCircle,
@@ -23,6 +23,7 @@ import StatusPill from "@/components/ui/StatusPill";
 import { getDashboardStats, type DashboardStats } from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
 import { getDisplayName } from "@/lib/display-name";
+import { normalizeFeeYear } from "@/lib/fee-year";
 
 type BranchSummary = DashboardStats & {
   branch: "MPSC" | "Herohalli";
@@ -43,8 +44,19 @@ function greeting() {
   return "Good evening";
 }
 
-export default function DashboardPage() {
+function studentHref(branch: string, year: number, month: number) {
+  return `/students/${branch}?month=${month}&year=${year}`;
+}
+
+function DashboardContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const selectedYear = normalizeFeeYear(searchParams.get("year"));
+  const monthParam = searchParams.get("month");
+  const parsedMonth = monthParam === null ? Number.NaN : Number(monthParam);
+  const selectedMonth = Number.isInteger(parsedMonth) && parsedMonth >= 0 && parsedMonth <= 11
+    ? parsedMonth
+    : new Date().getMonth();
   const { user, checking } = useFeeTrackAuth();
   const [dashboardError, setDashboardError] = useState("");
   const [stats, setStats] = useState<{
@@ -69,7 +81,6 @@ export default function DashboardPage() {
     if (checking || !user) return;
     let active = true;
     let retryTimeoutId: number | undefined;
-    const currentMonth = new Date().getMonth();
 
     const loadDashboardStats = async () => {
       if (retryTimeoutId) {
@@ -79,8 +90,8 @@ export default function DashboardPage() {
 
       try {
         const [mp, hero] = await Promise.all([
-          getDashboardStats("MPSC", currentMonth),
-          getDashboardStats("Herohalli", currentMonth),
+          getDashboardStats("MPSC", selectedMonth, false, selectedYear),
+          getDashboardStats("Herohalli", selectedMonth, false, selectedYear),
         ]);
 
         if (!active) return;
@@ -97,8 +108,8 @@ export default function DashboardPage() {
           totalCollected,
           activeStudents: mp.activeStudents + hero.activeStudents,
           branches: [
-            { ...mp, branch: "MPSC", label: "MP", href: "/students/MPSC" },
-            { ...hero, branch: "Herohalli", label: "Herohalli", href: "/students/Herohalli" },
+            { ...mp, branch: "MPSC", label: "MP", href: studentHref("MPSC", selectedYear, selectedMonth) },
+            { ...hero, branch: "Herohalli", label: "Herohalli", href: studentHref("Herohalli", selectedYear, selectedMonth) },
           ],
         });
       } catch (error) {
@@ -115,18 +126,18 @@ export default function DashboardPage() {
       active = false;
       if (retryTimeoutId) window.clearTimeout(retryTimeoutId);
     };
-  }, [user, checking]);
+  }, [checking, selectedMonth, selectedYear, user]);
 
   if (checking || !user) {
     return <SkeletonDashboard />;
   }
 
-  const monthLabel = new Date().toLocaleString("en-IN", { month: "short", year: "numeric" });
+  const monthLabel = new Date(selectedYear, selectedMonth, 1).toLocaleString("en-IN", { month: "short", year: "numeric" });
   const branches = (stats.branches.length
     ? stats.branches
     : ([
-        { branch: "MPSC", label: "MP", href: "/students/MPSC", totalCollected: 0, pendingAmount: 0, paidCount: 0, pendingCount: 0 },
-        { branch: "Herohalli", label: "Herohalli", href: "/students/Herohalli", totalCollected: 0, pendingAmount: 0, paidCount: 0, pendingCount: 0 },
+        { branch: "MPSC", label: "MP", href: studentHref("MPSC", selectedYear, selectedMonth), totalCollected: 0, pendingAmount: 0, paidCount: 0, pendingCount: 0 },
+        { branch: "Herohalli", label: "Herohalli", href: studentHref("Herohalli", selectedYear, selectedMonth), totalCollected: 0, pendingAmount: 0, paidCount: 0, pendingCount: 0 },
       ] as BranchSummary[]))
     .slice()
     .sort((a, b) => b.pendingAmount - a.pendingAmount);
@@ -226,5 +237,13 @@ export default function DashboardPage() {
         </section>
       </PageShell>
     </PageTransition>
+  );
+}
+
+export default function DashboardPage() {
+  return (
+    <Suspense fallback={<SkeletonDashboard />}>
+      <DashboardContent />
+    </Suspense>
   );
 }

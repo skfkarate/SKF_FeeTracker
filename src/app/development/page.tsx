@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import {
   Package,
   PiggyBank,
@@ -9,6 +9,7 @@ import {
   X,
   Trash2,
   AlertTriangle,
+  RefreshCw,
   Zap,
 } from "lucide-react";
 import {
@@ -21,6 +22,7 @@ import {
 import { useFeeTrackAuth } from "@/lib/client-auth";
 import { useToast } from "@/lib/use-toast";
 import { getCurrentFeeYear } from "@/lib/fee-year";
+import FeeYearSelector from "@/components/common/FeeYearSelector";
 import MonthSelector from "@/components/common/MonthSelector";
 import GlobalSearch from "@/components/common/GlobalSearch";
 import NotificationBell from "@/components/common/NotificationBell";
@@ -81,7 +83,7 @@ function sortExpensesByTimeline(a: DevExpense, b: DevExpense) {
 export default function DevelopmentFundPage() {
   const { user, checking } = useFeeTrackAuth();
   const { toast } = useToast();
-  const feeYear = getCurrentFeeYear();
+  const [feeYear, setFeeYear] = useState(getCurrentFeeYear());
   const [data, setData] = useState<DevelopmentFundData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -106,18 +108,26 @@ export default function DevelopmentFundPage() {
     null
   );
   const [deleting, setDeleting] = useState(false);
+  const requestRef = useRef({ year: 0, token: 0 });
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (forceRefresh = false) => {
     if (!user || checking) return;
+    const token = requestRef.current.token + 1;
+    requestRef.current = { year: feeYear, token };
+    const isCurrentRequest = () =>
+      requestRef.current.year === feeYear && requestRef.current.token === token;
+
     setLoading(true);
     setError("");
     try {
-      const result = await getDevelopmentFundData(feeYear);
+      const result = await getDevelopmentFundData(feeYear, forceRefresh);
+      if (!isCurrentRequest()) return;
       setData(result);
     } catch (err) {
+      if (!isCurrentRequest()) return;
       setError(err instanceof Error ? err.message : "Failed to load data");
     } finally {
-      setLoading(false);
+      if (isCurrentRequest()) setLoading(false);
     }
   }, [checking, feeYear, user]);
 
@@ -293,6 +303,7 @@ export default function DevelopmentFundPage() {
     <PageShell
       hud={{
         title: "Development Fund",
+        monthLabel: `FY ${feeYear}`,
         backHref: "/dashboard",
         actions: (
           <>
@@ -308,6 +319,24 @@ export default function DevelopmentFundPage() {
     >
         {/* View Toggle & Month Selection */}
         <div className="mb-[24px] space-y-[16px]">
+          <div className="flex items-center justify-center gap-[8px]">
+            <FeeYearSelector
+              year={feeYear}
+              onChange={setFeeYear}
+              className="w-[140px]"
+            />
+            <button
+              type="button"
+              onClick={() => loadData(true)}
+              disabled={loading}
+              aria-label="Refresh development fund data"
+              aria-busy={loading}
+              className="tap-target inline-flex min-w-[44px] items-center justify-center gap-[8px] rounded-full border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] text-xs font-semibold text-[color:var(--color-text)] transition-colors hover:border-[color:var(--color-accent-border)] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <RefreshCw className={`h-[16px] w-[16px] ${loading ? "animate-spin" : ""}`} />
+              Refresh
+            </button>
+          </div>
           <div className="flex w-full max-w-md mx-auto gap-[8px] rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[4px]">
             <button
               onClick={() => setFilter("all")}
@@ -353,7 +382,7 @@ export default function DevelopmentFundPage() {
         {error && (
           <div className="text-center py-[64px]">
             <p className="text-[color:var(--color-text-dim)] mb-[16px] text-sm">{error}</p>
-            <button onClick={loadData} className="btn-primary text-sm">
+            <button onClick={() => loadData(true)} className="btn-primary text-sm">
               Retry
             </button>
           </div>

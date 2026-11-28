@@ -70,6 +70,7 @@ export interface Student {
   monthStatus: "Paid" | "Pending" | "Break" | "Discontinued" | "N/A" | "Pending Verification";
   joinMonth: number;
   originalFee?: number;
+  feeEdited?: boolean;
   creditApplied?: number;
   trainingMonths?: number;
   trainingExperience?: string;
@@ -568,6 +569,57 @@ export async function resumeStudent(
   invalidateCache(`students:${branch}`);
   invalidateFinancialCaches(branch, year);
   invalidateCache('branchCounts');
+}
+
+export async function editMonthlyFee(input: {
+  studentId: string;
+  branch: string;
+  month: number;
+  year?: number;
+  amount: number;
+  reason?: string;
+}): Promise<{
+  amount: number;
+  previousAmount: number;
+  feeRecordId?: string;
+  status?: string;
+}> {
+  if (isMockData()) {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    return {
+      amount: input.amount,
+      previousAmount: input.amount,
+    };
+  }
+
+  const year = input.year ?? getCurrentFeeYear();
+  const data = await apiAction<{
+    data?: {
+      amount?: number;
+      previousAmount?: number;
+      feeRecordId?: string;
+      entry?: { status?: string };
+    };
+  }>("edit_monthly_fee", {
+    id: input.studentId,
+    branch: input.branch,
+    month: input.month,
+    year,
+    amount: input.amount,
+    reason: input.reason,
+  });
+
+  invalidateCache(`students:${input.branch}:${year}:${input.month}`);
+  invalidateFinancialCaches(input.branch, year);
+  invalidateCache("financeCommand:");
+  invalidateCache("customOperations:");
+
+  return {
+    amount: Number(data.data?.amount ?? input.amount),
+    previousAmount: Number(data.data?.previousAmount ?? input.amount),
+    feeRecordId: data.data?.feeRecordId,
+    status: data.data?.entry?.status,
+  };
 }
 
 export async function createManualStudentFee(input: {

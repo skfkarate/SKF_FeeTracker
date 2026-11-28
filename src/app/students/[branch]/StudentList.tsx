@@ -26,6 +26,7 @@ import {
   RotateCcw,
   X,
   ChevronDown,
+  MoreHorizontal,
 } from "lucide-react";
 
 import {
@@ -44,7 +45,14 @@ import {
   resumeStudent,
 } from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
-import { normalizeFeeYear } from "@/lib/fee-year";
+import { normalizeFeeMonth, normalizeFeeYear } from "@/lib/fee-year";
+import {
+  isPaidFeeRecordStatus,
+  isPaidMonthStatus,
+  isPaidStudentPayment,
+  isPendingMonthStatus,
+  normalizeFeeStatus,
+} from "@/lib/fee-status";
 import { getBlackBeltOverride } from "@/lib/temporary-black-belt-override";
 import { useToast } from "@/lib/use-toast";
 import { SkeletonTable } from "@/components/common/Skeleton";
@@ -54,6 +62,7 @@ import { SearchX } from "lucide-react";
 import MonthlyFeeReceipt from "@/components/receipts/MonthlyFeeReceipt";
 import AccountMenu from "@/components/common/AccountMenu";
 import GlobalSearch from "@/components/common/GlobalSearch";
+import FeeYearSelector from "@/components/common/FeeYearSelector";
 import MonthSelector from "@/components/common/MonthSelector";
 import NotificationBell from "@/components/common/NotificationBell";
 import PageShell from "@/components/ui/PageShell";
@@ -91,10 +100,11 @@ const isFeeActiveStudent = (student: Student) =>
   !isBreakStudent(student) &&
   !isDiscontinuedStudent(student);
 
-const isUncollectedStudent = (student: Student) => {
-  const status = normalizeStudentStatus(student.monthStatus);
-  return status === "pending" || status === "pending verification";
-};
+const isUncollectedStudent = (student: Student) =>
+  isPendingMonthStatus(student.monthStatus);
+
+const isPaidEventDue = (due: EventStudentDue) =>
+  isPaidFeeRecordStatus(due.status);
 
 const isHiddenFromStudentList = (student: Student) =>
   normalizeStudentStatus(student.monthStatus) === "n/a" ||
@@ -168,56 +178,75 @@ export default function StudentList({ branch }: { branch: string }) {
   // Detail Modal
   const [detailStudent, setDetailStudent] = useState<Student | null>(null);
 
-  const month = parseInt(
-    searchParams.get("month") || new Date().getMonth().toString(),
-  );
+  const month = normalizeFeeMonth(searchParams.get("month"));
   const selectedYear = normalizeFeeYear(searchParams.get("year"));
 
   const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const selectedMonthName = MONTH_NAMES[month] || '';
+  const appliedCredit = studentCredits?.credits.find(
+    (credit) => credit.id === selectedCreditId,
+  );
+  const appliedCreditAmount = Number(appliedCredit?.amount || 0);
 
   // Track previous month to detect actual month changes (for cache invalidation)
   const prevPeriodRef = useRef(`${selectedYear}-${month}`);
+  const studentRequestRef = useRef(0);
+
+  const applyFeeYearOverrides = useCallback(
+    (rows: Student[]) =>
+      rows.map((student) => {
+        if (student.feeEdited) return student;
+        const override = getBlackBeltOverride(student.id, month, selectedYear);
+        if (!override) return student;
+        return {
+          ...student,
+          fee: override.fee,
+          isExamInstallment: override.isExamInstallment,
+        };
+      }),
+    [month, selectedYear],
+  );
+
+  const refreshStudentsFromBackend = useCallback(async () => {
+    const requestToken = ++studentRequestRef.current;
+    const data = await getStudents(branch, month, true, selectedYear);
+    if (requestToken !== studentRequestRef.current) return data;
+    const overridden = applyFeeYearOverrides(data);
+    setStudents(overridden);
+    setLoading(false);
+    return overridden;
+  }, [applyFeeYearOverrides, branch, month, selectedYear]);
 
   const loadStudents = useCallback(async (forceRefresh = false) => {
     if (!branch || !user || checking) return;
+    const requestToken = ++studentRequestRef.current;
     setLoading(true);
     setError("");
     try {
       const data = await getStudents(branch, month, forceRefresh, selectedYear);
-      const overridden = data.map((s) => {
-        const override = getBlackBeltOverride(s.id, month, selectedYear);
-        if (override) {
-          return { ...s, fee: override.fee, isExamInstallment: override.isExamInstallment };
-        }
-        return s;
-      });
-      setStudents(overridden);
+      if (requestToken !== studentRequestRef.current) return;
+      setStudents(applyFeeYearOverrides(data));
     } catch (err) {
+      if (requestToken !== studentRequestRef.current) return;
       setError(err instanceof Error ? err.message : "Failed to load students");
     } finally {
-      setLoading(false);
+      if (requestToken === studentRequestRef.current) setLoading(false);
     }
-  }, [branch, checking, month, selectedYear, user]);
+  }, [applyFeeYearOverrides, branch, checking, month, selectedYear, user]);
 
   // Force-refresh when month changes to prevent stale data from wrong month
   useEffect(() => {
     if (!user || checking) return;
-    let cancelled = false;
     const periodKey = `${selectedYear}-${month}`;
     const periodChanged = prevPeriodRef.current !== periodKey;
     prevPeriodRef.current = periodKey;
-    (async () => {
-      if (cancelled) return;
-      await loadStudents(periodChanged);
-    })();
-    return () => { cancelled = true; };
+    void loadStudents(periodChanged);
   }, [checking, loadStudents, month, selectedYear, user]);
 
   // Stats calculation - exclude Break and Discontinued from pending
   const stats = useMemo(() => {
     const active = students.filter(isFeeActiveStudent);
-    const paid = active.filter((s) => s.monthStatus === "Paid");
+    const paid = active.filter(isPaidStudentPayment);
     const pending = active.filter(isUncollectedStudent);
     const onBreak = students.filter(isBreakStudent);
     const discontinued = students.filter(isDiscontinuedStudent);
@@ -247,14 +276,32 @@ export default function StudentList({ branch }: { branch: string }) {
     const { student, due } = confirmBeltExam;
     setMarkingPaid(student.id);
     setConfirmBeltExam(null);
+    let writeError: unknown = null;
     try {
-      if (due.status === "pending_verification" && due.proofId) {
+      if (normalizeFeeStatus(due.status) === "pending_verification" && due.proofId) {
         await approvePaymentVerification(due.proofId);
       } else {
         await markEventFeePaid(student.id, branch, due.feeType, due.id, month, selectedYear);
       }
+    } catch (err) {
+      writeError = err;
+    }
+
+    try {
+      const refreshed = await refreshStudentsFromBackend();
+      const updatedStudent = refreshed.find((row) => row.id === student.id);
+      const updatedDue = updatedStudent?.eventDues?.find(
+        (row) => row.id === due.id ||
+          (row.feeType === due.feeType && row.label === due.label),
+      );
+      if (!updatedDue || !isPaidEventDue(updatedDue)) {
+        throw new Error(
+          writeError instanceof Error
+            ? writeError.message
+            : `${due.label || "Fee"} payment was not verified as paid. Please try again.`,
+        );
+      }
       toast(`${due.label || "Fee"} payment approved`, "success");
-      await loadStudents(true);
     } catch (err) {
       toast(err instanceof Error ? err.message : "Failed to approve payment", "error");
     } finally {
@@ -284,52 +331,54 @@ export default function StudentList({ branch }: { branch: string }) {
 
   const handleConfirmPaid = async () => {
     if (!confirmStudent) return;
-    setMarkingPaid(confirmStudent.id);
+    const student = confirmStudent;
+    const creditId = selectedCreditId;
+    setMarkingPaid(student.id);
     setConfirmStudent(null);
+
+    let writeError: unknown = null;
+    let writeReceiptId: string | null = null;
     try {
-      let paymentResult: { receiptId?: string | null } | undefined;
-      const appliedCredit =
-        selectedCreditId && studentCredits
-          ? Math.min(confirmStudent.fee, studentCredits.totalAvailable)
-          : 0;
-      if (selectedCreditId) {
-        paymentResult = await markPaidWithCredit(
-          confirmStudent.id,
-          branch,
-          month,
-          selectedCreditId,
-          selectedYear,
+      const paymentResult = creditId
+        ? await markPaidWithCredit(student.id, branch, month, creditId, selectedYear)
+        : await markPaid(student.id, branch, month, selectedYear);
+      writeReceiptId = paymentResult?.receiptId ?? null;
+    } catch (err) {
+      // The payment row can be persisted before receipt generation fails.
+      // Verify the ledger instead of relying only on the write response.
+      writeError = err;
+    }
+
+    try {
+      const refreshed = await refreshStudentsFromBackend();
+      const verifiedStudent = refreshed.find((row) => row.id === student.id);
+      if (!verifiedStudent || !isPaidStudentPayment(verifiedStudent)) {
+        throw new Error(
+          writeError instanceof Error
+            ? writeError.message
+            : `${student.name}'s payment was not verified as paid. Please try again.`,
         );
-      } else {
-        paymentResult = await markPaid(confirmStudent.id, branch, month, selectedYear);
       }
-      const paidStudent = {
-        ...confirmStudent,
-        paid: true,
-        monthStatus: "Paid" as const,
-        receiptId: paymentResult?.receiptId || confirmStudent.receiptId || null,
-        originalFee:
-          appliedCredit > 0
-            ? confirmStudent.originalFee ?? confirmStudent.fee
-            : confirmStudent.originalFee,
-        creditApplied: appliedCredit || confirmStudent.creditApplied,
-      };
+
+      const receiptId = verifiedStudent.receiptId || writeReceiptId || null;
+      const paidStudent = { ...verifiedStudent, receiptId };
       setStudents((prev) =>
-        prev.map((s) =>
-          s.id === confirmStudent.id
-            ? paidStudent
-            : s,
-        ),
+        prev.map((row) => (row.id === student.id ? paidStudent : row)),
       );
 
-      toast(`${confirmStudent.name} marked as paid`, "success");
+      toast(
+        writeError
+          ? `${student.name} payment verified as paid. Receipt generation may have failed.`
+          : `${student.name} marked as paid`,
+        "success",
+      );
 
-      // Auto-show receipt if it isn't an exam installment
-      if (!paidStudent.isExamInstallment) {
+      // Auto-show receipt only when a real receipt exists on the verified row.
+      if (!paidStudent.isExamInstallment && receiptId) {
         setReceiptStudent(paidStudent);
       }
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Failed to mark as paid", "error");
+      toast(err instanceof Error ? err.message : "Failed to verify payment", "error");
     } finally {
       setMarkingPaid(null);
       setSelectedCreditId(null);
@@ -374,18 +423,17 @@ export default function StudentList({ branch }: { branch: string }) {
 
   const handleConfirmBreak = async () => {
     if (!confirmBreakStudent) return;
-    setMarkingStatus(confirmBreakStudent.id);
+    const student = confirmBreakStudent;
+    setMarkingStatus(student.id);
     setConfirmBreakStudent(null);
     try {
-      await markBreak(confirmBreakStudent.id, branch, month, selectedYear);
-      toast(`${confirmBreakStudent.name} marked as break`, "success");
-      setStudents((prev) =>
-        prev.map((s) =>
-          s.id === confirmBreakStudent.id
-            ? { ...s, paid: false, monthStatus: "Break" as const }
-            : s,
-        ),
-      );
+      await markBreak(student.id, branch, month, selectedYear);
+      const refreshed = await refreshStudentsFromBackend();
+      const verified = refreshed.find((row) => row.id === student.id);
+      if (!verified || normalizeStudentStatus(verified.monthStatus) !== "break") {
+        throw new Error("Break status was not verified. Please try again.");
+      }
+      toast(`${student.name} marked as break`, "success");
     } catch (err) {
       toast(err instanceof Error ? err.message : "Failed to mark as break", "error");
     } finally {
@@ -395,18 +443,17 @@ export default function StudentList({ branch }: { branch: string }) {
 
   const handleConfirmDiscontinued = async () => {
     if (!confirmDiscontinuedStudent) return;
-    setMarkingStatus(confirmDiscontinuedStudent.id);
+    const student = confirmDiscontinuedStudent;
+    setMarkingStatus(student.id);
     setConfirmDiscontinuedStudent(null);
     try {
-      await markDiscontinued(confirmDiscontinuedStudent.id, branch, month, selectedYear);
-      toast(`${confirmDiscontinuedStudent.name} marked as discontinued`, "success");
-      setStudents((prev) =>
-        prev.map((s) =>
-          s.id === confirmDiscontinuedStudent.id
-            ? { ...s, paid: false, monthStatus: "Discontinued" as const }
-            : s,
-        ),
-      );
+      await markDiscontinued(student.id, branch, month, selectedYear);
+      const refreshed = await refreshStudentsFromBackend();
+      const verified = refreshed.find((row) => row.id === student.id);
+      if (!verified || normalizeStudentStatus(verified.monthStatus) !== "discontinued") {
+        throw new Error("Discontinued status was not verified. Please try again.");
+      }
+      toast(`${student.name} marked as discontinued`, "success");
     } catch (err) {
       toast(err instanceof Error ? err.message : "Failed to mark as discontinued", "error");
     } finally {
@@ -437,10 +484,12 @@ export default function StudentList({ branch }: { branch: string }) {
 
   const handleMarkNonRecurringPaid = async () => {
     if (!confirmFeePayment) return;
-    setMarkingStatus(confirmFeePayment.student.id);
     const { student, type } = confirmFeePayment;
+    setMarkingStatus(student.id);
     setConfirmFeePayment(null);
 
+    let writeError: unknown = null;
+    let writeReceiptId: string | null = null;
     try {
       const result = await markNonRecurringFeePaid(
         student.id,
@@ -449,28 +498,26 @@ export default function StudentList({ branch }: { branch: string }) {
         month,
         selectedYear,
       );
-      const receiptId = result.receiptId || null;
-      setStudents((prev) =>
-        prev.map((s) => {
-          if (s.id === student.id) {
-            if (type === "Admission") {
-              return {
-                ...s,
-                admissionStatus: "Paid",
-                admissionReceiptId: receiptId || s.admissionReceiptId || null,
-              };
-            }
-            if (type === "Dress") {
-              return {
-                ...s,
-                dressStatus: "Paid",
-                dressReceiptId: receiptId || s.dressReceiptId || null,
-              };
-            }
-          }
-          return s;
-        })
-      );
+      writeReceiptId = result.receiptId || null;
+    } catch (err) {
+      writeError = err;
+    }
+
+    try {
+      const refreshed = await refreshStudentsFromBackend();
+      const verified = refreshed.find((row) => row.id === student.id);
+      const status = type === "Admission" ? verified?.admissionStatus : verified?.dressStatus;
+      if (!verified || normalizeFeeStatus(status) !== "paid") {
+        throw new Error(
+          writeError instanceof Error
+            ? writeError.message
+            : `${type} fee payment was not verified as paid. Please try again.`,
+        );
+      }
+      const receiptId =
+        (type === "Admission" ? verified.admissionReceiptId : verified.dressReceiptId) ||
+        writeReceiptId ||
+        null;
       toast(`${student.name} ${type} fee marked as paid`, "success");
       if (receiptId) {
         setNonRecurringReceipt({
@@ -562,9 +609,24 @@ export default function StudentList({ branch }: { branch: string }) {
     return (
       <div
         key={student.id}
+        role="button"
+        tabIndex={0}
+        aria-label={`Open profile for ${student.name}`}
         onClick={() => {
           if (isLongPressActive.current) return;
-          router.push(`/students/${branch}/${encodeURIComponent(student.id)}`);
+          const params = new URLSearchParams(searchParams.toString());
+          params.set("month", String(month));
+          params.set("year", String(selectedYear));
+          router.push(`/students/${branch}/${encodeURIComponent(student.id)}?${params.toString()}`);
+        }}
+        onKeyDown={(event) => {
+          if (event.target !== event.currentTarget) return;
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          const params = new URLSearchParams(searchParams.toString());
+          params.set("month", String(month));
+          params.set("year", String(selectedYear));
+          router.push(`/students/${branch}/${encodeURIComponent(student.id)}?${params.toString()}`);
         }}
         onMouseDown={() => handleLongPressStart(student)}
         onMouseUp={handleLongPressEnd}
@@ -614,7 +676,7 @@ export default function StudentList({ branch }: { branch: string }) {
             )}
 
             {/* Pending Admission/Dress/Event Badges */}
-            {(student.admissionStatus === "Pending" || student.dressStatus === "Pending" || (student.eventDues || []).some((due) => due.status !== "paid" && due.status !== "waived")) && (
+            {(student.admissionStatus === "Pending" || student.dressStatus === "Pending" || (student.eventDues || []).some((due) => !isPaidEventDue(due) && normalizeFeeStatus(due.status) !== "waived")) && (
               <div className="mt-[8px] flex gap-[8px] flex-wrap">
                 {student.admissionStatus === "Pending" && (
                   <div className="inline-flex items-center gap-[6px] text-[10px] bg-[color:var(--color-well)] text-[color:var(--color-text)] px-[8px] py-[4px] rounded-md border border-[color:var(--color-accent-border)]">
@@ -629,7 +691,7 @@ export default function StudentList({ branch }: { branch: string }) {
                   </div>
                 )}
                 {(student.eventDues || [])
-                  .filter((due) => due.status !== "paid" && due.status !== "waived")
+                  .filter((due) => !isPaidEventDue(due) && normalizeFeeStatus(due.status) !== "waived")
                   .slice(0, 2)
                   .map((due) => (
                     <div key={due.id || due.label} className="inline-flex items-center gap-[6px] text-[10px] bg-[color:var(--color-well)] text-[color:var(--color-text)] px-[8px] py-[4px] rounded-md border border-[color:var(--color-due-border)]">
@@ -643,17 +705,32 @@ export default function StudentList({ branch }: { branch: string }) {
           </div>
           {/* Action Button */}
           <div className="flex-shrink-0 flex items-center gap-[8px]">
-            {(student.eventDues || []).filter(d => d.status !== 'paid' && d.status !== 'waived' && (!d.month || d.month === selectedMonthName)).map((due) => (
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                setLongPressStudent(student);
+                setShowStatusMenu(true);
+              }}
+              className="w-[44px] h-[44px] rounded-full flex items-center justify-center border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] text-[color:var(--color-text-dim)] hover:text-[color:var(--color-text)] transition-colors"
+              aria-label={`More actions for ${student.name}`}
+              aria-haspopup="dialog"
+              title="More actions"
+            >
+              <MoreHorizontal className="w-[18px] h-[18px]" />
+            </button>
+            {(student.eventDues || []).filter((due) => !isPaidEventDue(due) && normalizeFeeStatus(due.status) !== 'waived' && (!due.month || due.month === selectedMonthName)).map((due) => (
               <button
                 key={due.id}
                 onClick={(e) => handleBeltExamClick(e, student, due)}
                 disabled={markingPaid === student.id || markingStatus === student.id}
-                className={`w-[44px] h-[44px] rounded-full flex items-center justify-center transition-all shadow-md ${due.status === 'pending_verification' ? 'border border-[color:var(--color-accent-border)] bg-[color:var(--color-well)] text-[color:var(--color-text-dim)] hover:bg-[color:var(--color-well)] shadow-[0_18px_45px_rgba(0,0,0,0.28)]' : 'border border-[color:var(--color-accent-border)] bg-[color:var(--color-well)] text-[color:var(--color-text-dim)] hover:bg-[color:var(--color-well)] shadow-[0_18px_45px_rgba(0,0,0,0.28)]'}`}
-                title={due.status === 'pending_verification' ? `Verify ${due.label || 'Payment'}` : `Approve ${due.label || 'Payment'}`}
+                className="w-[44px] h-[44px] rounded-full flex items-center justify-center transition-all shadow-md border border-[color:var(--color-accent-border)] bg-[color:var(--color-well)] text-[color:var(--color-text-dim)] hover:bg-[color:var(--color-well)] shadow-[0_18px_45px_rgba(0,0,0,0.28)]"
+                title={normalizeFeeStatus(due.status) === 'pending_verification' ? `Verify ${due.label || 'Payment'}` : `Approve ${due.label || 'Payment'}`}
+                aria-label={normalizeFeeStatus(due.status) === 'pending_verification' ? `Verify ${due.label || 'payment'} for ${student.name}` : `Approve ${due.label || 'payment'} for ${student.name}`}
               >
                 {markingPaid === student.id ? (
                   <div className="spinner !w-[16px] !h-[16px]" />
-                ) : due.status === 'pending_verification' ? (
+                ) : normalizeFeeStatus(due.status) === 'pending_verification' ? (
                   <Clock className="w-[16px] h-[16px]" />
                 ) : due.feeType === 'belt_exam' ? (
                   <Award className="w-[16px] h-[16px]" />
@@ -662,7 +739,7 @@ export default function StudentList({ branch }: { branch: string }) {
                 )}
               </button>
             ))}
-            {student.monthStatus === "Paid" ? (
+            {isPaidMonthStatus(student.monthStatus) ? (
               student.isExamInstallment ? (
                 <div
                   className="w-[44px] h-[44px] rounded-full bg-[color:var(--color-well)] flex items-center justify-center shadow-md shadow-[0_18px_45px_rgba(0,0,0,0.28)] cursor-default"
@@ -680,14 +757,20 @@ export default function StudentList({ branch }: { branch: string }) {
                   }}
                   className="w-[44px] h-[44px] rounded-full bg-[color:var(--color-accent)] flex items-center justify-center text-[color:var(--color-accent-ink)] hover:bg-[color:var(--color-accent-strong)] transition-all shadow-md shadow-[0_18px_45px_rgba(0,0,0,0.28)]"
                   title="View Receipt"
+                  aria-label={`View receipt for ${student.name}`}
                 >
                   <svg className="w-[16px] h-[16px] text-[color:var(--color-text)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
                     <polyline points="20 6 9 17 4 12" />
                   </svg>
                 </button>
               )
-            ) : student.monthStatus === "Pending Verification" ? (
-              <Link href="/pending-fees" className="w-[44px] h-[44px] rounded-full bg-[color:var(--color-well)] border border-[color:var(--color-accent-border)] flex items-center justify-center text-[color:var(--color-text-dim)] hover:bg-[color:var(--color-well)] transition-colors" title="Payment proof waiting in notifications">
+            ) : normalizeFeeStatus(student.monthStatus) === "pending verification" ? (
+              <Link
+                href={`/pending-fees?year=${selectedYear}&month=${month}&branch=${encodeURIComponent(branch)}`}
+                className="w-[44px] h-[44px] rounded-full bg-[color:var(--color-well)] border border-[color:var(--color-accent-border)] flex items-center justify-center text-[color:var(--color-text-dim)] hover:bg-[color:var(--color-well)] transition-colors"
+                title="Payment proof waiting in notifications"
+                aria-label={`Payment proof waiting for ${student.name}; review pending fees`}
+              >
                 <Clock className="w-[16px] h-[16px] animate-pulse" />
               </Link>
             ) : isInactive ? (
@@ -706,6 +789,7 @@ export default function StudentList({ branch }: { branch: string }) {
                   : "bg-[color:var(--color-accent)] text-[color:var(--color-accent-ink)] hover:bg-[color:var(--color-panel-strong)] shadow-[0_0_12px_rgba(255,255,255,0.15)]"
                   }`}
                 title="Mark Paid"
+                aria-label={`Mark ${student.name}'s ${MONTHS[month]} ${selectedYear} fee as paid`}
               >
                 {markingPaid === student.id || markingStatus === student.id ? (
                   <div className="spinner !w-[16px] !h-[16px]" />
@@ -721,7 +805,24 @@ export default function StudentList({ branch }: { branch: string }) {
   };
 
   // Generate and download PDF receipt logic moved to MonthlyFeeReceipt.tsx
-  if (checking || !user) return null;
+  if (checking || !user) {
+    return (
+      <PageShell
+        hud={{
+          title: branchName,
+          monthLabel: `${MONTHS[month]} ${selectedYear}`,
+          backHref: "/dashboard",
+          actions: <GlobalSearch />,
+          bell: <NotificationBell />,
+          account: <AccountMenu />,
+        }}
+      >
+        <div className="flex justify-center items-center h-[256px]">
+          <div className="w-[32px] h-[32px] border-2 border-[color:var(--color-hairline)] border-t-zinc-400 rounded-full animate-spin" />
+        </div>
+      </PageShell>
+    );
+  }
 
   return (
     <PageShell
@@ -738,17 +839,30 @@ export default function StudentList({ branch }: { branch: string }) {
         <p className="text-[13px] leading-relaxed text-[color:var(--color-text-dim)]">
           {stats.paidCount}/{stats.totalStudents} paid this month
         </p>
-        <MonthSelector
-          selectedMonth={month}
-          year={selectedYear}
-          onMonthChange={(m: number) => {
-            const params = new URLSearchParams(searchParams.toString());
-            params.set("month", m.toString());
-            params.set("year", String(selectedYear));
-            router.push(`/students/${branch}?${params.toString()}`);
-          }}
-          className="w-full sm:w-[220px]"
-        />
+        <div className="flex flex-col gap-[8px] sm:flex-row sm:items-center">
+          <FeeYearSelector
+            year={selectedYear}
+            onChange={(nextYear) => {
+              const params = new URLSearchParams(searchParams.toString());
+              params.set("month", String(month));
+              params.set("year", String(nextYear));
+              router.push(`/students/${branch}?${params.toString()}`);
+            }}
+            className="w-full sm:w-[128px]"
+          />
+          <MonthSelector
+            selectedMonth={month}
+            year={selectedYear}
+            showYear={false}
+            onMonthChange={(m: number) => {
+              const params = new URLSearchParams(searchParams.toString());
+              params.set("month", m.toString());
+              params.set("year", String(selectedYear));
+              router.push(`/students/${branch}?${params.toString()}`);
+            }}
+            className="w-full sm:w-[220px]"
+          />
+        </div>
       </div>
         {/* Stats Dashboard */}
         {!loading && !error && (
@@ -969,32 +1083,30 @@ export default function StudentList({ branch }: { branch: string }) {
                   </div>
                 ) : studentCredits && studentCredits.credits.length > 0 ? (
                   <div className="mt-[12px] pt-[12px] border-t border-[var(--border)]">
-                    <div className="flex items-center justify-between mb-[8px]">
-                      <div className="flex items-center gap-[8px] text-[color:var(--color-text-dim)] text-sm">
-                        <Gift className="w-[12px] h-[12px]" /> Referral Credit Available
-                      </div>
-                      <label className="flex items-center gap-[8px] cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={!!selectedCreditId}
-                          onChange={(e) =>
-                            setSelectedCreditId(
-                              e.target.checked
-                                ? studentCredits.credits[0].id
-                                : null,
-                            )
-                          }
-                          className="w-[16px] h-[16px] accent-[color:var(--color-accent)] rounded"
-                        />
-                        <span className="text-sm text-[color:var(--color-text-dim)]">Apply</span>
-                      </label>
-                    </div>
-                    <p className="text-[color:var(--color-text-dim)] font-bold">
-                      -₹{studentCredits.totalAvailable}
-                    </p>
-                    {studentCredits.credits[0].reason && (
-                      <p className="text-[var(--text-muted)] text-xs mt-[4px]">
-                        {studentCredits.credits[0].reason}
+                    <label
+                      htmlFor="apply-referral-credit"
+                      className="mb-[8px] flex items-center gap-[8px] text-sm text-[color:var(--color-text-dim)]"
+                    >
+                      <Gift className="w-[12px] h-[12px]" /> Apply referral credit
+                    </label>
+                    <select
+                      id="apply-referral-credit"
+                      value={selectedCreditId || ""}
+                      onChange={(event) =>
+                        setSelectedCreditId(event.target.value || null)
+                      }
+                      className="input-minimal min-h-[44px] text-sm"
+                    >
+                      <option value="">Don&apos;t apply a credit</option>
+                      {studentCredits.credits.map((credit) => (
+                        <option key={credit.id} value={credit.id}>
+                          ₹{credit.amount} · {credit.reason || "Referral credit"}
+                        </option>
+                      ))}
+                    </select>
+                    {appliedCredit && (
+                      <p className="mt-[8px] text-xs text-[color:var(--color-text-dim)]">
+                        -₹{appliedCreditAmount} will be applied from this credit.
                       </p>
                     )}
                   </div>
@@ -1004,11 +1116,8 @@ export default function StudentList({ branch }: { branch: string }) {
                   <p className="text-[var(--text-muted)] text-xs mb-[4px]">Amount to Collect</p>
                   <p className="text-2xl font-bold text-[color:var(--color-text-dim)]">
                     ₹
-                    {selectedCreditId && studentCredits
-                      ? Math.max(
-                        0,
-                        confirmStudent.fee - studentCredits.totalAvailable,
-                      )
+                    {appliedCredit
+                      ? Math.max(0, confirmStudent.fee - appliedCreditAmount)
                       : confirmStudent.fee}
                   </p>
                 </div>
@@ -1018,8 +1127,8 @@ export default function StudentList({ branch }: { branch: string }) {
                 </div>
               </div>
               <p className="text-[var(--text-secondary)] text-center text-sm mb-[16px]">
-                {selectedCreditId && studentCredits
-                  ? `Collect ₹${Math.max(0, confirmStudent.fee - studentCredits.totalAvailable)} (₹${studentCredits.totalAvailable} credit applied)`
+                {appliedCredit
+                  ? `Collect ₹${Math.max(0, confirmStudent.fee - appliedCreditAmount)} (₹${appliedCreditAmount} credit applied)`
                   : `Collect ₹${confirmStudent.fee}?`}
               </p>
               <div className="flex gap-[12px]">
@@ -1053,7 +1162,7 @@ export default function StudentList({ branch }: { branch: string }) {
           <div className="card-panel max-w-sm w-full p-[24px]">
             <div className="p-[24px]">
               <h2 className="font-sans text-xl tracking-wider mb-[16px] text-center">
-                {confirmBeltExam.due.status === 'pending_verification' ? 'VERIFY PAYMENT' : 'APPROVE PAYMENT'}
+                {normalizeFeeStatus(confirmBeltExam.due.status) === 'pending_verification' ? 'VERIFY PAYMENT' : 'APPROVE PAYMENT'}
               </h2>
               <div className="surface-glass p-[16px] mb-[16px] space-y-[12px]">
                 <div>
@@ -1072,7 +1181,7 @@ export default function StudentList({ branch }: { branch: string }) {
                 <div className="pt-[12px] border-t border-[var(--border)]">
                   <p className="text-[color:var(--color-text-dim)] text-xs mb-[4px]">Status</p>
                   <p className="text-[color:var(--color-text)]">
-                    {confirmBeltExam.due.status === 'pending_verification' ? 'Pending Verification (student submitted proof)' : 'Due - Awaiting Payment'}
+                    {normalizeFeeStatus(confirmBeltExam.due.status) === 'pending_verification' ? 'Pending Verification (student submitted proof)' : 'Due - Awaiting Payment'}
                   </p>
                 </div>
                 {confirmBeltExam.due.dueDate && (
@@ -1184,7 +1293,10 @@ export default function StudentList({ branch }: { branch: string }) {
                       {(detailStudent.eventDues || []).map((due) => (
                         <div key={due.id || due.label} className="flex justify-between gap-[12px] text-xs">
                           <span className="text-[color:var(--color-text-dim)] truncate">{due.label}</span>
-                          <span className={due.status === "paid" ? "text-[color:var(--color-text-dim)]" : "text-[color:var(--color-text-dim)]"}>
+                          <span className="flex items-center gap-[8px] text-[color:var(--color-text-dim)]">
+                            <span className="text-xs uppercase tracking-wider text-[color:var(--color-text-faint)]">
+                              {isPaidEventDue(due) ? "Paid" : "Pending"}
+                            </span>
                             ₹{due.amount}
                           </span>
                         </div>
@@ -1223,11 +1335,38 @@ export default function StudentList({ branch }: { branch: string }) {
         >
           <div
             className="glass-modal !max-w-xs"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="student-actions-title"
             onClick={(e) => e.stopPropagation()}
           >
-            <p className="text-[var(--text-muted)] text-xs uppercase tracking-wider p-[16px] border-b border-[var(--border)]">
+            <p
+              id="student-actions-title"
+              className="text-[var(--text-muted)] text-xs uppercase tracking-wider p-[16px] border-b border-[var(--border)]"
+            >
               {longPressStudent.name}
             </p>
+            <button
+              onClick={() => {
+                setShowStatusMenu(false);
+                const params = new URLSearchParams(searchParams.toString());
+                params.set("month", String(month));
+                params.set("year", String(selectedYear));
+                router.push(`/students/${branch}/${encodeURIComponent(longPressStudent.id)}?${params.toString()}`);
+              }}
+              className="w-full text-left px-[16px] py-[16px] text-[color:var(--color-text-dim)] hover:bg-[color:var(--color-well)] transition-colors flex items-center gap-[12px] border-t border-[var(--border)]"
+            >
+              <IndianRupee className="w-[20px] h-[20px]" />
+              <div>
+                <p className="font-sans tracking-wider text-sm">
+                  MANAGE MONTHLY FEE
+                </p>
+                <p className="text-[var(--text-muted)] text-xs">
+                  Edit {MONTHS[month]} {selectedYear} amount
+                </p>
+              </div>
+            </button>
+
             {!isBreakStudent(longPressStudent) && !isDiscontinuedStudent(longPressStudent) && (
               <button
                 onClick={handleBreakClick}

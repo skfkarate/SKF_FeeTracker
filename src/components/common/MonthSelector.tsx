@@ -10,6 +10,8 @@ interface MonthSelectorProps {
   year?: number;
   className?: string;
   compact?: boolean;
+  /** Hide the year label when a dedicated FeeYearSelector sits alongside. */
+  showYear?: boolean;
 }
 
 const MONTHS = [
@@ -23,6 +25,7 @@ export default function MonthSelector({
   year = getCurrentFeeYear(),
   className = "",
   compact = false,
+  showYear = true,
 }: MonthSelectorProps) {
   const now = new Date();
   const maxMonth = year === now.getFullYear() ? Math.min(11, now.getMonth() + 1) : 11;
@@ -40,8 +43,13 @@ export default function MonthSelector({
       </button>
 
       <div className={`flex h-[44px] flex-1 items-center justify-center overflow-hidden px-[8px] ${compact ? "min-w-[72px]" : "min-w-[112px]"}`}>
-        <p key={selectedMonth} className={`animate-fade-in text-center font-display font-semibold uppercase leading-snug tracking-[0.02em] text-[color:var(--color-text)] ${compact ? "text-[13px]" : "text-base"}`}>
-          {compact ? `${MONTHS[selectedMonth].slice(0, 3)} ${String(year).slice(-2)}` : MONTHS[selectedMonth]} {!compact ? <span className="ml-[6px] font-mono text-xs text-[color:var(--color-text-faint)]">{year}</span> : null}
+        <p key={`${selectedMonth}-${year}`} className={`animate-fade-in text-center font-display font-semibold uppercase leading-snug tracking-[0.02em] text-[color:var(--color-text)] ${compact ? "text-[13px]" : "text-base"}`}>
+          {compact ? MONTHS[selectedMonth].slice(0, 3) : MONTHS[selectedMonth]}
+          {showYear ? (
+            <span className="ml-[6px] font-mono text-xs text-[color:var(--color-text-faint)]">
+              {compact ? String(year).slice(-2) : year}
+            </span>
+          ) : null}
         </p>
       </div>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { Plus, Gift, X, Zap, Wallet, Trophy } from "lucide-react";
 import {
   getReferralCredits,
@@ -16,6 +16,7 @@ import { useFeeTrackAuth } from "@/lib/client-auth";
 import { useToast } from "@/lib/use-toast";
 import { getCurrentFeeYear } from "@/lib/fee-year";
 import GlobalSearch from "@/components/common/GlobalSearch";
+import FeeYearSelector from "@/components/common/FeeYearSelector";
 import NotificationBell from "@/components/common/NotificationBell";
 import PageShell from "@/components/ui/PageShell";
 import AccountMenu from "@/components/common/AccountMenu";
@@ -29,7 +30,7 @@ const MONTHS = [
 export default function StudentCreditsPage() {
   const { user, checking } = useFeeTrackAuth();
   const { toast } = useToast();
-  const feeYear = getCurrentFeeYear();
+  const [feeYear, setFeeYear] = useState(getCurrentFeeYear());
   const [branch, setBranch] = useState("Herohalli");
   const [data, setData] = useState<ReferralCreditsData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -55,20 +56,29 @@ export default function StudentCreditsPage() {
   const [updating, setUpdating] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const creditsKeyRef = useRef("");
 
   const loadData = useCallback(async () => {
     if (!user || checking) return;
+    const requestKey = `${feeYear}-${branch}`;
+    creditsKeyRef.current = requestKey;
     setLoading(true);
     setError("");
     try {
       const result = await getReferralCredits(branch);
+      if (creditsKeyRef.current !== requestKey) return;
       setData(result);
     } catch (err) {
+      if (creditsKeyRef.current !== requestKey) return;
       setError(err instanceof Error ? err.message : "Failed to load data");
     } finally {
-      setLoading(false);
+      if (creditsKeyRef.current === requestKey) setLoading(false);
     }
-  }, [branch, checking, user]);
+  }, [branch, checking, feeYear, user]);
+
+  useEffect(() => {
+    creditsKeyRef.current = `${feeYear}-${branch}`;
+  }, [branch, feeYear]);
 
   useEffect(() => {
     if (!checking && user) {
@@ -113,7 +123,9 @@ export default function StudentCreditsPage() {
           ? parseInt(newCredit.usedInMonth)
           : undefined;
       const usedDate =
-        usedMonth !== undefined ? new Date().toISOString() : undefined;
+        usedMonth !== undefined
+          ? new Date(Date.UTC(feeYear, usedMonth, 1)).toISOString()
+          : undefined;
 
       await addReferralCredit(
         branch,
@@ -287,7 +299,7 @@ export default function StudentCreditsPage() {
             <div className="animate-fade-in" style={{ animationDelay: "100ms" }}>
               <div className="flex items-center justify-between mb-[12px]">
                 <p className="text-[var(--text-muted)] text-[10px] uppercase tracking-wider">
-                  Credit Ledger
+                  Credit Ledger · All years
                 </p>
                 <button
                   onClick={openAddModal}
@@ -433,6 +445,20 @@ export default function StudentCreditsPage() {
                     placeholder="Why is this credit given?"
                     className="input-field"
                   />
+                </div>
+
+                <div>
+                  <label className="text-[var(--text-muted)] text-xs uppercase tracking-wider block mb-[8px] font-medium">
+                    Credit year for new credits
+                  </label>
+                  <FeeYearSelector
+                    year={feeYear}
+                    onChange={setFeeYear}
+                    className="w-full"
+                  />
+                  <p className="mt-[8px] text-[11px] leading-relaxed text-[var(--text-muted)]">
+                    New credits are tagged with this year. The ledger below shows all years.
+                  </p>
                 </div>
 
                 <div>

@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Activity, AlertCircle, BarChart3, Calendar, IndianRupee, RefreshCw, TrendingUp } from "lucide-react";
 import GlobalSearch from "@/components/common/GlobalSearch";
+import FeeYearSelector from "@/components/common/FeeYearSelector";
 import NotificationBell from "@/components/common/NotificationBell";
 import PageShell from "@/components/ui/PageShell";
 import AccountMenu from "@/components/common/AccountMenu";
@@ -24,24 +25,32 @@ function readMonthlyAmount(row: MonthlyDevFund | undefined, keys: string[]) {
 
 export default function AnalyticsPage() {
   const { user, checking } = useFeeTrackAuth();
+  const [year, setYear] = useState(getCurrentFeeYear());
   const [data, setData] = useState<MonthlyDevFund[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const requestRef = useRef({ year: 0, token: 0 });
 
   const loadAnalytics = useCallback(async () => {
     if (checking || !user) return;
+    const token = requestRef.current.token + 1;
+    requestRef.current = { year, token };
+    const isCurrentRequest = () =>
+      requestRef.current.year === year && requestRef.current.token === token;
+
     setLoading(true);
     setError("");
-    const year = getCurrentFeeYear();
     try {
       const res = await getDevelopmentFundData(year, true);
+      if (!isCurrentRequest()) return;
       setData(res.monthlyBreakdown || []);
     } catch (err) {
+      if (!isCurrentRequest()) return;
       setError(err instanceof Error ? err.message : "Unable to load analytics.");
     } finally {
-      setLoading(false);
+      if (isCurrentRequest()) setLoading(false);
     }
-  }, [checking, user]);
+  }, [checking, user, year]);
 
   useEffect(() => {
     let cancelled = false;
@@ -69,7 +78,7 @@ export default function AnalyticsPage() {
       const row = byMonth.get(month);
       return {
         month,
-        year: String(row?.year || getCurrentFeeYear()),
+        year: String(row?.year || year),
         collected: readMonthlyAmount(row, [
           "collected",
           "grossIncome",
@@ -87,7 +96,7 @@ export default function AnalyticsPage() {
         carryForward: Number(row?.carryForward || 0),
       };
     });
-  }, [data]);
+  }, [data, year]);
 
   const stats = useMemo(() => {
     const totalCollected = monthlyData.reduce((sum, m) => sum + m.collected, 0);
@@ -100,12 +109,15 @@ export default function AnalyticsPage() {
     return { totalCollected, totalDevFund, totalSpent, avgMonthly, maxCollected };
   }, [monthlyData]);
 
+  const isFutureYear = year > getCurrentFeeYear();
+
   if (checking || !user) return null;
 
   return (
     <PageShell
       hud={{
         title: "Analytics",
+        monthLabel: `FY ${year}`,
         backHref: "/dashboard",
         actions: <GlobalSearch />,
         bell: <NotificationBell />,
@@ -122,8 +134,13 @@ export default function AnalyticsPage() {
             Revenue Analytics
           </h1>
           <p className="text-[color:var(--color-text-dim)] text-sm mt-[12px] max-w-xl leading-relaxed">
-            Macro-level view of your treasury&apos;s performance over the {getCurrentFeeYear()} fiscal year.
+            Macro-level view of your treasury&apos;s performance over the {year} fiscal year.
           </p>
+          <FeeYearSelector
+            year={year}
+            onChange={setYear}
+            className="mt-[16px] w-[140px]"
+          />
         </header>
 
         {error ? (
@@ -188,7 +205,7 @@ export default function AnalyticsPage() {
             {/* Main Bar Chart */}
             <div className="card-panel p-[32px]">
               <h3 className="text-sm font-semibold text-[color:var(--color-text)] mb-[32px] flex items-center gap-[8px]">
-                Monthly Gross Collection <span className="text-[color:var(--color-text-faint)] font-normal text-xs">({getCurrentFeeYear()})</span>
+                Monthly Gross Collection <span className="text-[color:var(--color-text-faint)] font-normal text-xs">({year})</span>
               </h3>
               
               <div className="overflow-x-auto pb-[24px] mx-[-16px] px-[16px] sm:mx-[0px] sm:px-[0px] scrollbar-hide">
@@ -196,19 +213,23 @@ export default function AnalyticsPage() {
                   {stats.totalCollected <= 0 ? (
                     <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-[color:var(--color-hairline)] bg-[color:var(--color-well)] text-center">
                       <p className="px-[16px] text-sm text-[color:var(--color-text-dim)]">
-                        No monthly gross collection has been recorded for {getCurrentFeeYear()} yet.
+                        {isFutureYear
+                          ? `FY ${year} is still upcoming — monthly collection will appear here once income is recorded.`
+                          : `No monthly gross collection has been recorded for ${year} yet.`}
                       </p>
                     </div>
                   ) : (
                     <div className="flex h-full items-stretch gap-[8px] sm:gap-[16px]">
                       {monthlyData.map((monthData, i) => {
                         const height = monthData.collected > 0 ? (monthData.collected / stats.maxCollected) * 100 : 0;
-                        const isCurrent = i === new Date().getMonth();
+                        const isCurrent =
+                          year === new Date().getFullYear() &&
+                          i === new Date().getMonth();
                         
                         return (
                           <div key={i} className="group relative flex h-full min-w-[0px] flex-1 flex-col items-center gap-[8px]">
                             {/* Tooltip */}
-                            <div className="absolute top-[-40px] opacity-0 group-hover:opacity-100 transition-opacity bg-[color:var(--color-well)] text-[color:var(--color-text)] text-[10px] py-[4px] px-[8px] rounded pointer-events-none whitespace-nowrap z-10">
+                            <div className="absolute top-[-40px] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity bg-[color:var(--color-well)] text-[color:var(--color-text)] text-[10px] py-[4px] px-[8px] rounded pointer-events-none whitespace-nowrap z-10">
                               ₹{monthData.collected.toLocaleString()}
                             </div>
 
@@ -220,9 +241,11 @@ export default function AnalyticsPage() {
                             <div className="relative flex min-h-[0px] w-full flex-1 items-end justify-center rounded-t bg-[color:var(--color-well)]">
                               <div
                                 data-analytics-bar="collection"
-                                aria-label={`${MONTHS[i]} collection ₹${monthData.collected.toLocaleString()}`}
-                                className={`w-full max-w-[40px] rounded-t-sm transition-all duration-500 ${
-                                  isCurrent ? "bg-[color:var(--color-well)]" : "bg-[color:var(--color-well)] group-hover:bg-[color:var(--color-panel-strong)]"
+                                role="img"
+                                tabIndex={0}
+                                aria-label={`${MONTHS[i]} ${year} collection ₹${monthData.collected.toLocaleString()}`}
+                                className={`w-full max-w-[40px] rounded-t-sm transition-all duration-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--color-accent)] ${
+                                  isCurrent ? "bg-[color:var(--color-well)]" : "bg-[color:var(--color-well)] group-hover:bg-[color:var(--color-panel-strong)] group-focus-within:bg-[color:var(--color-panel-strong)]"
                                 }`}
                                 style={{ height: height > 0 ? `${Math.max(height, 4)}%` : "0%" }}
                               />

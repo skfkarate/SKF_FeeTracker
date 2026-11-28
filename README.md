@@ -23,6 +23,7 @@ Open `http://localhost:3000`. The app expects its FeeTrack backend through the c
 ## Production checks
 
 ```bash
+npm test
 npx tsc --noEmit
 npm run lint
 NODE_OPTIONS=--max-old-space-size=4096 npx next build
@@ -42,9 +43,15 @@ npm run audit:production
 npm run smoke:production
 ```
 
+## Fee workflows
+
+- Fee screens offer the next year as well as the current and previous years. `?month` and `?year` must be propagated when opening a student profile, otherwise the editor is locked rather than silently writing to the current month.
+- Payment actions only show a settled state after a forced backend re-fetch verifies it. Proofs awaiting verification stay pending; receipt links open only with a verified receipt ID.
+- Monthly fee edits are scoped to one student, month and year. Paid rows and rows pending verification are locked; a successful manual edit stores `manualFeeEdit` metadata and overrides the temporary 2026 black-belt installment override for that row.
+
 ## Working rules
 
-- Commit only after type-check, lint and build pass.
+- Commit only after tests, type-check, lint and build pass.
 - Keep money rules unchanged: stored charged amounts win; no new formula variants.
 - Do not change backend logic, database state, roles or access while doing UI work.
 - Direct pushes to `origin/main` are used for this repo; no PR or deploy is created by this workflow.

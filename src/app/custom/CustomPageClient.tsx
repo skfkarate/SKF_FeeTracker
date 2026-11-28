@@ -1,12 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   AlertCircle,
   ArrowDownRight,
   BadgeCheck,
   CalendarDays,
-  ChevronDown,
   Clock,
   HandCoins,
   Loader2,
@@ -21,6 +20,7 @@ import {
 
 import GlobalSearch from "@/components/common/GlobalSearch";
 import AccountMenu from "@/components/common/AccountMenu";
+import FeeYearSelector from "@/components/common/FeeYearSelector";
 import NotificationBell from "@/components/common/NotificationBell";
 import { ConfirmModal } from "@/components/common/ConfirmModal";
 import { PageTransition } from "@/components/common/PageTransition";
@@ -41,6 +41,7 @@ import {
   type Student,
 } from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
+import { isPaidFeeRecordStatus, normalizeFeeStatus } from "@/lib/fee-status";
 import { getCurrentFeeYear } from "@/lib/fee-year";
 import { amountToIndianWords } from "@/lib/receipts/monthly";
 import { useToast } from "@/lib/use-toast";
@@ -106,6 +107,13 @@ function todayInputDate() {
   return localDate.toISOString().slice(0, 10);
 }
 
+/** Keep the due date in the selected year and month, matching the month option label. */
+function defaultDueDate(year: number, month: number) {
+  const lastDay = new Date(year, month + 1, 0).getDate();
+  const day = Math.min(new Date().getDate(), lastDay);
+  return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
 function formatCurrency(amount: number) {
   const rounded = Math.round(Number(amount) || 0);
   const prefix = rounded < 0 ? "-₹" : "₹";
@@ -143,10 +151,11 @@ function displayDate(value?: string | null) {
 }
 
 function statusLabel(status: string) {
-  if (status === "paid") return "Paid";
-  if (status === "pending_verification") return "Verifying";
-  if (status === "rejected") return "Rejected";
-  if (status === "overdue") return "Overdue";
+  const value = normalizeFeeStatus(status);
+  if (value === "paid") return "Paid";
+  if (value === "pending_verification") return "Verifying";
+  if (value === "rejected") return "Rejected";
+  if (value === "overdue") return "Overdue";
   return "Pending";
 }
 
@@ -180,7 +189,7 @@ export default function CustomPageClient() {
   const [dueTitle, setDueTitle] = useState("");
   const [dueAmount, setDueAmount] = useState("");
   const [dueMonth, setDueMonth] = useState(currentMonth);
-  const [dueDate, setDueDate] = useState(todayInputDate);
+  const [dueDate, setDueDate] = useState(() => defaultDueDate(year, dueMonth));
   const [dueNote, setDueNote] = useState("");
   const [submittingDue, setSubmittingDue] = useState(false);
 
@@ -191,9 +200,13 @@ export default function CustomPageClient() {
   const [outMonth, setOutMonth] = useState(currentMonth);
   const [outDescription, setOutDescription] = useState("");
   const [submittingOut, setSubmittingOut] = useState(false);
+  const operationsKeyRef = useRef("");
+  const studentsKeyRef = useRef("");
 
   const loadData = useCallback(async (forceRefresh = false) => {
     if (!user || checking) return;
+    const requestKey = String(year);
+    operationsKeyRef.current = requestKey;
     setError("");
     if (forceRefresh) {
       setRefreshing(true);
@@ -202,17 +215,24 @@ export default function CustomPageClient() {
     }
     try {
       const result = await getCustomOperations(forceRefresh, year);
+      if (operationsKeyRef.current !== requestKey) return;
       setData(result);
     } catch (loadError) {
+      if (operationsKeyRef.current !== requestKey) return;
       setError(loadError instanceof Error ? loadError.message : "Unable to load custom operations.");
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (operationsKeyRef.current === requestKey) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [checking, user, year]);
 
   const loadStudents = useCallback(async () => {
-    if (!user || checking || students.length > 0 || loadingStudents) return;
+    if (!user || checking) return;
+    const requestKey = `${year}-${currentMonth}`;
+    if (studentsKeyRef.current === requestKey && (students.length > 0 || loadingStudents)) return;
+    studentsKeyRef.current = requestKey;
     setLoadingStudents(true);
     try {
       const rows = await Promise.all(
@@ -225,6 +245,7 @@ export default function CustomPageClient() {
           }));
         }),
       );
+      if (studentsKeyRef.current !== requestKey) return;
       const bySkfId = new Map<string, SearchableStudent>();
       for (const student of rows.flat()) {
         if (student.status === "Discontinued") continue;
@@ -236,9 +257,10 @@ export default function CustomPageClient() {
         ),
       );
     } catch (studentError) {
+      if (studentsKeyRef.current !== requestKey) return;
       toast(studentError instanceof Error ? studentError.message : "Unable to load students.", "error");
     } finally {
-      setLoadingStudents(false);
+      if (studentsKeyRef.current === requestKey) setLoadingStudents(false);
     }
   }, [checking, currentMonth, loadingStudents, students.length, toast, user, year]);
 
@@ -335,9 +357,9 @@ export default function CustomPageClient() {
       };
       if (item.kind === "removal") {
         group.moneyOut += item.amount;
-      } else if (item.status === "paid") {
+      } else if (isPaidFeeRecordStatus(item.status)) {
         group.paidDues += item.amount;
-      } else if (PENDING_STATUSES.has(item.status)) {
+      } else if (PENDING_STATUSES.has(normalizeFeeStatus(item.status))) {
         group.pendingDues += item.amount;
       }
       groups.set(item.month, group);
@@ -405,7 +427,7 @@ export default function CustomPageClient() {
     setDueTitle("");
     setDueAmount("");
     setDueMonth(currentMonth);
-    setDueDate(todayInputDate());
+    setDueDate(defaultDueDate(year, currentMonth));
     setDueNote("");
   };
 
@@ -507,8 +529,6 @@ export default function CustomPageClient() {
 
   if (checking || !user) return null;
 
-  const yearOptions = [currentFeeYear + 1, currentFeeYear, currentFeeYear - 1, currentFeeYear - 2];
-
   return (
     <PageTransition>
       <PageShell
@@ -522,23 +542,16 @@ export default function CustomPageClient() {
         }}
       >
         <div className="mb-[24px] flex flex-wrap items-center justify-between gap-[12px]">
-          <div className="relative">
-            <select
-              value={year}
-              onChange={(event) => {
-                setYear(Number(event.target.value));
-                setStudents([]);
-                setSelectedStudent(null);
-              }}
-              className="tap-target appearance-none rounded-[var(--radius-row)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] pl-[12px] pr-[32px] font-mono text-[11px] text-[color:var(--color-text)] outline-none transition-colors focus:border-[color:var(--color-hairline)]"
-              aria-label="Fee year"
-            >
-              {yearOptions.map((option) => (
-                <option key={option} value={option}>{option}</option>
-              ))}
-            </select>
-            <ChevronDown className="pointer-events-none absolute right-[8px] top-[50%] h-[12px] w-[12px] -translate-y-1/2 text-[color:var(--color-text-dim)]" />
-          </div>
+          <FeeYearSelector
+            year={year}
+            onChange={(nextYear) => {
+              setYear(nextYear);
+              setStudents([]);
+              setSelectedStudent(null);
+              setDueDate(defaultDueDate(nextYear, dueMonth));
+            }}
+            className="w-[128px]"
+          />
           <button
             type="button"
             onClick={() => void loadData(true)}
@@ -783,25 +796,26 @@ export default function CustomPageClient() {
                               data.permissions.canDeleteAnyRemoval ||
                               item.removal.dateAdded === todayInputDate()
                             );
+                            const itemStatus = normalizeFeeStatus(item.status);
                             const rowStatus: LedgerStatus =
                               item.kind === "removal"
                                 ? "neutral"
-                                : item.status === "paid"
+                                : isPaidFeeRecordStatus(item.status)
                                   ? "paid"
-                                  : item.status === "overdue"
+                                  : itemStatus === "overdue"
                                     ? "overdue"
-                                    : item.status === "rejected"
+                                    : itemStatus === "rejected"
                                       ? "rejected"
-                                      : item.status === "pending_verification"
+                                      : itemStatus === "pending_verification"
                                         ? "verifying"
                                         : "due";
                             const amountColor =
                               item.kind === "removal"
                                 ? "text-[color:var(--color-text-dim)]"
-                                : item.status === "paid"
+                                : isPaidFeeRecordStatus(item.status)
                                   ? "text-[color:var(--color-text-dim)]"
                                   : "text-[color:var(--color-text)]";
-                            const amountPrefix = item.kind === "removal" ? "-" : item.status === "paid" ? "+" : "";
+                            const amountPrefix = item.kind === "removal" ? "-" : isPaidFeeRecordStatus(item.status) ? "+" : "";
 
                             return (
                               <LedgerRow
@@ -1115,7 +1129,11 @@ export default function CustomPageClient() {
                       <select
                         id="due-month"
                         value={dueMonth}
-                        onChange={(event) => setDueMonth(Number(event.target.value))}
+                        onChange={(event) => {
+                          const nextMonth = Number(event.target.value);
+                          setDueMonth(nextMonth);
+                          setDueDate(defaultDueDate(year, nextMonth));
+                        }}
                         className="input-minimal min-h-[48px]"
                       >
                         {MONTHS.map((month, index) => (
