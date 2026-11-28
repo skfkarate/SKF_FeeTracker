@@ -2,7 +2,7 @@
 
 **Last updated:** 28 Nov 2026  
 **Repo:** `SKF-FeeTrack`  
-**Current branch:** `ui/circle-status-toasts` (A–N UI/UX and design-system audit implementation; no commit, PR or deploy)
+**Current branch:** `ui/circle-status-toasts` (A–N UI/UX and design-system audit implementation; committed as `8ff9bd9` and pushed to `origin/ui/circle-status-toasts`, no PR or deploy)
 **Purpose:** One place that records what you asked for, what we verified, what we planned, what is finished, and what remains.
 
 ---
@@ -422,8 +422,9 @@ The earlier static screenshots (`/tmp/skf-shell-*.png`, `/tmp/skf-*-{375,1280}.p
 
 ```
 branch: ui/circle-status-toasts
-status: A–N audit implementation; validation passed, no commit
-remote: origin/main unchanged for this branch
+status: A–N audit implementation; validation passed, committed
+commit: 8ff9bd9 Complete A–N accessibility and design-system audit items
+remote: ui/circle-status-toasts pushed to origin/ui/circle-status-toasts
 pr: none created for this branch yet
 deploy: none
 ```
@@ -465,7 +466,7 @@ deploy: none
 2. After one release of redirects, remove `/verifications`, `/profile-photos`, and `/analytics`.
 3. Only after owner answers: real bank balance, receipts fix, BB cleanup order, proration, finance definition, and remaining route absorption.
 4. Recheck audit parity after route retirement.
-5. No PR or deploy is pending; the current audit branch is uncommitted and validation passed.
+5. No PR or deploy is pending; the current audit branch is pushed and validation passed.
 
 ---
 
