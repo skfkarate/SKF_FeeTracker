@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import {
@@ -608,8 +608,11 @@ function urlBase64ToUint8Array(base64String: string) {
   return outputArray;
 }
 
+const subscribeToMount = () => () => {};
+
 export default function NotificationBell() {
   const [user] = useState<string | null>(() => getStoredFeeTrackUser());
+  const mounted = useSyncExternalStore(subscribeToMount, () => true, () => false);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -1206,7 +1209,7 @@ export default function NotificationBell() {
     }
   };
 
-  if (!user) return null;
+  if (!mounted || !user) return null;
 
   return (
     <div ref={panelRef} className="relative">

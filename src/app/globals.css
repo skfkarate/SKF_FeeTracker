@@ -349,6 +349,91 @@ textarea {
   -webkit-backdrop-filter: blur(24px) saturate(150%);
 }
 
+/* Horizontal rails: sideways year/month browsing without scrollbar chrome. */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Minimal arcade accents: pixel stamps, coin actions and segmented meters. */
+.pixel-stamp {
+  display: inline-grid;
+  place-items: center;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  clip-path: polygon(
+    0 4px, 4px 4px, 4px 0,
+    calc(100% - 4px) 0, calc(100% - 4px) 4px, 100% 4px,
+    100% calc(100% - 4px), calc(100% - 4px) calc(100% - 4px), calc(100% - 4px) 100%,
+    4px 100%, 4px calc(100% - 4px), 0 calc(100% - 4px)
+  );
+}
+
+.pixel-stamp--paid {
+  background: var(--status-paid-fill);
+  color: var(--status-paid-text);
+}
+
+.pixel-stamp--pending {
+  background: var(--status-pending-fill);
+  color: var(--status-pending-text);
+}
+
+.pixel-stamp--muted {
+  background: var(--status-neutral-fill);
+  color: var(--status-neutral-text);
+}
+
+.coin-action {
+  border-radius: 999px;
+  background: radial-gradient(circle at 35% 28%, #ffffff, #d4d4d8 58%, #a1a1aa 100%);
+  color: #09090b;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  box-shadow: 0 3px 0 #52525b, 0 8px 18px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+}
+
+.coin-action:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 0 #52525b, 0 10px 22px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.coin-action:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #52525b, 0 4px 10px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.meter-seg {
+  height: 6px;
+  flex: 1;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.08);
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.meter-seg[data-filled="true"] {
+  background: var(--status-paid-solid);
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.35);
+}
+
+.meter-seg[data-filled="partial"] {
+  background: var(--status-pending-solid);
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.25);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .coin-action,
+  .meter-seg {
+    transition: none;
+  }
+}
+
 .aurora-well {
   background: var(--surface-base);
   border: 1px solid var(--border-subtle);
@@ -517,6 +602,15 @@ textarea {
 @keyframes slide-up {
   from { opacity: 0; transform: translateY(12px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes dialog-in {
+  from { opacity: 0; transform: translateY(-8px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.animate-dialog-in {
+  animation: dialog-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-fade-in {

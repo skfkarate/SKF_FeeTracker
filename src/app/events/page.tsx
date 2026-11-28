@@ -1081,7 +1081,7 @@ export default function EventCollectionsPage() {
     <PageShell
       hud={{
         title: "Events",
-        monthLabel: `FY ${feeYear}`,
+        monthLabel: `Season ${feeYear}`,
         backHref: "/dashboard",
         actions: <AccountMenu />,
       }}

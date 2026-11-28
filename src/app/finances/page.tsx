@@ -243,7 +243,7 @@ export default function FinancesPage() {
       <PageShell
         hud={{
           title: "Money",
-          monthLabel: month === null ? `FY ${feeYear}` : `${MONTHS[month]} ${feeYear}`,
+          monthLabel: month === null ? `Season ${feeYear}` : `${MONTHS[month]} ${feeYear}`,
           branchLabel: branch === "Overall" ? "All branches" : branch,
           backHref: "/dashboard",
           actions: <GlobalSearch />,

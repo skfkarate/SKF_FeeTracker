@@ -70,6 +70,7 @@ export interface Student {
   monthStatus: "Paid" | "Pending" | "Break" | "Discontinued" | "N/A" | "Pending Verification";
   joinMonth: number;
   originalFee?: number;
+  baseMonthlyFee?: number;
   feeEdited?: boolean;
   creditApplied?: number;
   trainingMonths?: number;

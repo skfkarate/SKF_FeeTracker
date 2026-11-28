@@ -26,7 +26,7 @@ import {
   RotateCcw,
   X,
   ChevronDown,
-  MoreHorizontal,
+  Loader2,
 } from "lucide-react";
 
 import {
@@ -53,6 +53,7 @@ import {
   normalizeFeeStatus,
 } from "@/lib/fee-status";
 import { getBlackBeltOverride } from "@/lib/temporary-black-belt-override";
+import { getResumeBaseMonthlyFee } from "@/lib/student-fees";
 import { useToast } from "@/lib/use-toast";
 import { SkeletonTable } from "@/components/common/Skeleton";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -61,8 +62,7 @@ import { SearchX } from "lucide-react";
 import MonthlyFeeReceipt from "@/components/receipts/MonthlyFeeReceipt";
 import AccountMenu from "@/components/common/AccountMenu";
 import GlobalSearch from "@/components/common/GlobalSearch";
-import FeeYearSelector from "@/components/common/FeeYearSelector";
-import MonthSelector from "@/components/common/MonthSelector";
+import PeriodScroller from "@/components/common/PeriodScroller";
 import NotificationBell from "@/components/common/NotificationBell";
 import PageShell from "@/components/ui/PageShell";
 import StudentAvatar from "@/components/ui/StudentAvatar";
@@ -474,7 +474,7 @@ export default function StudentList({ branch }: { branch: string }) {
         branch,
         month,
         selectedYear,
-        confirmResumeStudent.originalFee || confirmResumeStudent.fee || undefined,
+        getResumeBaseMonthlyFee(confirmResumeStudent),
       );
       toast(`${confirmResumeStudent.name} resumed`, "success");
       await loadStudents(true);
@@ -631,6 +631,13 @@ export default function StudentList({ branch }: { branch: string }) {
         onTouchStart={() => handleLongPressStart(student)}
         onTouchEnd={handleLongPressEnd}
         onTouchMove={handleLongPressEnd}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          handleLongPressEnd();
+          setLongPressStudent(student);
+          setShowStatusMenu(true);
+        }}
+        title="Hold or right-click for actions"
         className="card-panel p-[16px] animate-slide-up hover:border-[color:var(--color-hairline)] group cursor-pointer select-none"
         style={{ ...statusStyle, animationDelay: `${Math.min(index * 30, 300)}ms`, animationFillMode: "both", WebkitTouchCallout: "none", WebkitUserSelect: "none" }}
       >
@@ -700,22 +707,8 @@ export default function StudentList({ branch }: { branch: string }) {
             )}
             </div>
           </div>
-          {/* Action Button */}
+          {/* Payment actions */}
           <div className="flex-shrink-0 flex items-center gap-[8px]">
-            <button
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation();
-                setLongPressStudent(student);
-                setShowStatusMenu(true);
-              }}
-              className="w-[44px] h-[44px] rounded-full flex items-center justify-center border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] text-[color:var(--color-text-dim)] hover:text-[color:var(--color-text)] transition-colors"
-              aria-label={`More actions for ${student.name}`}
-              aria-haspopup="dialog"
-              title="More actions"
-            >
-              <MoreHorizontal className="w-[18px] h-[18px]" />
-            </button>
             {(student.eventDues || []).filter((due) => !isPaidEventDue(due) && normalizeFeeStatus(due.status) !== 'waived' && (!due.month || due.month === selectedMonthName)).map((due) => (
               <button
                 key={due.id}
@@ -739,12 +732,14 @@ export default function StudentList({ branch }: { branch: string }) {
             {paidThisPeriod ? (
               student.isExamInstallment ? (
                 <div
-                  className="w-[44px] h-[44px] rounded-full bg-[color:var(--color-paid-dim)] border border-[color:var(--color-paid-border)] flex items-center justify-center shadow-md shadow-[0_18px_45px_rgba(0,0,0,0.28)] cursor-default"
-                  title="Installment Paid (No Receipt)"
+                  className="pixel-stamp pixel-stamp--paid h-[46px] w-[54px] cursor-default gap-[2px]"
+                  title="Installment paid — no receipt"
+                  aria-label={`${student.name} paid by installment; no receipt`}
                 >
-                  <svg className="w-[16px] h-[16px] text-[color:var(--color-paid)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                  <svg className="h-[14px] w-[14px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <polyline points="20 6 9 17 4 12" />
                   </svg>
+                  <span className="font-mono text-[7px] leading-none tracking-[0.16em]">PAID</span>
                 </div>
               ) : hasReceiptId ? (
                 <button
@@ -752,37 +747,45 @@ export default function StudentList({ branch }: { branch: string }) {
                     e.stopPropagation();
                     setReceiptStudent(student);
                   }}
-                  className="w-[44px] h-[44px] rounded-full bg-[color:var(--color-paid)] flex items-center justify-center text-[color:var(--color-ink)] hover:brightness-110 transition-all shadow-md shadow-[0_18px_45px_rgba(0,0,0,0.28)]"
-                  title="View Receipt"
+                  className="pixel-stamp pixel-stamp--paid h-[46px] w-[54px] gap-[2px] transition-transform hover:-translate-y-[1px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[color:var(--color-text)]"
+                  title="View receipt"
                   aria-label={`View receipt for ${student.name}`}
                 >
-                  <svg className="w-[16px] h-[16px] text-[color:var(--color-ink)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                  <svg className="h-[14px] w-[14px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <polyline points="20 6 9 17 4 12" />
                   </svg>
+                  <span className="font-mono text-[7px] leading-none tracking-[0.16em]">PAID</span>
                 </button>
               ) : (
                 <div
-                  className="w-[44px] h-[44px] rounded-full bg-[color:var(--color-paid)] flex items-center justify-center text-[color:var(--color-ink)] cursor-default shadow-md shadow-[0_18px_45px_rgba(0,0,0,0.28)]"
-                  title="Paid"
+                  className="pixel-stamp pixel-stamp--paid h-[46px] w-[54px] cursor-default gap-[2px]"
+                  title="Paid — receipt unavailable"
                   aria-label={`Paid for ${student.name}; receipt unavailable`}
                 >
-                  <svg className="w-[16px] h-[16px] text-[color:var(--color-ink)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                  <svg className="h-[14px] w-[14px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <polyline points="20 6 9 17 4 12" />
                   </svg>
+                  <span className="font-mono text-[7px] leading-none tracking-[0.16em]">PAID</span>
                 </div>
               )
             ) : normalizeFeeStatus(student.monthStatus) === "pending verification" ? (
               <Link
                 href={`/pending-fees?year=${selectedYear}&month=${month}&branch=${encodeURIComponent(branch)}`}
-                className="w-[44px] h-[44px] rounded-full bg-[color:var(--color-well)] border border-[color:var(--color-accent-border)] flex items-center justify-center text-[color:var(--color-text-dim)] hover:bg-[color:var(--color-well)] transition-colors"
+                className="pixel-stamp pixel-stamp--pending h-[46px] w-[54px] gap-[2px] transition-transform hover:-translate-y-[1px]"
                 title="Payment proof waiting in notifications"
                 aria-label={`Payment proof waiting for ${student.name}; review pending fees`}
               >
-                <Clock className="w-[16px] h-[16px] animate-pulse" />
+                <Clock className="h-[14px] w-[14px] animate-pulse" aria-hidden="true" />
+                <span className="font-mono text-[7px] leading-none tracking-[0.16em]">VERIFY</span>
               </Link>
             ) : isInactive ? (
-              <div className="w-[44px] h-[44px] rounded-full bg-[color:var(--color-well)] border border-[color:var(--color-hairline)] flex items-center justify-center text-[color:var(--color-text-dim)]">
-                <AlertCircle className="w-[16px] h-[16px]" />
+              <div
+                className="pixel-stamp pixel-stamp--muted h-[46px] w-[54px] cursor-default gap-[2px]"
+                title={isBreak ? "On break" : "Discontinued"}
+                aria-label={`${student.name} is ${isBreak ? "on break" : "discontinued"}`}
+              >
+                <AlertCircle className="h-[14px] w-[14px]" aria-hidden="true" />
+                <span className="font-mono text-[7px] leading-none tracking-[0.16em]">{isBreak ? "BREAK" : "OFF"}</span>
               </div>
             ) : (
               <button
@@ -791,17 +794,14 @@ export default function StudentList({ branch }: { branch: string }) {
                   markingPaid === student.id ||
                   markingStatus === student.id
                 }
-                className={`w-[44px] h-[44px] rounded-full flex items-center justify-center transition-all select-none ${markingPaid === student.id || markingStatus === student.id
-                  ? "bg-[color:var(--color-well)] text-[color:var(--color-text-dim)]"
-                  : "bg-[color:var(--color-accent)] text-[color:var(--color-accent-ink)] hover:bg-[color:var(--color-panel-strong)] shadow-[0_0_12px_rgba(255,255,255,0.15)]"
-                  }`}
-                title="Mark Paid"
+                className={`coin-action grid h-[46px] w-[46px] place-items-center select-none disabled:cursor-wait disabled:opacity-60`}
+                title="Mark paid"
                 aria-label={`Mark ${student.name}'s ${MONTHS[month]} ${selectedYear} fee as paid`}
               >
                 {markingPaid === student.id || markingStatus === student.id ? (
-                  <div className="spinner !w-[16px] !h-[16px]" />
+                  <Loader2 className="h-[16px] w-[16px] animate-spin" aria-hidden="true" />
                 ) : (
-                  <IndianRupee className="w-[16px] h-[16px]" />
+                  <IndianRupee className="h-[16px] w-[16px]" aria-hidden="true" />
                 )}
               </button>
             )}
@@ -842,34 +842,54 @@ export default function StudentList({ branch }: { branch: string }) {
         account: <AccountMenu />,
       }}
     >
-      <div className="mb-[20px] flex flex-col gap-[12px] sm:flex-row sm:items-center sm:justify-between md:mb-[24px]">
-        <p className="text-[13px] leading-relaxed text-[color:var(--color-text-dim)]">
-          {stats.paidCount}/{stats.totalStudents} paid this month
-        </p>
-        <div className="flex flex-col gap-[8px] sm:flex-row sm:items-center">
-          <FeeYearSelector
-            year={selectedYear}
-            onChange={(nextYear) => {
-              const params = new URLSearchParams(searchParams.toString());
-              params.set("month", String(month));
-              params.set("year", String(nextYear));
-              router.push(`/students/${branch}?${params.toString()}`);
-            }}
-            className="w-full sm:w-[128px]"
-          />
-          <MonthSelector
-            selectedMonth={month}
-            year={selectedYear}
-            showYear={false}
-            onPeriodChange={(nextMonth: number, nextYear: number) => {
-              const params = new URLSearchParams(searchParams.toString());
-              params.set("month", String(nextMonth));
-              params.set("year", String(nextYear));
-              router.push(`/students/${branch}?${params.toString()}`);
-            }}
-            className="w-full sm:w-[220px]"
-          />
+      <div className="mb-[20px] flex flex-col gap-[16px] lg:flex-row lg:items-end lg:justify-between md:mb-[24px]">
+        <div className="min-w-[0px] flex-1">
+          <div className="flex items-center gap-[10px]">
+            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[color:var(--color-text-faint)]">
+              Season ledger
+            </p>
+            <span className="h-px flex-1 bg-[color:var(--color-hairline)]" />
+            <p className="font-mono text-[11px] tabular-nums text-[color:var(--color-text-dim)]">
+              {stats.paidCount}/{stats.totalStudents} paid
+            </p>
+          </div>
+          <div className="mt-[10px] flex items-center gap-[10px]">
+            <div
+              className="flex flex-1 gap-[3px]"
+              role="progressbar"
+              aria-label={`${stats.paidCount} of ${stats.totalStudents} students paid this month`}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={stats.collectionRate}
+            >
+              {Array.from({ length: 12 }).map((_, index) => {
+                const filled = index < Math.round((stats.collectionRate / 100) * 12);
+                const partial = !filled && index === 0 && stats.collectionRate > 0;
+                return (
+                  <span
+                    key={index}
+                    className="meter-seg"
+                    data-filled={filled ? "true" : partial ? "partial" : "false"}
+                  />
+                );
+              })}
+            </div>
+            <span className="w-[38px] text-right font-mono text-xs tabular-nums text-[color:var(--color-text)]">
+              {stats.collectionRate}%
+            </span>
+          </div>
         </div>
+        <PeriodScroller
+          month={month}
+          year={selectedYear}
+          onChange={(nextMonth, nextYear) => {
+            const params = new URLSearchParams(searchParams.toString());
+            params.set("month", String(nextMonth));
+            params.set("year", String(nextYear));
+            router.push(`/students/${branch}?${params.toString()}`);
+          }}
+          className="w-full lg:w-[360px]"
+        />
       </div>
         {/* Stats Dashboard */}
         {!loading && !error && (
@@ -947,22 +967,33 @@ export default function StudentList({ branch }: { branch: string }) {
         {/* Search & Actions */}
         <div className="mb-[24px] space-y-[12px]">
           <div className="relative">
-            <Search className="absolute left-[16px] top-[50%] -translate-y-1/2 w-[16px] h-[16px] text-[color:var(--color-text-dim)]" />
+            <Search className="pointer-events-none absolute left-[14px] top-[50%] h-[16px] w-[16px] -translate-y-1/2 text-[color:var(--color-text-faint)]" aria-hidden="true" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search student..."
-              className="min-h-[44px] min-w-[0px] w-full max-w-full bg-[color:var(--color-well)] border border-[color:var(--color-hairline)] rounded-xl py-[12px] pl-[44px] pr-[16px] text-[color:var(--color-text)] text-sm focus:outline-none focus:border-[color:var(--color-hairline)] transition-colors placeholder:text-[color:var(--color-text-dim)]"
+              placeholder="Search student by name or SKF ID…"
+              aria-label="Search students in this branch"
+              className="min-h-[46px] w-full rounded-[var(--radius-row)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] py-[12px] pl-[42px] pr-[44px] text-sm text-[color:var(--color-text)] transition-colors placeholder:text-[color:var(--color-text-faint)] focus:border-[color:var(--color-hairline-strong)] focus:outline-none focus:ring-1 focus:ring-[color:var(--color-hairline-strong)]"
             />
+            {search ? (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                aria-label="Clear student search"
+                className="absolute right-[6px] top-[50%] grid h-[34px] w-[34px] -translate-y-1/2 place-items-center rounded-full text-[color:var(--color-text-faint)] transition-colors hover:bg-[color:var(--color-glass-hover)] hover:text-[color:var(--color-text)]"
+              >
+                <X className="h-[14px] w-[14px]" aria-hidden="true" />
+              </button>
+            ) : null}
           </div>
 
           <div className="flex flex-col sm:flex-row gap-[8px]">
             <button
               onClick={() => setShowPendingOnly(!showPendingOnly)}
-              className={`flex-1 px-[16px] min-h-[44px] text-sm rounded-lg border transition-all duration-200 font-medium tracking-wide flex items-center justify-center gap-[8px] ${showPendingOnly
+              className={`flex-1 px-[16px] min-h-[44px] text-sm rounded-[var(--radius-row)] border transition-all duration-200 font-medium tracking-wide flex items-center justify-center gap-[8px] ${showPendingOnly
                 ? "bg-[color:var(--color-well)] border-[color:var(--color-accent-border)] text-[color:var(--color-text-dim)]"
-                : "bg-[color:var(--color-well)] border-[color:var(--color-hairline)] text-[color:var(--color-text-dim)] hover:bg-[color:var(--color-well)]"
+                : "bg-[color:var(--color-well)] border-[color:var(--color-hairline)] text-[color:var(--color-text-dim)] hover:bg-[color:var(--color-glass-hover)]"
                 }`}
             >
               <Filter className="w-[12px] h-[12px]" />
@@ -973,7 +1004,7 @@ export default function StudentList({ branch }: { branch: string }) {
                 href={adminStudentsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex-1 px-[16px] min-h-[44px] text-sm rounded-lg border border-[color:var(--color-accent-border)] bg-[color:var(--color-well)] text-[color:var(--color-text-dim)] hover:bg-[color:var(--color-accent-strong)] hover:text-[color:var(--color-accent-ink)] transition-all duration-200 font-medium tracking-wide flex items-center justify-center gap-[8px]"
+                className="flex-1 px-[16px] min-h-[44px] text-sm rounded-[var(--radius-row)] border border-[color:var(--color-accent-border)] bg-[color:var(--color-well)] text-[color:var(--color-text-dim)] hover:bg-[color:var(--color-accent-strong)] hover:text-[color:var(--color-accent-ink)] transition-all duration-200 font-medium tracking-wide flex items-center justify-center gap-[8px]"
               >
                 <ExternalLink className="w-[12px] h-[12px]" />
                 <span>Add in Admin</span>
@@ -981,7 +1012,7 @@ export default function StudentList({ branch }: { branch: string }) {
             ) : (
               <button
                 disabled
-                className="flex-1 px-[16px] min-h-[44px] text-sm rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] text-[color:var(--color-text-dim)] font-medium tracking-wide flex items-center justify-center gap-[8px] cursor-not-allowed"
+                className="flex-1 px-[16px] min-h-[44px] text-sm rounded-[var(--radius-row)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] text-[color:var(--color-text-dim)] font-medium tracking-wide flex items-center justify-center gap-[8px] cursor-not-allowed"
                 title="Student creation is managed in SKF-Karate admin."
               >
                 <ExternalLink className="w-[12px] h-[12px]" />
@@ -989,6 +1020,10 @@ export default function StudentList({ branch }: { branch: string }) {
               </button>
             )}
           </div>
+          <p className="text-center font-mono text-[10px] uppercase tracking-[0.16em] text-[color:var(--color-text-faint)]">
+            <span className="sm:hidden">Hold a card for actions</span>
+            <span className="hidden sm:inline">Hold or right-click a card for actions</span>
+          </p>
         </div>
 
         {/* Loading */}
@@ -1616,12 +1651,21 @@ export default function StudentList({ branch }: { branch: string }) {
                   <p className="text-[color:var(--color-text)]">{MONTHS[month]} {selectedYear}</p>
                 </div>
                 <div className="mt-[12px] pt-[12px] border-t border-[var(--border)]">
-                  <p className="text-[var(--text-muted)] text-xs mb-[4px]">{confirmResumeStudent.isExamInstallment ? "Black Belt Exam Installment" : "Monthly Fee"}</p>
-                  <p className="text-[color:var(--color-text)]">₹{confirmResumeStudent.originalFee || confirmResumeStudent.fee || 0}</p>
+                  <p className="text-[var(--text-muted)] text-xs mb-[4px]">{confirmResumeStudent.isExamInstallment ? "Black Belt Exam Installment (this month)" : "Base Monthly Fee"}</p>
+                  <p className="text-[color:var(--color-text)]">
+                    ₹{confirmResumeStudent.isExamInstallment
+                      ? confirmResumeStudent.originalFee ?? confirmResumeStudent.fee ?? 0
+                      : getResumeBaseMonthlyFee(confirmResumeStudent) ?? 0}
+                  </p>
+                  {confirmResumeStudent.isExamInstallment && getResumeBaseMonthlyFee(confirmResumeStudent) ? (
+                    <p className="text-[var(--text-muted)] text-xs mt-[6px]">
+                      Base monthly fee after resume: ₹{getResumeBaseMonthlyFee(confirmResumeStudent)}
+                    </p>
+                  ) : null}
                 </div>
               </div>
               <p className="text-[var(--text-secondary)] text-center text-sm mb-[24px]">
-                Fee tracking will restart from this month. Earlier break or discontinued months stay excluded.
+                Fee tracking will restart from this month. Earlier break or discontinued months stay excluded. Month-specific fee edits stay on their own month.
               </p>
               <div className="flex gap-[12px]">
                 <button
