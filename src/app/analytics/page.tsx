@@ -117,7 +117,7 @@ export default function AnalyticsPage() {
     <PageShell
       hud={{
         title: "Analytics",
-        monthLabel: `FY ${year}`,
+        monthLabel: `Season ${year}`,
         backHref: "/dashboard",
         actions: <GlobalSearch />,
         bell: <NotificationBell />,
@@ -214,7 +214,7 @@ export default function AnalyticsPage() {
                     <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-[color:var(--color-hairline)] bg-[color:var(--color-well)] text-center">
                       <p className="px-[16px] text-sm text-[color:var(--color-text-dim)]">
                         {isFutureYear
-                          ? `FY ${year} is still upcoming — monthly collection will appear here once income is recorded.`
+                          ? `Season ${year} is still upcoming — monthly collection will appear here once income is recorded.`
                           : `No monthly gross collection has been recorded for ${year} yet.`}
                       </p>
                     </div>

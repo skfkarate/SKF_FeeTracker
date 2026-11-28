@@ -534,7 +534,7 @@ export default function CustomPageClient() {
       <PageShell
         hud={{
           title: "Custom Operations",
-          monthLabel: `FY ${year}`,
+          monthLabel: `Season ${year}`,
           backHref: "/dashboard",
           actions: <GlobalSearch />,
           bell: <NotificationBell />,

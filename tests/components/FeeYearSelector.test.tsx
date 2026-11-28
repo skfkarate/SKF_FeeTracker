@@ -12,7 +12,7 @@ describe("FeeYearSelector", () => {
     render(<FeeYearSelector year={2026} onChange={onChange} options={[2027, 2026, 2025]} />);
 
     const select = screen.getByRole("combobox", { name: "Fee year" });
-    expect(screen.getByRole("option", { name: "FY 2027" })).toBeDefined();
+    expect(screen.getByRole("option", { name: "2027" })).toBeDefined();
 
     fireEvent.change(select, { target: { value: "2027" } });
     expect(onChange).toHaveBeenCalledWith(2027);
@@ -21,7 +21,7 @@ describe("FeeYearSelector", () => {
   it("keeps the current year selectable when it is not in the default options", () => {
     render(<FeeYearSelector year={2028} onChange={() => {}} options={[2027, 2026]} />);
 
-    expect(screen.getByRole("option", { name: "FY 2028" })).toBeDefined();
+    expect(screen.getByRole("option", { name: "2028" })).toBeDefined();
     expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Fee year" }).value).toBe("2028");
   });
 
@@ -30,8 +30,8 @@ describe("FeeYearSelector", () => {
     render(<FeeYearSelector year={currentYear} onChange={() => {}} />);
 
     const labels = screen.getAllByRole("option").map((option) => option.textContent);
-    expect(labels[0]).toBe("FY 2026");
+    expect(labels[0]).toBe("2026");
     expect(labels).toEqual([...labels].sort());
-    expect(labels).toContain(`FY ${currentYear}`);
+    expect(labels).toContain(String(currentYear));
   });
 });

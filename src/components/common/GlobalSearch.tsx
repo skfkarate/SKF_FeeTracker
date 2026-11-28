@@ -5,14 +5,18 @@ import { useRouter } from "next/navigation";
 import { Search, Loader2, Command, X } from "lucide-react";
 
 import { getStudents, type Student } from "@/lib/api";
+import { getCurrentFeeYear } from "@/lib/fee-year";
 
 export default function GlobalSearch() {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [students, setStudents] = useState<(Student & { branch: string })[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState("");
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
+  const currentMonth = new Date().getMonth();
+  const currentYear = getCurrentFeeYear();
 
   const closeSearch = () => {
     setIsOpen(false);
@@ -40,7 +44,7 @@ export default function GlobalSearch() {
     if (students.length === 0) {
       async function loadSearchStudents() {
         setLoading(true);
-        const currentMonth = new Date().getMonth();
+        setLoadError("");
         try {
           const [mpsc, hero] = await Promise.all([
             getStudents("MPSC", currentMonth),
@@ -51,6 +55,10 @@ export default function GlobalSearch() {
             ...mpsc.map((student) => ({ ...student, branch: "MPSC" })),
             ...hero.map((student) => ({ ...student, branch: "Herohalli" })),
           ]);
+        } catch (error) {
+          if (!cancelled) {
+            setLoadError(error instanceof Error ? error.message : "Student search is unavailable right now.");
+          }
         } finally {
           if (!cancelled) setLoading(false);
         }
@@ -62,7 +70,7 @@ export default function GlobalSearch() {
       cancelled = true;
       window.clearTimeout(focusTimer);
     };
-  }, [isOpen, students.length]);
+  }, [isOpen, students.length, currentMonth]);
 
   const filtered = search.trim()
     ? students
@@ -90,14 +98,14 @@ export default function GlobalSearch() {
 
       {isOpen ? (
         <div
-          className="fixed inset-[0px] z-[100] flex items-start justify-center bg-[color:var(--color-well)] pt-[12vh] backdrop-blur-md"
+          className="fixed inset-[0px] z-[100] flex items-start justify-center bg-black/80 pt-[12vh] backdrop-blur-md"
           role="dialog"
           aria-modal="true"
           aria-label="Student search"
         >
           <button type="button" aria-label="Close student search" onClick={closeSearch} className="absolute inset-[0px] cursor-default" />
-          <div className="aurora-glow card-panel relative mx-[16px] flex max-h-[76vh] w-full max-w-xl flex-col overflow-hidden animate-slide-up">
-            <div className="flex min-h-[64px] shrink-0 items-center gap-[12px] border-b border-[color:var(--color-hairline)] px-[16px] sm:px-[20px]">
+          <div className="relative mx-[16px] flex max-h-[76vh] w-full max-w-xl flex-col overflow-hidden rounded-[var(--radius-card)] border border-[color:var(--color-hairline-strong)] bg-[color:var(--color-panel)] shadow-[var(--shadow-3)] animate-dialog-in">
+            <div className="flex min-h-[64px] shrink-0 items-center gap-[12px] border-b border-[color:var(--color-hairline)] px-[16px] focus-within:border-[color:var(--color-hairline-strong)] sm:px-[20px]">
               <Search className="h-[20px] w-[20px] shrink-0 text-[color:var(--color-accent)]" aria-hidden="true" />
               <input
                 ref={inputRef}
@@ -106,7 +114,8 @@ export default function GlobalSearch() {
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Search by name or SKF ID…"
-                className="min-w-[0px] flex-1 bg-transparent py-[16px] text-sm text-[color:var(--color-text)] outline-none placeholder:text-[color:var(--color-text-faint)]"
+                className="min-w-[0px] flex-1 bg-transparent py-[16px] text-sm text-[color:var(--color-text)] placeholder:text-[color:var(--color-text-faint)]"
+                style={{ outline: "none" }}
               />
               {loading ? <Loader2 className="h-[16px] w-[16px] shrink-0 animate-spin text-[color:var(--color-text-faint)]" aria-hidden="true" /> : null}
               <button
@@ -119,8 +128,12 @@ export default function GlobalSearch() {
               </button>
             </div>
 
-            <div className="min-h-[0px] flex-1 overflow-y-auto p-[8px] sm:p-[12px]">
-              {!search.trim() ? (
+            <div className="min-h-[0px] flex-1 overflow-y-auto p-[8px] sm:p-[12px]" aria-live="polite">
+              {loadError ? (
+                <div className="px-[24px] py-[48px] text-center text-xs text-[color:var(--color-text-faint)]">
+                  {loadError}
+                </div>
+              ) : !search.trim() ? (
                 <div className="px-[24px] py-[48px] text-center text-xs text-[color:var(--color-text-faint)]">
                   Type a name or SKF ID to search both branches.
                 </div>
@@ -136,7 +149,7 @@ export default function GlobalSearch() {
                       type="button"
                       onClick={() => {
                         closeSearch();
-                        router.push(`/students/${student.branch}?month=${new Date().getMonth()}&year=${new Date().getFullYear()}`);
+                        router.push(`/students/${student.branch}/${encodeURIComponent(student.id)}?month=${currentMonth}&year=${currentYear}`);
                       }}
                       className="flex min-h-[64px] w-full items-center justify-between gap-[12px] rounded-[var(--radius-row)] border border-transparent px-[12px] text-left transition-colors hover:border-[color:var(--color-hairline)] hover:bg-[color:var(--color-well)]"
                     >

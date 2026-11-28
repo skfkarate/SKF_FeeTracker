@@ -12,14 +12,12 @@ export default function FeeYearSelector({
   options,
   className,
   compact = false,
-  showLabel = true,
 }: {
   year: number;
   onChange: (year: number) => void;
   options?: number[];
   className?: string;
   compact?: boolean;
-  showLabel?: boolean;
 }) {
   const selectId = useId();
   const baseOptions = options ?? getFeeYearOptions();
@@ -40,7 +38,7 @@ export default function FeeYearSelector({
       >
         {years.map((option) => (
           <option key={option} value={option}>
-            {showLabel ? `FY ${option}` : option}
+            {option}
           </option>
         ))}
       </select>

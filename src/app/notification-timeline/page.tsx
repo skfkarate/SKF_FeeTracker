@@ -344,7 +344,7 @@ export default function NotificationTimelinePage() {
     <PageShell
       hud={{
         title: "Notification Timeline",
-        monthLabel: `FY ${year}`,
+        monthLabel: `Season ${year}`,
         backHref: "/dashboard",
         actions: <GlobalSearch />,
         bell: <NotificationBell />,

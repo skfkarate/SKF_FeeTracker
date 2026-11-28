@@ -51,7 +51,7 @@ export default function HudBar({
           </h1>
           <div className="mt-[4px] flex min-w-[0px] items-center gap-[8px]">
             {monthLabel ? (
-              <span className="truncate text-[12px] leading-[16px] text-[color:var(--color-text-faint)]">
+              <span className="truncate font-mono text-[10px] uppercase leading-[16px] tracking-[0.16em] text-[color:var(--color-text-faint)]">
                 {monthLabel}
               </span>
             ) : null}

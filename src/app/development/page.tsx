@@ -303,7 +303,7 @@ export default function DevelopmentFundPage() {
     <PageShell
       hud={{
         title: "Development Fund",
-        monthLabel: `FY ${feeYear}`,
+        monthLabel: `Season ${feeYear}`,
         backHref: "/dashboard",
         actions: (
           <>
