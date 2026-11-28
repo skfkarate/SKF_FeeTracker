@@ -258,6 +258,15 @@ interface CacheEntry<T> {
 // In-memory cache store
 const cache = new Map<string, CacheEntry<unknown>>();
 const pendingFetches = new Map<string, Promise<unknown>>();
+interface FetchGeneration {
+  generation: number;
+  active: number;
+}
+
+// Incremented on invalidation so an older in-flight fetch cannot overwrite
+// the verified data returned by a forced refresh. `active` keeps the state
+// alive until every request that read a generation has settled.
+const fetchGenerations = new Map<string, FetchGeneration>();
 
 // Cache durations (in milliseconds)
 const CACHE_TTL = {
@@ -316,22 +325,21 @@ function setCache<T>(key: string, data: T): void {
  * Invalidate cache entries matching a pattern
  */
 export function invalidateCache(pattern?: string): void {
-  if (!pattern) {
-    cache.clear();
-    pendingFetches.clear();
-    return;
-  }
+  const allKeys = new Set<string>([
+    ...cache.keys(),
+    ...pendingFetches.keys(),
+    ...fetchGenerations.keys(),
+  ]);
+  const keysToInvalidate = pattern
+    ? [...allKeys].filter((key) => key.includes(pattern))
+    : [...allKeys];
 
-  for (const key of cache.keys()) {
-    if (key.includes(pattern)) {
-      cache.delete(key);
-    }
-  }
-
-  for (const key of pendingFetches.keys()) {
-    if (key.includes(pattern)) {
-      pendingFetches.delete(key);
-    }
+  for (const key of keysToInvalidate) {
+    cache.delete(key);
+    pendingFetches.delete(key);
+    const state = fetchGenerations.get(key) ?? { generation: 0, active: 0 };
+    state.generation += 1;
+    fetchGenerations.set(key, state);
   }
 }
 
@@ -351,13 +359,25 @@ async function cachedFetch<T>(
   const pending = pendingFetches.get(cacheKey) as Promise<T> | undefined;
   if (pending) return pending;
 
+  const state = fetchGenerations.get(cacheKey) ?? { generation: 0, active: 0 };
+  const generation = state.generation;
+  state.active += 1;
+  fetchGenerations.set(cacheKey, state);
   const request = fetcher()
     .then((freshData) => {
-      setCache(cacheKey, freshData);
+      if (fetchGenerations.get(cacheKey)?.generation === generation) {
+        setCache(cacheKey, freshData);
+      }
       return freshData;
     })
     .finally(() => {
-      pendingFetches.delete(cacheKey);
+      if (pendingFetches.get(cacheKey) === request) {
+        pendingFetches.delete(cacheKey);
+      }
+      state.active -= 1;
+      if (state.active === 0 && fetchGenerations.get(cacheKey) === state) {
+        fetchGenerations.delete(cacheKey);
+      }
     });
 
   pendingFetches.set(cacheKey, request);

@@ -1,5 +1,10 @@
+/** FeeTrack's ledger starts in 2026; earlier years are not selectable. */
+export const FEE_START_YEAR = 2026;
+/** Upper bound shared by URL normalization and year/period navigation. */
+export const MAX_FEE_YEAR = 2100;
+
 export function getCurrentFeeYear(date = new Date()) {
-  return date.getFullYear();
+  return Math.min(MAX_FEE_YEAR, Math.max(FEE_START_YEAR, date.getFullYear()));
 }
 
 export function normalizeFeeYear(
@@ -7,7 +12,7 @@ export function normalizeFeeYear(
   fallback = getCurrentFeeYear(),
 ) {
   const year = Number(value || fallback);
-  return Number.isInteger(year) && year >= 2020 && year <= 2100
+  return Number.isInteger(year) && year >= FEE_START_YEAR && year <= MAX_FEE_YEAR
     ? year
     : fallback;
 }
@@ -22,7 +27,32 @@ export function normalizeFeeMonth(
   return Number.isInteger(month) && month >= 0 && month <= 11 ? month : fallback;
 }
 
-/** Years offered in FeeTrack year switchers, newest first. */
+/** Years offered in FeeTrack year switchers, oldest first, starting at 2026. */
 export function getFeeYearOptions(baseYear = getCurrentFeeYear()): number[] {
-  return [baseYear + 1, baseYear, baseYear - 1, baseYear - 2];
+  const lastYear = Math.min(MAX_FEE_YEAR, Math.max(FEE_START_YEAR, baseYear) + 1);
+  return Array.from(
+    { length: lastYear - FEE_START_YEAR + 1 },
+    (_, index) => FEE_START_YEAR + index,
+  );
+}
+
+export interface FeePeriod {
+  month: number;
+  year: number;
+}
+
+/** Move zero-based month/year in calendar order, clamped to available fee years. */
+export function shiftFeePeriod(
+  month: number,
+  year: number,
+  delta: number,
+): FeePeriod {
+  const minPeriod = FEE_START_YEAR * 12;
+  const maxPeriod = MAX_FEE_YEAR * 12 + 11;
+  const current = year * 12 + month + delta;
+  const shifted = Math.min(maxPeriod, Math.max(minPeriod, current));
+  return {
+    year: Math.floor(shifted / 12),
+    month: shifted % 12,
+  };
 }

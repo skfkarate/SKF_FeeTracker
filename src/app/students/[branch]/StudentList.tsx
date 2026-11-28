@@ -48,7 +48,6 @@ import { useFeeTrackAuth } from "@/lib/client-auth";
 import { normalizeFeeMonth, normalizeFeeYear } from "@/lib/fee-year";
 import {
   isPaidFeeRecordStatus,
-  isPaidMonthStatus,
   isPaidStudentPayment,
   isPendingMonthStatus,
   normalizeFeeStatus,
@@ -101,7 +100,7 @@ const isFeeActiveStudent = (student: Student) =>
   !isDiscontinuedStudent(student);
 
 const isUncollectedStudent = (student: Student) =>
-  isPendingMonthStatus(student.monthStatus);
+  isPendingMonthStatus(student.monthStatus) && !isPaidStudentPayment(student);
 
 const isPaidEventDue = (due: EventStudentDue) =>
   isPaidFeeRecordStatus(due.status);
@@ -210,7 +209,7 @@ export default function StudentList({ branch }: { branch: string }) {
   const refreshStudentsFromBackend = useCallback(async () => {
     const requestToken = ++studentRequestRef.current;
     const data = await getStudents(branch, month, true, selectedYear);
-    if (requestToken !== studentRequestRef.current) return data;
+    if (requestToken !== studentRequestRef.current) return null;
     const overridden = applyFeeYearOverrides(data);
     setStudents(overridden);
     setLoading(false);
@@ -289,6 +288,7 @@ export default function StudentList({ branch }: { branch: string }) {
 
     try {
       const refreshed = await refreshStudentsFromBackend();
+      if (!refreshed) return;
       const updatedStudent = refreshed.find((row) => row.id === student.id);
       const updatedDue = updatedStudent?.eventDues?.find(
         (row) => row.id === due.id ||
@@ -337,12 +337,12 @@ export default function StudentList({ branch }: { branch: string }) {
     setConfirmStudent(null);
 
     let writeError: unknown = null;
-    let writeReceiptId: string | null = null;
     try {
-      const paymentResult = creditId
-        ? await markPaidWithCredit(student.id, branch, month, creditId, selectedYear)
-        : await markPaid(student.id, branch, month, selectedYear);
-      writeReceiptId = paymentResult?.receiptId ?? null;
+      if (creditId) {
+        await markPaidWithCredit(student.id, branch, month, creditId, selectedYear);
+      } else {
+        await markPaid(student.id, branch, month, selectedYear);
+      }
     } catch (err) {
       // The payment row can be persisted before receipt generation fails.
       // Verify the ledger instead of relying only on the write response.
@@ -351,6 +351,7 @@ export default function StudentList({ branch }: { branch: string }) {
 
     try {
       const refreshed = await refreshStudentsFromBackend();
+      if (!refreshed) return;
       const verifiedStudent = refreshed.find((row) => row.id === student.id);
       if (!verifiedStudent || !isPaidStudentPayment(verifiedStudent)) {
         throw new Error(
@@ -360,7 +361,7 @@ export default function StudentList({ branch }: { branch: string }) {
         );
       }
 
-      const receiptId = verifiedStudent.receiptId || writeReceiptId || null;
+      const receiptId = verifiedStudent.receiptId?.trim() || null;
       const paidStudent = { ...verifiedStudent, receiptId };
       setStudents((prev) =>
         prev.map((row) => (row.id === student.id ? paidStudent : row)),
@@ -429,6 +430,7 @@ export default function StudentList({ branch }: { branch: string }) {
     try {
       await markBreak(student.id, branch, month, selectedYear);
       const refreshed = await refreshStudentsFromBackend();
+      if (!refreshed) return;
       const verified = refreshed.find((row) => row.id === student.id);
       if (!verified || normalizeStudentStatus(verified.monthStatus) !== "break") {
         throw new Error("Break status was not verified. Please try again.");
@@ -449,6 +451,7 @@ export default function StudentList({ branch }: { branch: string }) {
     try {
       await markDiscontinued(student.id, branch, month, selectedYear);
       const refreshed = await refreshStudentsFromBackend();
+      if (!refreshed) return;
       const verified = refreshed.find((row) => row.id === student.id);
       if (!verified || normalizeStudentStatus(verified.monthStatus) !== "discontinued") {
         throw new Error("Discontinued status was not verified. Please try again.");
@@ -489,22 +492,15 @@ export default function StudentList({ branch }: { branch: string }) {
     setConfirmFeePayment(null);
 
     let writeError: unknown = null;
-    let writeReceiptId: string | null = null;
     try {
-      const result = await markNonRecurringFeePaid(
-        student.id,
-        branch,
-        type,
-        month,
-        selectedYear,
-      );
-      writeReceiptId = result.receiptId || null;
+      await markNonRecurringFeePaid(student.id, branch, type, month, selectedYear);
     } catch (err) {
       writeError = err;
     }
 
     try {
       const refreshed = await refreshStudentsFromBackend();
+      if (!refreshed) return;
       const verified = refreshed.find((row) => row.id === student.id);
       const status = type === "Admission" ? verified?.admissionStatus : verified?.dressStatus;
       if (!verified || normalizeFeeStatus(status) !== "paid") {
@@ -514,10 +510,9 @@ export default function StudentList({ branch }: { branch: string }) {
             : `${type} fee payment was not verified as paid. Please try again.`,
         );
       }
-      const receiptId =
-        (type === "Admission" ? verified.admissionReceiptId : verified.dressReceiptId) ||
-        writeReceiptId ||
-        null;
+      const receiptId = (
+        type === "Admission" ? verified.admissionReceiptId : verified.dressReceiptId
+      )?.trim() || null;
       toast(`${student.name} ${type} fee marked as paid`, "success");
       if (receiptId) {
         setNonRecurringReceipt({
@@ -598,6 +593,8 @@ export default function StudentList({ branch }: { branch: string }) {
     const isBreak = isBreakStudent(student);
     const isDiscontinued = isDiscontinuedStudent(student);
     const isInactive = isBreak || isDiscontinued;
+    const paidThisPeriod = isPaidStudentPayment(student);
+    const hasReceiptId = Boolean(student.receiptId?.trim());
     const photoUrl = normalizeProfilePhotoUrl(student.photoUrl);
     const statusStyle = isDiscontinued
       ? {
@@ -739,30 +736,40 @@ export default function StudentList({ branch }: { branch: string }) {
                 )}
               </button>
             ))}
-            {isPaidMonthStatus(student.monthStatus) ? (
+            {paidThisPeriod ? (
               student.isExamInstallment ? (
                 <div
-                  className="w-[44px] h-[44px] rounded-full bg-[color:var(--color-well)] flex items-center justify-center shadow-md shadow-[0_18px_45px_rgba(0,0,0,0.28)] cursor-default"
+                  className="w-[44px] h-[44px] rounded-full bg-[color:var(--color-paid-dim)] border border-[color:var(--color-paid-border)] flex items-center justify-center shadow-md shadow-[0_18px_45px_rgba(0,0,0,0.28)] cursor-default"
                   title="Installment Paid (No Receipt)"
                 >
-                  <svg className="w-[16px] h-[16px] text-[color:var(--color-text)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                  <svg className="w-[16px] h-[16px] text-[color:var(--color-paid)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
                     <polyline points="20 6 9 17 4 12" />
                   </svg>
                 </div>
-              ) : (
+              ) : hasReceiptId ? (
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
                     setReceiptStudent(student);
                   }}
-                  className="w-[44px] h-[44px] rounded-full bg-[color:var(--color-accent)] flex items-center justify-center text-[color:var(--color-accent-ink)] hover:bg-[color:var(--color-accent-strong)] transition-all shadow-md shadow-[0_18px_45px_rgba(0,0,0,0.28)]"
+                  className="w-[44px] h-[44px] rounded-full bg-[color:var(--color-paid)] flex items-center justify-center text-[color:var(--color-ink)] hover:brightness-110 transition-all shadow-md shadow-[0_18px_45px_rgba(0,0,0,0.28)]"
                   title="View Receipt"
                   aria-label={`View receipt for ${student.name}`}
                 >
-                  <svg className="w-[16px] h-[16px] text-[color:var(--color-text)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                  <svg className="w-[16px] h-[16px] text-[color:var(--color-ink)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
                     <polyline points="20 6 9 17 4 12" />
                   </svg>
                 </button>
+              ) : (
+                <div
+                  className="w-[44px] h-[44px] rounded-full bg-[color:var(--color-paid)] flex items-center justify-center text-[color:var(--color-ink)] cursor-default shadow-md shadow-[0_18px_45px_rgba(0,0,0,0.28)]"
+                  title="Paid"
+                  aria-label={`Paid for ${student.name}; receipt unavailable`}
+                >
+                  <svg className="w-[16px] h-[16px] text-[color:var(--color-ink)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                </div>
               )
             ) : normalizeFeeStatus(student.monthStatus) === "pending verification" ? (
               <Link
@@ -854,10 +861,10 @@ export default function StudentList({ branch }: { branch: string }) {
             selectedMonth={month}
             year={selectedYear}
             showYear={false}
-            onMonthChange={(m: number) => {
+            onPeriodChange={(nextMonth: number, nextYear: number) => {
               const params = new URLSearchParams(searchParams.toString());
-              params.set("month", m.toString());
-              params.set("year", String(selectedYear));
+              params.set("month", String(nextMonth));
+              params.set("year", String(nextYear));
               router.push(`/students/${branch}?${params.toString()}`);
             }}
             className="w-full sm:w-[220px]"

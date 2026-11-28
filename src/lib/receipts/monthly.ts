@@ -127,7 +127,8 @@ export function getReceiptNumber(
   month: number,
   year = RECEIPT_YEAR,
 ) {
-  if (student.receiptId) return student.receiptId;
+  const receiptId = student.receiptId?.trim();
+  if (receiptId) return receiptId;
   const monthToken = String(month + 1).padStart(2, "0");
   return `SKF-FEE-${year}-${monthToken}-MON-${normalizeReceiptToken(student.id)}`;
 }

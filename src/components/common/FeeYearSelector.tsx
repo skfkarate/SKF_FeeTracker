@@ -23,9 +23,7 @@ export default function FeeYearSelector({
 }) {
   const selectId = useId();
   const baseOptions = options ?? getFeeYearOptions();
-  const years = baseOptions.includes(year)
-    ? baseOptions
-    : [year, ...baseOptions].sort((a, b) => b - a);
+  const years = Array.from(new Set([...baseOptions, year])).sort((a, b) => a - b);
 
   return (
     <div className={cx("relative shrink-0", className)}>

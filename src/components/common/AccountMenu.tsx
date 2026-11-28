@@ -9,7 +9,6 @@ import {
   getStoredFeeTrackUser,
 } from "@/lib/client-auth";
 import { getDisplayName } from "@/lib/display-name";
-import AppearanceControls from "./AppearanceControls";
 
 export default function AccountMenu() {
   const router = useRouter();
@@ -73,7 +72,6 @@ export default function AccountMenu() {
           <p className="eyebrow text-[color:var(--color-text-faint)]">Signed in as</p>
           <p className="mt-[4px] truncate text-sm font-semibold text-[color:var(--color-text)]">{displayName}</p>
           <div className="my-[12px] h-px bg-[color:var(--color-hairline)]" aria-hidden="true" />
-          <AppearanceControls />
           <button
             type="button"
             role="menuitem"
