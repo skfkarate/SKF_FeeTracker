@@ -53,6 +53,7 @@ import {
   normalizeFeeStatus,
 } from "@/lib/fee-status";
 import { getBlackBeltOverride } from "@/lib/temporary-black-belt-override";
+import { getResumeBaseMonthlyFee } from "@/lib/student-fees";
 import { useToast } from "@/lib/use-toast";
 import { SkeletonTable } from "@/components/common/Skeleton";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -474,7 +475,7 @@ export default function StudentList({ branch }: { branch: string }) {
         branch,
         month,
         selectedYear,
-        confirmResumeStudent.originalFee || confirmResumeStudent.fee || undefined,
+        getResumeBaseMonthlyFee(confirmResumeStudent),
       );
       toast(`${confirmResumeStudent.name} resumed`, "success");
       await loadStudents(true);
@@ -1616,12 +1617,21 @@ export default function StudentList({ branch }: { branch: string }) {
                   <p className="text-[color:var(--color-text)]">{MONTHS[month]} {selectedYear}</p>
                 </div>
                 <div className="mt-[12px] pt-[12px] border-t border-[var(--border)]">
-                  <p className="text-[var(--text-muted)] text-xs mb-[4px]">{confirmResumeStudent.isExamInstallment ? "Black Belt Exam Installment" : "Monthly Fee"}</p>
-                  <p className="text-[color:var(--color-text)]">₹{confirmResumeStudent.originalFee || confirmResumeStudent.fee || 0}</p>
+                  <p className="text-[var(--text-muted)] text-xs mb-[4px]">{confirmResumeStudent.isExamInstallment ? "Black Belt Exam Installment (this month)" : "Base Monthly Fee"}</p>
+                  <p className="text-[color:var(--color-text)]">
+                    ₹{confirmResumeStudent.isExamInstallment
+                      ? confirmResumeStudent.originalFee ?? confirmResumeStudent.fee ?? 0
+                      : getResumeBaseMonthlyFee(confirmResumeStudent) ?? 0}
+                  </p>
+                  {confirmResumeStudent.isExamInstallment && getResumeBaseMonthlyFee(confirmResumeStudent) ? (
+                    <p className="text-[var(--text-muted)] text-xs mt-[6px]">
+                      Base monthly fee after resume: ₹{getResumeBaseMonthlyFee(confirmResumeStudent)}
+                    </p>
+                  ) : null}
                 </div>
               </div>
               <p className="text-[var(--text-secondary)] text-center text-sm mb-[24px]">
-                Fee tracking will restart from this month. Earlier break or discontinued months stay excluded.
+                Fee tracking will restart from this month. Earlier break or discontinued months stay excluded. Month-specific fee edits stay on their own month.
               </p>
               <div className="flex gap-[12px]">
                 <button
