@@ -2,17 +2,29 @@
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
-import { getCurrentFeeYear } from "@/lib/fee-year";
+import { getCurrentFeeYear, shiftFeePeriod } from "@/lib/fee-year";
 
-interface MonthSelectorProps {
+interface MonthSelectorBaseProps {
   selectedMonth: number;
-  onMonthChange: (month: number) => void;
   year?: number;
   className?: string;
   compact?: boolean;
   /** Hide the year label when a dedicated FeeYearSelector sits alongside. */
   showYear?: boolean;
 }
+
+type MonthSelectorProps = MonthSelectorBaseProps &
+  (
+    | {
+        /** Preferred when the selector sits beside a year switcher: moves month and year together. */
+        onPeriodChange: (month: number, year: number) => void;
+        onMonthChange?: never;
+      }
+    | {
+        onMonthChange: (month: number) => void;
+        onPeriodChange?: never;
+      }
+  );
 
 const MONTHS = [
   "January", "February", "March", "April", "May", "June",
@@ -22,20 +34,39 @@ const MONTHS = [
 export default function MonthSelector({
   selectedMonth,
   onMonthChange,
+  onPeriodChange,
   year = getCurrentFeeYear(),
   className = "",
   compact = false,
   showYear = true,
 }: MonthSelectorProps) {
   const now = new Date();
-  const maxMonth = year === now.getFullYear() ? Math.min(11, now.getMonth() + 1) : 11;
+  const maxMonth = year === getCurrentFeeYear()
+    ? Math.min(11, now.getMonth() + 1)
+    : 11;
+
+  const previous = onPeriodChange ? shiftFeePeriod(selectedMonth, year, -1) : null;
+  const next = onPeriodChange ? shiftFeePeriod(selectedMonth, year, 1) : null;
+  const selectedIndex = year * 12 + selectedMonth;
+  const previousDisabled = previous
+    ? previous.year * 12 + previous.month >= selectedIndex
+    : selectedMonth <= 0;
+  const nextDisabled = next
+    ? next.year * 12 + next.month <= selectedIndex
+      || (next.year === year && year === getCurrentFeeYear() && next.month > maxMonth)
+    : selectedMonth >= maxMonth;
+
+  const move = (period: { month: number; year: number }) => {
+    if (onPeriodChange) onPeriodChange(period.month, period.year);
+    else onMonthChange(period.month);
+  };
 
   return (
     <div className={`surface-glass flex items-center justify-between rounded-[var(--radius-card)] ${compact ? "p-[4px]" : "p-[8px]"} ${className}`}>
       <button
         type="button"
-        onClick={() => onMonthChange(selectedMonth - 1)}
-        disabled={selectedMonth <= 0}
+        onClick={() => move(previous ?? { month: selectedMonth - 1, year })}
+        disabled={previousDisabled}
         className="tap-target grid place-items-center rounded-[var(--radius-row)] text-[color:var(--color-text-dim)] transition-colors hover:bg-[color:var(--color-glass-hover)] hover:text-[color:var(--color-text)] disabled:cursor-not-allowed disabled:opacity-30"
         aria-label="Previous month"
       >
@@ -55,8 +86,8 @@ export default function MonthSelector({
 
       <button
         type="button"
-        onClick={() => onMonthChange(selectedMonth + 1)}
-        disabled={selectedMonth >= maxMonth}
+        onClick={() => move(next ?? { month: selectedMonth + 1, year })}
+        disabled={nextDisabled}
         className="tap-target grid place-items-center rounded-[var(--radius-row)] text-[color:var(--color-text-dim)] transition-colors hover:bg-[color:var(--color-glass-hover)] hover:text-[color:var(--color-text)] disabled:cursor-not-allowed disabled:opacity-30"
         aria-label="Next month"
       >
