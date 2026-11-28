@@ -363,7 +363,10 @@ export default function DevelopmentFundPage() {
               <MonthSelector
                 selectedMonth={filter as number}
                 year={feeYear}
-                onMonthChange={(m: number) => setFilter(m)}
+                onPeriodChange={(nextMonth: number, nextYear: number) => {
+                  setFilter(nextMonth);
+                  setFeeYear(nextYear);
+                }}
                 className="max-w-xs mx-auto"
               />
             </div>

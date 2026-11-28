@@ -2,7 +2,7 @@
 
 **Last updated:** 28 Nov 2026  
 **Repo:** `SKF-FeeTrack`  
-**Current branch:** `feat/feetrack-fee-edit-2027` (pending commit/push; the earlier work below was on `main`)  
+**Current branch:** `fix/paid-tick-year-navigation` (restored Liquid Glass theme and precision fixes; no deploy)
 **Purpose:** One place that records what you asked for, what we verified, what we planned, what is finished, and what remains.
 
 ---
@@ -11,12 +11,12 @@
 
 - We verified a condensed restructuring plan against the real code in **FeeTrack** and **SKF-Karate**. No app behaviour was changed during the audit.
 - The plan is: **same data, same money rules, 22 old screens → 10 destinations**, with one shared design system.
-- The final design direction is **Aurora Glass v1.0**, defined by `Aurora Glass complete theme and implementation plan.md` sections 1–7. It uses a near-black `#030407` night base with a faint blue undertone, a `#F3F5FA` day mode, frosted glass cards, solid rows, large Space Grotesk numbers, Inter body text, and a fixed teal/violet aurora glow painted on the page background. The sticky header, desktop rail and bottom bar are translucent, so the glow flows behind them instead of being covered. Sumi Ledger and Dojo Ledger HUD are retired.
-- The supplied plan is **theme-only**: status calculation, totals, money rules, labels, routes, access and workflows are unchanged. Plan sections 7.2–7.3 are explicitly not implemented; existing logic remains authoritative.
-- The earlier theme-pass commits are on `main` and pushed directly to `origin/main`. They cover the shared shell, ten destinations, sheets, redirects, navigation cleanup, both Aurora Glass passes, the simplified dashboard, and the full website signal funnel.
-- The current `feat/feetrack-fee-edit-2027` branch adds next-year fee selection, backend-verified payment states, and scoped monthly-fee edits. It introduces the `edit_monthly_fee` backend action and `manualFeeEdit` fee-row metadata, but no DB schema migration, receipt formula change, Black Belt cleanup, or proration work.
-- The current branch is pending commit/push as of this document update; no PR or deploy has been created for it. The earlier theme pass had no PR and no deploy.
-- Earlier theme-pass browser QA covered 320/375/414/768/1280px at 100% zoom plus 320/1280px at 67%/200% text zoom; all 208 cases reported zero horizontal overflow and no sub-44px controls. The current fee-edit branch has no live-browser verification.
+- The final design direction is the restored dark **Liquid Glass** theme used from 18 Feb 2026 through 18 Nov 2026. It uses a `#000000` base, frosted black glass, white/zinc text, subtle white hairlines, Space Grotesk numbers, Manrope body text and restrained emerald/amber/indigo/red status colors. There is no fixed aurora glow and no day palette. Sumi Ledger, Dojo Ledger HUD and Aurora Glass are retired.
+- The restoration is **theme-only**: status calculation, totals, money rules, labels, routes, access, navigation alignment and workflows are unchanged.
+- The earlier Aurora Glass theme-pass commits remain in git history, but their visuals are superseded by the restored Liquid Glass theme. They covered the shared shell, ten destinations, sheets, redirects, navigation cleanup, the simplified dashboard and the full website signal funnel; the current alignment from that work is preserved.
+- The already-merged `feat/feetrack-fee-edit-2027` work added next-year fee selection, backend-verified payment states, and scoped monthly-fee edits. It introduced the `edit_monthly_fee` backend action and `manualFeeEdit` fee-row metadata, but no DB schema migration, receipt formula change, Black Belt cleanup, or proration work.
+- The current branch restores the Liquid Glass theme and applies the payment/year/month/receipt/status precision pass. It is pending commit/push as of this document update; no PR or deploy has been created for it. The earlier theme pass had no PR and no deploy.
+- Earlier theme-pass browser QA covered 320/375/414/768/1280px at 100% zoom plus 320/1280px at 67%/200% text zoom; all 208 cases reported zero horizontal overflow and no sub-44px controls. The current theme/precision branch was checked on unauthenticated `/` and `/design-preview/*` surfaces at desktop and 375px; authenticated route QA still needs a signed-in browser session.
 
 ---
 
@@ -247,12 +247,13 @@ The structure plan scored **5/10** as a design plan: strong IA (8/10), but weak 
 | Marketing-style hero pages | Rejected — beautiful first, slow forever. |
 | Ledger Flow | Good base, but not creative enough for your ask. |
 | Dojo Ledger HUD | Retired — game chrome and pixel type rejected. |
-| Sumi Ledger | Superseded — quiet ink ledger with one vermillion seal; replaced by the supplied Aurora Glass reference. |
-| **Aurora Glass v1.0** | **Chosen and authoritative.** Supplied plan sections 1–7: night/day tokens, glass cards, solid rows, Space Grotesk + Inter, blue Partial, hashed avatar tints and fixed aurora glow. |
+| Sumi Ledger | Superseded — quiet ink ledger with one vermillion seal. |
+| Aurora Glass v1.0 | Superseded — night/day tokens, fixed aurora glow, Inter body text and blue Partial. |
+| **Restored Liquid Glass** | **Chosen and authoritative.** Black base, frosted black glass, white/zinc text, Space Grotesk + Manrope, indigo Partial, hashed zinc avatar tints and no appearance switcher. |
 
 ### 4.3 Retired themes (historical record)
 
-> Historical only. The current contract is `DESIGN.md` → Aurora Glass. Dojo Ledger HUD and Sumi Ledger remain here only as decision history; their tokens are no longer active.
+> Historical only. The current contract is `DESIGN.md` → Restored Liquid Glass. Dojo Ledger HUD, Sumi Ledger and Aurora Glass remain here only as decision history; their tokens are no longer active.
 
 **Vibe:** black dojo console. Hairline panels. Tabular money. Progress rings. Streak chips. Belt rank chips. Receipts feel like a stamp.
 
@@ -264,40 +265,39 @@ The structure plan scored **5/10** as a design plan: strong IA (8/10), but weak 
 4. One accent: SKF red `#ff3333`, used only for primary action, brand mark, active tab.
 5. Sheets, not dialogs. Game chrome never hides or delays a money action.
 
-### 4.4 Locked tokens (current — Aurora Glass v1.0)
+### 4.4 Locked tokens (current — Restored Liquid Glass)
 
-Night is default; day mode swaps token values only.
+One fixed dark theme; there is no day palette or appearance switcher.
 
-| Token | Night | Day |
+| Token | Value | Use |
 |---|---|---|
-| `--bg` | `#030407` | `#f3f5fa` |
-| `--surface-solid` | `#0b0e16` | `#ffffff` |
-| `--glass` / `--glass-strong` | `rgba(255,255,255,.045)` / `rgba(255,255,255,.08)` | `rgba(255,255,255,.72)` / `rgba(255,255,255,.92)` |
-| `--text` / `--text-2` / `--text-3` | `#f1f4fa` / `#aeb6c8` / `#9ca5ba` | `#0b1220` / `#4a5468` / `#5e6779` |
-| `--accent` / `--accent-2` / `--accent-text` | `#4fe3b6` / `#22d3ee` / `#7cf0cf` | `#0e9f78` / `#0891b2` / `#0a7a5c` |
-| `--btn-primary-bg` / `--btn-primary-fg` | `#f1f4fa` / `#0a0d16` | `#0b1220` / `#f8fafc` |
-| `--header-bg` | `rgba(3,4,7,.72)` | `rgba(243,245,250,.82)` |
-| Payment status solids | paid `#4fe3b6`, pending `#fbbf24`, partial `#60a5fa`, overdue `#ff6b6b` | paid `#059669`, pending `#d97706`, partial `#2563eb`, overdue `#d92d20` |
-| Focus | 2px `--accent-text`, offset 3px | same |
-| Spacing | 4, 8, 12, 16, 20, 24, 32, 40, 48, 64 | same |
-| Radius | rows/inputs 12, cards 20, sheets 24, menus 16, pills 999, chips 8, checkboxes 6 | same |
-| Motion | fades and sheets 220ms, row stagger 18ms, no money count-up, no blur animation | same |
-| Touch | fixed-px 44px minimum, stable at 67%/200% text zoom | same |
-| Contrast | 4.5:1 text, 3:1 controls, screen reader labels, 200% zoom without horizontal overflow | same |
+| `--bg-base` / `--bg-deep` | `#000000` | Page background |
+| `--surface-base` / `--surface-elevated` | `#0a0a0a` / `#111111` | Wells and solid panels |
+| `--surface-glass` / `--glass-strong` | `rgba(12,12,12,.7)` / `rgba(17,17,17,.92)` | Cards and elevated surfaces |
+| `--text-primary` / `--text-secondary` / `--text-muted` | `#ffffff` / `#a1a1aa` / `#71717a` | Headings, labels and hints |
+| `--color-accent` / `--btn-primary-bg` / `--btn-primary-fg` | `#ffffff` / `#ffffff` / `#000000` | Actions, focus and selected controls |
+| `--header-bg` | `var(--surface-glass)` | Sticky header and navigation |
+| Payment status solids | paid `#10b981`, pending `#f59e0b`, partial `#6366f1`, overdue `#ef4444` | Payment status only |
+| Focus | 2px `--color-accent-text`, offset 3px | Keyboard focus ring |
+| Spacing | 4, 8, 12, 16, 20, 24, 32, 40, 48, 64 | Layout scale |
+| Radius | current `--radius-*` tokens from `globals.css` | Aligned surfaces and controls |
+| Motion | existing `--motion-*` tokens; no money count-up and no blur animation | Transitions |
+| Touch | fixed-px 44px minimum, stable at 67%/200% text zoom | Controls |
+| Contrast | 4.5:1 text, 3:1 controls, screen reader labels, 200% zoom without horizontal overflow | Accessibility |
 
-### 4.5 Typography decision (current — Aurora Glass v1.0)
+### 4.5 Typography decision (current — Restored Liquid Glass)
 
 | Job | Font | Size / line height | Weight | Class / use |
 |---|---|---|---|---|
 | Display and big numbers | Space Grotesk | 52/56px, 40/44px on phone | 600, 700 | `.font-display`, `.display-number` |
 | Stat values | Space Grotesk | 36/40px | 700 | `StatTile` |
 | Page titles | Space Grotesk | 28/34px | 700 | `HudBar` (24/30px on phone) |
-| Body and labels | Inter | 15/24px, 14/20px, 13/20px, 12/16px | 400, 500, 600 | body, `.eyebrow`, list sub-lines, pills |
-| Money in lists, dates and IDs | Inter with tabular figures | inherited | 600 | `.numeric`, `.font-mono`, `.tnum` |
+| Body and labels | Manrope | 15/24px, 14/20px, 13/20px, 12/16px | 400, 500, 600 | body, `.eyebrow`, list sub-lines, pills |
+| Money in lists, dates and IDs | JetBrains Mono / system monospace with tabular figures | inherited | 600 | `.numeric`, `.font-mono`, `.tnum` |
 
-- Two fonts only. DM Sans, IBM Plex Mono, Newsreader and pixel fonts are retired.
-- Nothing is smaller than 12px. Sentence case; emphasis uses weight, not italics.
-- Collected totals use a white-to-mint gradient; pending and overdue totals use their status text color.
+- Two fonts are loaded: Space Grotesk for display and Manrope for body. JetBrains Mono is an optional monospace enhancement with a system fallback.
+- Dense ledger micro-labels may be 10px; money and status words remain at least 12px. Emphasis uses weight, not italics.
+- Collected totals use a white-to-zinc gradient; pending and overdue totals use their status text color.
 
 ### 4.6 Screen feel
 
@@ -307,7 +307,7 @@ Night is default; day mode swaps token values only.
 | Fees | Solid ledger rows: name, tabular amount, status pill under the amount on phones |
 | People | Directory cards only where people are real objects; hashed non-status avatar tints |
 | Money | Large Space Grotesk amount, small balance change underneath, one named reserve rule |
-| More | Quiet, dense settings lists, not marketing cards; account control holds appearance settings |
+| More | Quiet, dense settings lists, not marketing cards; account control has no appearance settings |
 
 ### 4.7 Do not build
 
@@ -315,7 +315,7 @@ Card grid as main layout, carousels, fancy shadows/3D, XP/leaderboards/fake scor
 
 ### 4.8 Supplied plan scope
 
-`Aurora Glass complete theme and implementation plan.md` sections 1–7 are the current visual contract. It refers to sections 8–18 and a separate `aurora-theme.css` that were not supplied; where the plan was silent, existing FeeTrack information architecture and workflows were preserved. Only the visuals from 7.1 and 7.4 were applied. The status decision function in 7.2 and the totals/ring invariant in 7.3 were reviewed but **not implemented** because they belong to logic that must not change in this pass.
+`DESIGN.md` is the current visual contract. It restores the long-lived dark Liquid Glass theme while preserving the current FeeTrack information architecture, workflows and alignment. Earlier Aurora Glass plan sections are historical only; their status decision function and totals/ring invariant were never implemented because they belong to logic that must not change in a theme pass.
 
 ---
 
@@ -389,8 +389,8 @@ Card grid as main layout, carousels, fancy shadows/3D, XP/leaderboards/fake scor
 
 ### 5.3 Files modified
 
-- `src/app/globals.css` — Aurora Glass tokens, fixed page-level aurora glow, translucent header/navigation, frosted surfaces, near-black wells, hairlines, focus rings, safe-area helpers and fixed-px tap targets
-- `src/app/layout.tsx` — loads DM Sans and IBM Plex Mono only; dark theme color
+- `src/app/globals.css` — restored Liquid Glass tokens, translucent header/navigation, frosted black surfaces, solid wells, hairlines, focus rings, safe-area helpers and fixed-px tap targets
+- `src/app/layout.tsx` — loads Space Grotesk and Manrope; black theme color; no theme bootstrap
 - `src/components/common/AccountMenu.tsx` — compact top-right account/logout control
 - `src/components/common/NavMenu.tsx` — removed with the hamburger/full drawer
 - `src/components/common/ConfirmModal.tsx` — now wraps shared `Sheet`
@@ -414,17 +414,17 @@ NODE_OPTIONS=--max-old-space-size=4096 npx next build
 
 Visual QA used the production server `PORT=3200 npm run start` at `http://127.0.0.1:3200` after each build. The dev server on `3100` was unreliable for browser QA because of HMR hydration skeletons and WebSocket console noise.
 
-Final browser crawl: 26 routes × 8 viewport/zoom cases = 208 checks. Every case reports `overflow = 0` and no control below 44px. Results are in `/tmp/opencode/aurora/crawl-results.txt`; the crawl driver is `/tmp/opencode/aurora/crawl.sh`.
+Historical Aurora browser crawl: 26 routes × 8 viewport/zoom cases = 208 checks. Its tokens are superseded; the restored Liquid Glass pass was checked on the login page and the `/design-preview/*` surfaces at desktop and 375px mobile. Authenticated route QA still needs a signed-in browser session before deployment.
 
 The earlier static screenshots (`/tmp/skf-shell-*.png`, `/tmp/skf-*-{375,1280}.png`) remain as historical Sumi-era evidence and are not the current visual contract.
 
 ### 5.5 Current git state
 
 ```
-branch: feat/feetrack-fee-edit-2027
-status: pending commit/push
-remote: earlier theme pass pushed to origin/main; current branch not pushed
-pr: none
+branch: fix/paid-tick-year-navigation
+status: theme restoration and precision pass; pending commit and push
+remote: earlier fee workflows merged to origin/main; this branch is not pushed yet
+pr: none created for this branch yet
 deploy: none
 ```
 
@@ -434,7 +434,7 @@ deploy: none
 
 **Done in this theme pass:**
 
-- All ten destinations use the shared `PageShell`, Aurora Glass tokens, the compact HUD, and shared `Sheet` dialogs.
+- All ten destinations keep the shared `PageShell`, compact HUD and `Sheet` dialogs, now with restored Liquid Glass tokens.
 - Hamburger/full-drawer navigation is gone; phone uses the bottom bar, desktop the slim rail, and all destinations remain reachable through More.
 - Legacy/public routes still live where unique write workflows remain, but they now use `PageShell` with their actions, bell and account control preserved.
 - Transitional 307 redirects exist for `/verifications`, `/profile-photos`, and `/analytics`.
@@ -449,7 +449,7 @@ deploy: none
 - No receipt recomputation removal; stored charged amount remains the rule.
 - No finance definition choice applied; money waits for owner-confirmed bank balance.
 - No role-based tab hiding or access changes.
-- No backend, API, DB or money-rule changes were made during the earlier theme pass. The current fee-edit branch adds the `edit_monthly_fee` backend action and manual-edit metadata only; it does not change DB schema, receipt formulas, roles or access.
+- No backend, API, DB or money-rule changes were made during the earlier theme pass. The already-merged fee-edit work added the `edit_monthly_fee` backend action and manual-edit metadata only; it does not change DB schema, receipt formulas, roles or access.
 - No PR or deploy for the current branch; earlier theme-pass commits were pushed directly to `origin/main`.
 - No DB reads or writes by this agent.
 
@@ -483,7 +483,7 @@ deploy: none
 
 Read this file first, then `DESIGN.md` for the visual contract.  
 Current working directory: `/home/krish/SKF Karate/website/SKF-FeeTrack`.  
-Use `git log --oneline -20` to confirm the shell, legacy-route alignment and Aurora Glass commits are present before continuing.
+Use `git log --oneline -20` to confirm the shell, legacy-route alignment and theme commits are present before continuing.
 
 ---
 ---

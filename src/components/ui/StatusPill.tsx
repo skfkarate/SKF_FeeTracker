@@ -1,5 +1,4 @@
 import type { CSSProperties } from "react";
-import { AlertCircle, CheckCircle2, Clock, Contrast, MinusCircle } from "lucide-react";
 
 import { cx } from "@/lib/cx";
 
@@ -67,34 +66,6 @@ const STATUS_BORDER: Record<LedgerStatus, string> = {
   verifying: "var(--status-pending-outline)",
 };
 
-const STATUS_SOLID: Record<LedgerStatus, string> = {
-  due: "var(--status-pending-solid)",
-  paid: "var(--status-paid-solid)",
-  partial: "var(--status-partial-solid)",
-  overdue: "var(--status-overdue-solid)",
-  break: "var(--status-neutral-solid)",
-  neutral: "var(--status-neutral-solid)",
-  discontinued: "var(--status-neutral-solid)",
-  credit: "var(--status-paid-solid)",
-  installment: "var(--status-pending-solid)",
-  rejected: "var(--status-overdue-solid)",
-  verifying: "var(--status-pending-solid)",
-};
-
-const STATUS_ICON = {
-  due: Clock,
-  paid: CheckCircle2,
-  partial: Contrast,
-  overdue: AlertCircle,
-  credit: CheckCircle2,
-  installment: Contrast,
-  break: MinusCircle,
-  neutral: MinusCircle,
-  discontinued: MinusCircle,
-  rejected: AlertCircle,
-  verifying: Clock,
-} as const;
-
 const STATUS_LABEL: Record<LedgerStatus, string> = {
   due: "Due",
   paid: "Paid",
@@ -128,34 +99,23 @@ export default function StatusPill({
   className?: string;
   ariaLabel?: string;
 }) {
+  const text = label ?? STATUS_LABEL[status];
+  const kind = PAYMENT_STATUSES.has(status) ? "payment status" : "status";
   const style: CSSProperties = {
     color: STATUS_COLOR[status],
     borderColor: STATUS_BORDER[status],
     backgroundColor: STATUS_BACKGROUND[status],
   };
-  const Icon = STATUS_ICON[status];
-  const text = label ?? STATUS_LABEL[status];
-  const kind = PAYMENT_STATUSES.has(status) ? "payment status" : "status";
 
   return (
     <span
       className={cx(
-        "inline-flex h-[24px] items-center gap-[6px] rounded-[var(--radius-pill)] border px-[10px] text-[12px] font-medium leading-[16px] whitespace-nowrap",
+        "inline-flex h-[24px] items-center rounded-[var(--radius-pill)] border px-[8px] text-[10px] font-semibold uppercase tracking-[0.05em] whitespace-nowrap",
         className,
       )}
       style={style}
-      aria-label={ariaLabel ?? `${text} ${kind}`}
+      aria-label={ariaLabel ?? (text.toLowerCase() === kind ? text : `${text} ${kind}`)}
     >
-      <span
-        aria-hidden="true"
-        className="hidden h-[6px] w-[6px] shrink-0 rounded-full min-[481px]:inline-block"
-        style={{ backgroundColor: STATUS_SOLID[status] }}
-      />
-      <Icon
-        aria-hidden="true"
-        className="h-[13px] w-[13px] shrink-0 min-[481px]:hidden"
-        style={{ color: STATUS_SOLID[status] }}
-      />
       {text}
     </span>
   );

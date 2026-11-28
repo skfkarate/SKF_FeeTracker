@@ -28,22 +28,22 @@ export default function Navbar({
             <Link
               href="/dashboard"
               aria-label="Back to dashboard"
-              className="tap-target grid shrink-0 place-items-center rounded-full border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] text-[color:var(--color-text-dim)] transition-colors hover:border-[color:var(--color-accent-border)] hover:text-[color:var(--color-text)]"
+              className="tap-target grid shrink-0 place-items-center rounded-full text-[color:var(--text-secondary)] transition-colors hover:bg-[color:var(--glass-hover)] hover:text-[color:var(--text-primary)]"
             >
               <ArrowLeft className="h-[16px] w-[16px]" aria-hidden="true" />
             </Link>
           ) : (
-            <Link href="/dashboard" className="flex min-h-[44px] items-center gap-[10px]" aria-label="SKF dashboard">
+            <Link href="/dashboard" className="flex min-h-[44px] items-center gap-[12px]" aria-label="SKF dashboard">
               <Image
                 src="/logo.png"
                 alt="SKF"
-                width={26}
-                height={26}
+                width={24}
+                height={24}
                 priority
-                className="rounded-full opacity-95"
+                className="rounded-full grayscale opacity-80 transition-all hover:grayscale-0 hover:opacity-100"
               />
-              <span className="font-display text-sm font-semibold tracking-tight text-[color:var(--color-text)]">
-                SKF <span className="text-[color:var(--color-accent)]">Karate</span>
+              <span className="font-display text-sm font-semibold tracking-[0.12em] text-[color:var(--text-secondary)]">
+                SKF<span className="text-[color:var(--text-tertiary)]">.</span>
               </span>
             </Link>
           )}

@@ -267,9 +267,10 @@ export default function FinancesPage() {
               selectedMonth={month}
               year={feeYear}
               showYear={false}
-              onMonthChange={(nextMonth) => {
+              onPeriodChange={(nextMonth, nextYear) => {
                 setActiveFormula("all");
                 setMonth(nextMonth);
+                setFeeYear(nextYear);
               }}
               className="min-w-[180px] flex-1 sm:max-w-[240px]"
             />

@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import { Inter, Space_Grotesk } from "next/font/google";
+import { Manrope, Space_Grotesk } from "next/font/google";
 import PwaServiceWorker from "@/components/common/PwaServiceWorker";
 import { ToastProvider } from "@/lib/use-toast";
 import { ToastContainer } from "@/components/common/ToastContainer";
 import "./globals.css";
 
-const body = Inter({
+const body = Manrope({
   subsets: ["latin"],
   variable: "--font-body",
   display: "swap",
@@ -13,8 +13,7 @@ const body = Inter({
 
 const display = Space_Grotesk({
   subsets: ["latin"],
-  weight: ["600", "700"],
-  variable: "--font-display",
+  variable: "--font-space",
   display: "swap",
 });
 
@@ -35,21 +34,10 @@ export const metadata: Metadata = {
 };
 
 export const viewport = {
-  themeColor: "#030407",
+  themeColor: "#000000",
   width: "device-width",
   initialScale: 1,
 };
-
-const themeBootstrap = `
-(function(){
-  try {
-    var theme = localStorage.getItem('aurora-theme');
-    if (theme === 'day') document.documentElement.dataset.theme = 'day';
-    var fx = localStorage.getItem('aurora-fx');
-    if (fx === 'lite') document.documentElement.dataset.fx = 'lite';
-  } catch (error) {}
-})();
-`;
 
 export default function RootLayout({
   children,
@@ -57,10 +45,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: themeBootstrap }} />
-      </head>
+    <html lang="en">
       <body className={`${body.variable} ${display.variable} antialiased`}>
         <a href="#main-content" className="skip-to-content">Skip to main content</a>
         <PwaServiceWorker />

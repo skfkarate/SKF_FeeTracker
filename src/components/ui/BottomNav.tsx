@@ -32,12 +32,12 @@ export default function BottomNav() {
           "group relative flex flex-col items-center justify-center gap-[6px] transition-colors",
           compact ? "min-h-[64px] w-[56px] px-[2px]" : "min-h-[72px] flex-1 px-[2px]",
           active
-            ? "text-[color:var(--accent-text)]"
+            ? "text-[color:var(--text-primary)]"
             : "text-[color:var(--color-text-faint)] hover:text-[color:var(--color-text-dim)]",
         )}
       >
         {active ? (
-          <span aria-hidden="true" className="absolute top-[8px] h-[3px] w-[28px] rounded-full bg-[color:var(--accent-text)] shadow-[0_0_14px_rgba(79,227,182,0.35)]" />
+          <span aria-hidden="true" className="absolute top-[8px] h-[3px] w-[28px] rounded-full bg-[color:var(--text-primary)]" />
         ) : null}
         <Icon className="h-[19px] w-[19px]" aria-hidden="true" />
         <span className="text-[11px] font-semibold leading-none tracking-[0.01em]">{tab.label}</span>
@@ -56,12 +56,12 @@ export default function BottomNav() {
         "group relative flex flex-col items-center justify-center gap-[6px] transition-colors",
         compact ? "min-h-[64px] w-[56px] px-[2px]" : "min-h-[72px] flex-1 px-[2px]",
         moreActive || moreOpen
-          ? "text-[color:var(--accent-text)]"
+          ? "text-[color:var(--text-primary)]"
           : "text-[color:var(--color-text-faint)] hover:text-[color:var(--color-text-dim)]",
       )}
     >
       {moreActive || moreOpen ? (
-        <span aria-hidden="true" className="absolute top-[8px] h-[3px] w-[28px] rounded-full bg-[color:var(--accent-text)] shadow-[0_0_14px_rgba(79,227,182,0.35)]" />
+        <span aria-hidden="true" className="absolute top-[8px] h-[3px] w-[28px] rounded-full bg-[color:var(--text-primary)]" />
       ) : null}
       <MoreHorizontal className="h-[19px] w-[19px]" aria-hidden="true" />
       <span className="text-[11px] font-semibold leading-none tracking-[0.01em]">More</span>
@@ -99,23 +99,20 @@ export default function BottomNav() {
                 href={item.href}
                 onClick={() => setMoreOpen(false)}
                 className={cx(
-                  "hud-row flex min-h-[64px] items-center gap-[12px] px-[16px] text-left transition-colors hover:bg-[color:var(--color-panel-strong)]",
-                  active && "border-[color:var(--color-accent-border)] bg-[color:var(--color-accent-dim)]",
+                  "hud-row flex min-h-[64px] items-center gap-[12px] px-[16px] text-left transition-colors hover:bg-[color:var(--glass-hover)]",
+                  active && "border-[color:var(--border-strong)] bg-[color:var(--glass-hover)]",
                 )}
               >
-                <span
+                <Icon
                   className={cx(
-                    "grid h-[44px] w-[44px] shrink-0 place-items-center rounded-[var(--radius-row)] border",
-                    active
-                      ? "border-[color:var(--color-accent-border)] bg-[color:var(--color-accent-dim)] text-[color:var(--color-accent)]"
-                      : "border-[color:var(--color-hairline)] bg-[color:var(--color-well)] text-[color:var(--color-text-faint)]",
+                    "h-[20px] w-[20px] shrink-0",
+                    active ? "text-[color:var(--text-primary)]" : "text-[color:var(--text-secondary)]",
                   )}
-                >
-                  <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
-                </span>
+                  aria-hidden="true"
+                />
                 <span className="min-w-[0px] flex-1">
-                  <span className="block truncate text-sm font-semibold text-[color:var(--color-text)]">{item.label}</span>
-                  <span className="mt-[2px] block truncate text-xs text-[color:var(--color-text-faint)]">{item.description}</span>
+                  <span className="block truncate text-sm font-semibold text-[color:var(--text-primary)]">{item.label}</span>
+                  <span className="mt-[2px] block truncate text-xs text-[color:var(--text-muted)]">{item.description}</span>
                 </span>
               </Link>
             );
