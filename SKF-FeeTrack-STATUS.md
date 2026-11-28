@@ -2,7 +2,7 @@
 
 **Last updated:** 28 Nov 2026  
 **Repo:** `SKF-FeeTrack`  
-**Current branch:** `ui/circle-status-toasts` (A–N UI/UX and design-system audit implementation; committed as `8ff9bd9` and pushed to `origin/ui/circle-status-toasts`, no PR or deploy)
+**Current branch:** `main` (A–N UI/UX and design-system audit implementation; merged from `ui/circle-status-toasts` at `7b2f24d`, no PR or deploy)
 **Purpose:** One place that records what you asked for, what we verified, what we planned, what is finished, and what remains.
 
 ---
@@ -15,7 +15,7 @@
 - The restoration is **theme-only**: status calculation, totals, money rules, labels, routes, access, navigation alignment and workflows are unchanged.
 - The earlier Aurora Glass theme-pass commits remain in git history, but their visuals are superseded by the restored Liquid Glass theme. They covered the shared shell, ten destinations, sheets, redirects, navigation cleanup, the simplified dashboard and the full website signal funnel; the current alignment from that work is preserved.
 - The already-merged `feat/feetrack-fee-edit-2027` work added next-year fee selection, backend-verified payment states, and scoped monthly-fee edits. It introduced the `edit_monthly_fee` backend action and `manualFeeEdit` fee-row metadata, but no DB schema migration, receipt formula change, Black Belt cleanup, or proration work.
-- The current branch implements the remaining A–N UI/UX and design-system audit items on top of the Liquid Glass restoration: 44px period controls, wrapped HUD titles, visible status words, keyboard row actions, modal focus containment, typed toasts, shared INR formatting, shared empty states, global focus rings, one-H1 headings, 12px money words, and an internal/noindex marker on `/design-preview/*`. Validation passed after the final code edits (`npm run lint`, `npx tsc --noEmit`, `npm test` 50/50, production `next build`, `git diff --check`). Browser QA passed at 320/390/1440px: no horizontal overflow, no sub-44px controls, one H1 on checked routes, 12px visible status and money words, `Shift+F10` row actions with Escape focus restore, Ctrl+K search focus restore, and visible internal banner plus `noindex, nofollow` on design-preview routes. No PR or deploy has been created.
+- The merged A–N batch implements the remaining UI/UX and design-system audit items on top of the Liquid Glass restoration: 44px period controls, wrapped HUD titles, visible status words, keyboard row actions, modal focus containment, typed toasts, shared INR formatting, shared empty states, global focus rings, one-H1 headings, 12px money words, and an internal/noindex marker on `/design-preview/*`. Validation passed after the final code edits (`npm run lint`, `npx tsc --noEmit`, `npm test` 50/50, production `next build`, `git diff --check`). Browser QA passed at 320/390/1440px: no horizontal overflow, no sub-44px controls, one H1 on checked routes, 12px visible status and money words, `Shift+F10` row actions with Escape focus restore, Ctrl+K search focus restore, and visible internal banner plus `noindex, nofollow` on design-preview routes. No PR or deploy has been created.
 - Earlier theme-pass browser QA covered 320/375/414/768/1280px at 100% zoom plus 320/1280px at 67%/200% text zoom; all 208 cases reported zero horizontal overflow and no sub-44px controls. DS-01/DS-04 QA then passed at 320px, 390px and 1440px with visible status words, `Shift+F10` row actions, Escape focus restoration, working right-click/long-press and no three-dot buttons. The current full batch passed its final 320/390/1440px browser pass. Production-server console output had only the existing Permissions-Policy warning, CSP image blocks for external Supabase profile photos, and environment API 500s from data fetches; no application JavaScript exception appeared.
 
 ---
@@ -421,11 +421,11 @@ The earlier static screenshots (`/tmp/skf-shell-*.png`, `/tmp/skf-*-{375,1280}.p
 ### 5.5 Current git state
 
 ```
-branch: ui/circle-status-toasts
-status: A–N audit implementation; validation passed, committed
-commit: 8ff9bd9 Complete A–N accessibility and design-system audit items
-remote: ui/circle-status-toasts pushed to origin/ui/circle-status-toasts
-pr: none created for this branch yet
+branch: main
+status: A–N audit implementation; validation passed, merged
+commit: 7b2f24d Update status for pushed audit commit (implementation commit: 8ff9bd9)
+remote: origin/main updated to 7b2f24d by fast-forward from ui/circle-status-toasts
+pr: none created
 deploy: none
 ```
 
@@ -455,7 +455,7 @@ deploy: none
 - No role-based tab hiding or access changes.
 - No gating or removal of `/design-preview/*`; they are marked internal only pending any owner decision.
 - No backend, API, DB or money-rule changes were made during the earlier theme pass. The already-merged fee-edit work added the `edit_monthly_fee` backend action and manual-edit metadata only; it does not change DB schema, receipt formulas, roles or access.
-- No PR or deploy for the current branch; earlier theme-pass commits were pushed directly to `origin/main`.
+- No PR or deploy was created for this batch; it was pushed directly to `origin/main` at `7b2f24d`.
 - No DB reads or writes by this agent.
 
 ---
@@ -466,7 +466,7 @@ deploy: none
 2. After one release of redirects, remove `/verifications`, `/profile-photos`, and `/analytics`.
 3. Only after owner answers: real bank balance, receipts fix, BB cleanup order, proration, finance definition, and remaining route absorption.
 4. Recheck audit parity after route retirement.
-5. No PR or deploy is pending; the current audit branch is pushed and validation passed.
+5. No PR or deploy is pending; the audit work is on `origin/main` and validation passed.
 
 ---
 
