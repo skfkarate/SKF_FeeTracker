@@ -1,7 +1,8 @@
 # SKF FeeTrack — Master Status Document
 
-**Last updated:** 20 Nov 2026  
-**Repo:** `SKF-FeeTrack` (branch `main`)  
+**Last updated:** 28 Nov 2026  
+**Repo:** `SKF-FeeTrack`  
+**Current branch:** `feat/feetrack-fee-edit-2027` (pending commit/push; the earlier work below was on `main`)  
 **Purpose:** One place that records what you asked for, what we verified, what we planned, what is finished, and what remains.
 
 ---
@@ -12,9 +13,10 @@
 - The plan is: **same data, same money rules, 22 old screens → 10 destinations**, with one shared design system.
 - The final design direction is **Aurora Glass v1.0**, defined by `Aurora Glass complete theme and implementation plan.md` sections 1–7. It uses a near-black `#030407` night base with a faint blue undertone, a `#F3F5FA` day mode, frosted glass cards, solid rows, large Space Grotesk numbers, Inter body text, and a fixed teal/violet aurora glow painted on the page background. The sticky header, desktop rail and bottom bar are translucent, so the glow flows behind them instead of being covered. Sumi Ledger and Dojo Ledger HUD are retired.
 - The supplied plan is **theme-only**: status calculation, totals, money rules, labels, routes, access and workflows are unchanged. Plan sections 7.2–7.3 are explicitly not implemented; existing logic remains authoritative.
-- Implementation commits are on `main` and pushed directly to `origin/main`. They cover the shared shell, ten destinations, sheets, redirects, navigation cleanup, both Aurora Glass passes, the simplified dashboard, and the full website signal funnel.
-- No PR was opened and no deploy was triggered. No database, backend logic, Black Belt cleanup, or proration work has been changed.
-- Working tree is **clean** after each verified step. Browser QA covered 320/375/414/768/1280px at 100% zoom plus 320/1280px at 67%/200% text zoom; all 208 cases report zero horizontal overflow and no sub-44px controls.
+- The earlier theme-pass commits are on `main` and pushed directly to `origin/main`. They cover the shared shell, ten destinations, sheets, redirects, navigation cleanup, both Aurora Glass passes, the simplified dashboard, and the full website signal funnel.
+- The current `feat/feetrack-fee-edit-2027` branch adds next-year fee selection, backend-verified payment states, and scoped monthly-fee edits. It introduces the `edit_monthly_fee` backend action and `manualFeeEdit` fee-row metadata, but no DB schema migration, receipt formula change, Black Belt cleanup, or proration work.
+- The current branch is pending commit/push as of this document update; no PR or deploy has been created for it. The earlier theme pass had no PR and no deploy.
+- Earlier theme-pass browser QA covered 320/375/414/768/1280px at 100% zoom plus 320/1280px at 67%/200% text zoom; all 208 cases reported zero horizontal overflow and no sub-44px controls. The current fee-edit branch has no live-browser verification.
 
 ---
 
@@ -419,9 +421,9 @@ The earlier static screenshots (`/tmp/skf-shell-*.png`, `/tmp/skf-*-{375,1280}.p
 ### 5.5 Current git state
 
 ```
-branch: main
-status: clean
-remote: pushed to origin/main
+branch: feat/feetrack-fee-edit-2027
+status: pending commit/push
+remote: earlier theme pass pushed to origin/main; current branch not pushed
 pr: none
 deploy: none
 ```
@@ -447,8 +449,8 @@ deploy: none
 - No receipt recomputation removal; stored charged amount remains the rule.
 - No finance definition choice applied; money waits for owner-confirmed bank balance.
 - No role-based tab hiding or access changes.
-- No backend, API, DB or money-rule changes.
-- No PR or deploy; commits were pushed directly to `origin/main`.
+- No backend, API, DB or money-rule changes were made during the earlier theme pass. The current fee-edit branch adds the `edit_monthly_fee` backend action and manual-edit metadata only; it does not change DB schema, receipt formulas, roles or access.
+- No PR or deploy for the current branch; earlier theme-pass commits were pushed directly to `origin/main`.
 - No DB reads or writes by this agent.
 
 ---

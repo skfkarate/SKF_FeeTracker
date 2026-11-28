@@ -24,11 +24,13 @@ import {
 } from "lucide-react";
 
 import GlobalSearch from "@/components/common/GlobalSearch";
+import FeeYearSelector from "@/components/common/FeeYearSelector";
 import NotificationBell from "@/components/common/NotificationBell";
 import PageShell from "@/components/ui/PageShell";
 import AccountMenu from "@/components/common/AccountMenu";
 import { getStudents, type Student } from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
+import { normalizeFeeStatus } from "@/lib/fee-status";
 import { getCurrentFeeYear } from "@/lib/fee-year";
 import {
   cleanIndianPhone,
@@ -77,9 +79,11 @@ Current draft or details:
 
 const BATCH_SIZE = 5;
 
+type ChatOpenResult = "opened" | "navigated" | "blocked";
+
 export default function MessagesPage() {
   const { user, checking } = useFeeTrackAuth();
-  const feeYear = getCurrentFeeYear();
+  const [feeYear, setFeeYear] = useState(getCurrentFeeYear());
   const textAreaRef = useRef<HTMLTextAreaElement | null>(null);
   const [messageTemplate, setMessageTemplate] = useState<string>(() => readFeeReminderTemplate());
   const [selectedBranch, setSelectedBranch] = useState("Herohalli");
@@ -97,8 +101,11 @@ export default function MessagesPage() {
   const [previewStudent, setPreviewStudent] = useState<Student | null>(null);
   const [queueOpen, setQueueOpen] = useState(false);
   const [queueIndex, setQueueIndex] = useState(0);
+  const remindersRequestKeyRef = useRef("");
 
   const loadStudents = useCallback(async (forceRefresh = false) => {
+    const requestKey = `${feeYear}-${selectedMonth}-${selectedBranch}`;
+    remindersRequestKeyRef.current = requestKey;
     setError("");
     setNotice("");
     if (forceRefresh) setRefreshing(true);
@@ -106,20 +113,24 @@ export default function MessagesPage() {
 
     try {
       const rows = await getStudents(selectedBranch, selectedMonth, forceRefresh, feeYear);
+      if (remindersRequestKeyRef.current !== requestKey) return;
       setStudents(rows);
       if (autoSelectPending) {
         setSelectedStudents(new Set(
           rows
-            .filter((student) => student.monthStatus === "Pending" && student.status === "Active")
+            .filter((student) => normalizeFeeStatus(student.monthStatus) === "pending" && student.status === "Active")
             .map((student) => student.id),
         ));
       }
       setQueueIndex(0);
     } catch (err) {
+      if (remindersRequestKeyRef.current !== requestKey) return;
       setError(err instanceof Error ? err.message : "Unable to load pending students.");
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (remindersRequestKeyRef.current === requestKey) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [autoSelectPending, feeYear, selectedBranch, selectedMonth]);
 
@@ -142,7 +153,7 @@ export default function MessagesPage() {
   }, [messageTemplate]);
 
   const pendingStudents = useMemo(
-    () => students.filter((student) => student.monthStatus === "Pending" && student.status === "Active"),
+    () => students.filter((student) => normalizeFeeStatus(student.monthStatus) === "pending" && student.status === "Active"),
     [students],
   );
 
@@ -224,11 +235,12 @@ export default function MessagesPage() {
     }, 0);
   }
 
-  function toggleStudent(studentId: string) {
+  function toggleStudent(student: Student) {
+    setPreviewStudent(student);
     setSelectedStudents((current) => {
       const next = new Set(current);
-      if (next.has(studentId)) next.delete(studentId);
-      else next.add(studentId);
+      if (next.has(student.id)) next.delete(student.id);
+      else next.add(student.id);
       return next;
     });
     setAutoSelectPending(false);
@@ -255,32 +267,49 @@ export default function MessagesPage() {
     }
   }
 
-  function openSingle(student: Student) {
+  function openSingle(student: Student): ChatOpenResult {
     const url = whatsAppUrl(student);
     if (!url) {
       setError(`${studentName(student)} does not have a WhatsApp number.`);
-      return false;
+      return "blocked";
     }
     const opened = window.open(url, "_blank", "noopener,noreferrer");
     if (!opened) {
       window.location.href = url;
-      return false;
+      return "navigated";
     }
-    return true;
+    return "opened";
   }
 
   function openNextBatch() {
     if (!sendableStudents.length) return;
     const batch = sendableStudents.slice(queueIndex, queueIndex + BATCH_SIZE);
     let openedCount = 0;
+    let navigated = false;
+    let advanced = 0;
     for (const student of batch) {
-      if (openSingle(student)) openedCount += 1;
+      const result = openSingle(student);
+      if (result === "blocked") break;
+      advanced += 1;
+      if (result === "navigated") {
+        navigated = true;
+        break;
+      }
+      openedCount += 1;
     }
-    setQueueIndex((current) => Math.min(current + batch.length, sendableStudents.length));
-    setNotice(`Opened ${openedCount} WhatsApp chat${openedCount === 1 ? "" : "s"}.`);
+    if (advanced > 0) {
+      setQueueIndex((current) => Math.min(current + advanced, sendableStudents.length));
+    }
+    const parts: string[] = [];
+    if (openedCount > 0) parts.push(`Opened ${openedCount} WhatsApp chat${openedCount === 1 ? "" : "s"} in a new tab`);
+    if (navigated) parts.push("navigated to WhatsApp in this tab");
+    if (!parts.length) parts.push("No chat was opened. Allow pop-ups for this site and try again");
+    setNotice(`${parts.join("; ")}.`);
   }
 
-  const firstPreviewStudent = selectedStudentsList[0] || pendingStudents[0] || null;
+  const activePreviewStudent = previewStudent
+    ? pendingStudents.find((student) => student.id === previewStudent.id) || null
+    : selectedStudentsList[0] || pendingStudents[0] || null;
   const previewMessage = previewStudent ? replacePlaceholders(messageTemplate, previewStudent) : "";
   const previewIssues = unresolvedPlaceholders(previewMessage);
 
@@ -298,6 +327,7 @@ export default function MessagesPage() {
     <PageShell
       hud={{
         title: "Messages",
+        monthLabel: selectedMonthLabel,
         backHref: "/dashboard",
         actions: <GlobalSearch />,
         bell: <NotificationBell />,
@@ -356,7 +386,17 @@ export default function MessagesPage() {
         {error ? (
           <div className="mb-[24px] flex items-start gap-[12px] rounded-lg border border-[color:var(--color-hairline-strong)] bg-[color:var(--color-well)] p-[16px] text-sm text-[color:var(--color-text)]">
             <AlertCircle className="mt-[2px] h-[16px] w-[16px] flex-shrink-0" />
-            <p>{error}</p>
+            <div className="min-w-[0px] flex-1">
+              <p>{error}</p>
+              <button
+                type="button"
+                onClick={() => void loadStudents(true)}
+                className="tap-target mt-[12px] inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-[8px] rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] text-xs font-semibold text-[color:var(--color-text-dim)] hover:text-[color:var(--color-text)]"
+              >
+                <RefreshCw className="h-[14px] w-[14px]" aria-hidden="true" />
+                Retry
+              </button>
+            </div>
           </div>
         ) : null}
 
@@ -415,7 +455,7 @@ export default function MessagesPage() {
             </div>
 
             <div className="card-panel p-[16px] sm:p-[20px]">
-              <div className="mb-[16px] grid gap-[12px] sm:grid-cols-[1fr_160px_160px_auto]">
+              <div className="mb-[16px] grid gap-[12px] sm:grid-cols-[minmax(0,1fr)_140px_120px_120px_auto]">
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-[16px] top-[50%] h-[16px] w-[16px] -translate-y-1/2 text-[color:var(--color-text-faint)]" />
                   <input
@@ -432,6 +472,7 @@ export default function MessagesPage() {
                     setQueueIndex(0);
                   }}
                   className="input-minimal min-h-[44px]"
+                  aria-label="Branch filter"
                 >
                   {BRANCH_OPTIONS.map((branchOption) => (
                     <option key={branchOption.value} value={branchOption.value}>
@@ -439,6 +480,14 @@ export default function MessagesPage() {
                     </option>
                   ))}
                 </select>
+                <FeeYearSelector
+                  year={feeYear}
+                  onChange={(nextYear) => {
+                    setFeeYear(nextYear);
+                    setQueueIndex(0);
+                  }}
+                  className="w-full"
+                />
                 <select
                   value={selectedMonth}
                   onChange={(event) => {
@@ -446,10 +495,11 @@ export default function MessagesPage() {
                     setQueueIndex(0);
                   }}
                   className="input-minimal min-h-[44px]"
+                  aria-label="Month filter"
                 >
                   {MONTHS_SHORT.map((month, index) => (
                     <option key={month} value={index}>
-                      {month} {feeYear}
+                      {month}
                     </option>
                   ))}
                 </select>
@@ -500,7 +550,7 @@ export default function MessagesPage() {
                       <button
                         key={student.id}
                         type="button"
-                        onClick={() => toggleStudent(student.id)}
+                        onClick={() => toggleStudent(student)}
                         className={`w-full rounded-lg border p-[12px] text-left transition-colors ${
                           selected
                             ? "border-[color:var(--color-accent-border)] bg-[color:var(--color-well)]"
@@ -542,21 +592,22 @@ export default function MessagesPage() {
                 <div>
                   <p className="text-xs uppercase tracking-widest text-[color:var(--color-text-dim)]">Preview</p>
                   <h2 className="text-lg font-semibold text-[color:var(--color-text)]">
-                    {firstPreviewStudent ? studentName(firstPreviewStudent) : "No student"}
+                    {activePreviewStudent ? studentName(activePreviewStudent) : "No student"}
                   </h2>
                 </div>
                 <button
                   type="button"
-                  onClick={() => firstPreviewStudent && setPreviewStudent(firstPreviewStudent)}
-                  disabled={!firstPreviewStudent}
+                  onClick={() => activePreviewStudent && setPreviewStudent(activePreviewStudent)}
+                  disabled={!activePreviewStudent}
                   className="btn-ghost flex h-[44px] w-[44px] items-center justify-center p-[0px] disabled:opacity-50"
                   title="Open preview"
+                  aria-label="Open preview"
                 >
                   <Eye className="h-[16px] w-[16px]" />
                 </button>
               </div>
               <div className="min-h-[288px] rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[16px] text-sm leading-relaxed text-[color:var(--color-text)] whitespace-pre-wrap">
-                {firstPreviewStudent ? replacePlaceholders(messageTemplate, firstPreviewStudent) : "Select a pending student to preview the message."}
+                {activePreviewStudent ? replacePlaceholders(messageTemplate, activePreviewStudent) : "Select a pending student to preview the message."}
               </div>
             </div>
 
@@ -589,8 +640,8 @@ export default function MessagesPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => sendableStudents[0] && copyText(replacePlaceholders(messageTemplate, sendableStudents[0]), "Preview message copied.")}
-                  disabled={!sendableStudents[0]}
+                  onClick={() => activePreviewStudent && copyText(replacePlaceholders(messageTemplate, activePreviewStudent), "Preview message copied.")}
+                  disabled={!activePreviewStudent}
                   className="btn-ghost inline-flex min-h-[44px] items-center justify-center gap-[8px] disabled:opacity-50"
                 >
                   <Copy className="h-[16px] w-[16px]" />
@@ -777,6 +828,8 @@ export default function MessagesPage() {
                           type="button"
                           onClick={() => copyText(replacePlaceholders(messageTemplate, student), `${studentName(student)} message copied.`)}
                           className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-[color:var(--color-hairline)] px-[12px] text-sm text-[color:var(--color-text)] hover:border-[color:var(--color-hairline)] hover:text-[color:var(--color-text)]"
+                          title={`Copy ${studentName(student)} message`}
+                          aria-label={`Copy ${studentName(student)} message`}
                         >
                           <Copy className="h-[16px] w-[16px]" />
                         </button>

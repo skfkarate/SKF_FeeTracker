@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -25,9 +25,11 @@ import {
   getFinanceCommandCenter,
 } from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
+import { normalizeFeeStatus } from "@/lib/fee-status";
 import { getCurrentFeeYear } from "@/lib/fee-year";
 
 import GlobalSearch from "@/components/common/GlobalSearch";
+import FeeYearSelector from "@/components/common/FeeYearSelector";
 import MonthSelector from "@/components/common/MonthSelector";
 import AccountMenu from "@/components/common/AccountMenu";
 import NotificationBell from "@/components/common/NotificationBell";
@@ -84,7 +86,7 @@ function num(amount: number) {
 }
 
 function ledgerStatus(status: FinanceLedgerRow["status"]): LedgerStatus {
-  const value = String(status);
+  const value = normalizeFeeStatus(status);
   if (value === "paid" || value === "settled") return "paid";
   if (value === "credit") return "credit";
   if (value === "due" || value === "pending") return "due";
@@ -125,7 +127,8 @@ function MetricCard({
     <button
       type="button"
       onClick={onClick}
-      className={`glass-card p-[16px] text-left relative overflow-hidden transition-all ${
+      aria-pressed={Boolean(active)}
+      className={`tap-target min-h-[44px] glass-card p-[16px] text-left relative overflow-hidden transition-all ${
         active ? "border-[color:var(--color-hairline)] bg-[color:var(--color-accent-dim)]" : "hover:border-[color:var(--color-hairline)]"
       }`}
     >
@@ -165,7 +168,7 @@ function rowMatchesFormula(row: FinanceLedgerRow, formulaKey: string) {
 
 export default function FinancesPage() {
   const { user, checking } = useFeeTrackAuth();
-  const feeYear = getCurrentFeeYear();
+  const [feeYear, setFeeYear] = useState(getCurrentFeeYear());
   const [branch, setBranch] = useState("Overall");
   const [month, setMonth] = useState(() => new Date().getMonth());
   const [data, setData] = useState<FinanceCommandCenterData | null>(null);
@@ -174,10 +177,17 @@ export default function FinancesPage() {
   const [activeFormula, setActiveFormula] = useState("all");
   const [showAddIncome, setShowAddIncome] = useState(false);
   const [section, setSection] = useState<MoneySection>("overview");
+  const requestRef = useRef({ key: "", token: 0 });
 
   const loadData = useCallback(
     async (forceRefresh = false) => {
       if (!user || checking) return;
+      const key = `${feeYear}-${month}`;
+      const token = requestRef.current.token + 1;
+      requestRef.current = { key, token };
+      const isCurrentRequest = () =>
+        requestRef.current.key === key && requestRef.current.token === token;
+
       setLoading(true);
       setError("");
       try {
@@ -187,11 +197,13 @@ export default function FinancesPage() {
           forceRefresh,
           feeYear,
         );
+        if (!isCurrentRequest()) return;
         setData(result);
       } catch (err) {
+        if (!isCurrentRequest()) return;
         setError(err instanceof Error ? err.message : "Failed to load finance data");
       } finally {
-        setLoading(false);
+        if (isCurrentRequest()) setLoading(false);
       }
     },
     [branch, checking, feeYear, month, user],
@@ -231,7 +243,7 @@ export default function FinancesPage() {
       <PageShell
         hud={{
           title: "Money",
-          monthLabel: month === null ? `FY ${feeYear}` : `${MONTHS[month - 1]} ${feeYear}`,
+          monthLabel: month === null ? `FY ${feeYear}` : `${MONTHS[month]} ${feeYear}`,
           branchLabel: branch === "Overall" ? "All branches" : branch,
           backHref: "/dashboard",
           actions: <GlobalSearch />,
@@ -240,22 +252,37 @@ export default function FinancesPage() {
         }}
       >
         <div className="mb-[16px] flex flex-wrap items-center justify-between gap-[12px]">
-          <MonthSelector
-            compact
-            selectedMonth={month}
-            year={feeYear}
-            onMonthChange={(nextMonth) => {
-              setActiveFormula("all");
-              setMonth(nextMonth);
-            }}
-          />
+          <div className="flex min-w-[0px] flex-1 flex-wrap items-center gap-[8px]">
+            <FeeYearSelector
+              year={feeYear}
+              onChange={(nextYear) => {
+                setFeeYear(nextYear);
+                setActiveFormula("all");
+              }}
+              compact
+              className="w-[128px]"
+            />
+            <MonthSelector
+              compact
+              selectedMonth={month}
+              year={feeYear}
+              showYear={false}
+              onMonthChange={(nextMonth) => {
+                setActiveFormula("all");
+                setMonth(nextMonth);
+              }}
+              className="min-w-[180px] flex-1 sm:max-w-[240px]"
+            />
+          </div>
           <button
             type="button"
             onClick={() => loadData(true)}
-            className="tap-target inline-flex min-w-[44px] items-center justify-center gap-[8px] rounded-full border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] text-xs font-semibold text-[color:var(--color-text)] transition-colors hover:text-[color:var(--color-text)] disabled:opacity-50"
+            disabled={loading}
+            className="tap-target inline-flex min-w-[44px] items-center justify-center gap-[8px] rounded-full border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] text-xs font-semibold text-[color:var(--color-text)] transition-colors hover:text-[color:var(--color-text)] disabled:cursor-not-allowed disabled:opacity-50"
             aria-label="Refresh finance data"
+            aria-busy={loading}
           >
-            <RefreshCw className="h-[16px] w-[16px]" />
+            <RefreshCw className={`h-[16px] w-[16px] ${loading ? "animate-spin" : ""}`} />
             Refresh
           </button>
         </div>
@@ -689,6 +716,7 @@ export default function FinancesPage() {
           onClose={() => setShowAddIncome(false)}
           branch={data.branch === "Overall" ? "bangalore" : data.branch}
           month={month}
+          year={feeYear}
           onSuccess={() => loadData(true)}
         />
       )}

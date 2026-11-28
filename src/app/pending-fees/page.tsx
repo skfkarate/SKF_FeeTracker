@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   AlertCircle,
   ArrowRight,
@@ -16,6 +17,7 @@ import {
 
 import GlobalSearch from "@/components/common/GlobalSearch";
 import AccountMenu from "@/components/common/AccountMenu";
+import FeeYearSelector from "@/components/common/FeeYearSelector";
 import NotificationBell from "@/components/common/NotificationBell";
 import LedgerRow from "@/components/ui/LedgerRow";
 import PageShell from "@/components/ui/PageShell";
@@ -25,6 +27,7 @@ import StatTile from "@/components/ui/StatTile";
 import StatusPill, { type LedgerStatus } from "@/components/ui/StatusPill";
 import { getStudents, type Student } from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
+import { isPendingMonthStatus } from "@/lib/fee-status";
 import {
   cleanIndianPhone,
   feeReminderWhatsAppUrl,
@@ -36,7 +39,7 @@ import {
   studentName,
   unresolvedPlaceholders,
 } from "@/lib/fee-reminder-message";
-import { getCurrentFeeYear } from "@/lib/fee-year";
+import { normalizeFeeMonth, normalizeFeeYear } from "@/lib/fee-year";
 
 type BranchFilter = "Overall" | "MPSC" | "Herohalli";
 type PendingMonthDue = {
@@ -65,6 +68,16 @@ const FEE_SCOPES: SegmentOption<FeeScope>[] = [
   { value: "overdue", label: "Overdue" },
   { value: "no_phone", label: "No phone" },
 ];
+
+function normalizePendingBranch(value: string | null): BranchFilter {
+  const normalized = String(value || "").trim().toLowerCase();
+  return BRANCH_OPTIONS.find((option) => option.value.toLowerCase() === normalized)?.value ?? "Overall";
+}
+
+function normalizePendingScope(value: string | null): FeeScope {
+  const normalized = String(value || "").trim().toLowerCase().replace("-", "_");
+  return FEE_SCOPES.find((option) => option.value === normalized)?.value ?? "month";
+}
 
 function scopeAmount(student: PendingStudent, scope: FeeScope, monthIndex: number) {
   if (scope === "month") {
@@ -105,24 +118,42 @@ function dueForStudent(student: PendingStudent, due: PendingMonthDue): Student {
   };
 }
 
+// Wrap in Suspense so useSearchParams can be used during static rendering.
 export default function PendingFeesPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen text-[color:var(--color-text)]"><div className="flex min-h-screen items-center justify-center"><Loader2 className="h-[24px] w-[24px] animate-spin text-[color:var(--color-text-dim)]" /></div></div>}>
+      <PendingFeesContent />
+    </Suspense>
+  );
+}
+
+function PendingFeesContent() {
+  const searchParams = useSearchParams();
   const { user, checking } = useFeeTrackAuth();
-  const feeYear = getCurrentFeeYear();
-  const [branch, setBranch] = useState<BranchFilter>("Overall");
-  const [month, setMonth] = useState(new Date().getMonth());
+  const [feeYear, setFeeYear] = useState(() => normalizeFeeYear(searchParams.get("year")));
+  const [branch, setBranch] = useState<BranchFilter>(() => normalizePendingBranch(searchParams.get("branch")));
+  const [month, setMonth] = useState(() => normalizeFeeMonth(searchParams.get("month")));
   const [students, setStudents] = useState<PendingStudent[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
-  const [scope, setScope] = useState<FeeScope>("month");
+  const [scope, setScope] = useState<FeeScope>(() => normalizePendingScope(searchParams.get("scope")));
   const [previewStudent, setPreviewStudent] = useState<PendingStudent | null>(null);
   const [previewMonthIndex, setPreviewMonthIndex] = useState<number | null>(null);
   const [messageTemplate, setMessageTemplate] = useState<string>(() => readFeeReminderTemplate());
+  const pendingRequestKeyRef = useRef("");
+  const scopeRef = useRef(scope);
+
+  useEffect(() => {
+    scopeRef.current = scope;
+  }, [scope]);
 
   const loadPendingStudents = useCallback(async (forceRefresh = false) => {
     if (checking || !user) return;
+    const requestKey = `${feeYear}-${month}-${scopeRef.current}-${branch}`;
+    pendingRequestKeyRef.current = requestKey;
     setError("");
     setNotice("");
     if (forceRefresh) setRefreshing(true);
@@ -140,6 +171,7 @@ export default function PendingFeesPage() {
           })),
         ),
       );
+      if (pendingRequestKeyRef.current !== requestKey) return;
       const pendingByStudent = new Map<string, {
         branch: "MPSC" | "Herohalli";
         student: Student;
@@ -148,7 +180,7 @@ export default function PendingFeesPage() {
 
       rows.forEach(({ branchName, monthIndex, students: branchStudents }) => {
         branchStudents
-          .filter((student) => activeStudent(student) && student.monthStatus === "Pending")
+          .filter((student) => activeStudent(student) && isPendingMonthStatus(student.monthStatus))
           .forEach((student) => {
             const key = `${branchName}-${student.id}`;
             const entry = pendingByStudent.get(key) || {
@@ -188,10 +220,13 @@ export default function PendingFeesPage() {
           ),
       );
     } catch (err) {
+      if (pendingRequestKeyRef.current !== requestKey) return;
       setError(err instanceof Error ? err.message : "Unable to load pending fees.");
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (pendingRequestKeyRef.current === requestKey) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [branch, checking, feeYear, month, user]);
 
@@ -331,7 +366,7 @@ export default function PendingFeesPage() {
       />
 
       <section className="hud-panel mb-[20px] p-[12px] sm:p-[16px]">
-        <div className="grid gap-[12px] md:grid-cols-[1fr_180px_180px_auto]">
+        <div className="grid gap-[12px] md:grid-cols-[minmax(0,1fr)_160px_140px_140px_auto]">
           <div className="relative">
             <Search className="pointer-events-none absolute left-[16px] top-[50%] h-[16px] w-[16px] -translate-y-1/2 text-[color:var(--color-text-faint)]" />
             <input
@@ -351,6 +386,11 @@ export default function PendingFeesPage() {
               <option key={option.value} value={option.value}>{option.label}</option>
             ))}
           </select>
+          <FeeYearSelector
+            year={feeYear}
+            onChange={setFeeYear}
+            className="w-full"
+          />
           <select
             value={month}
             onChange={(event) => setMonth(Number.parseInt(event.target.value, 10))}
@@ -358,7 +398,7 @@ export default function PendingFeesPage() {
             aria-label="Month filter"
           >
             {MONTHS_SHORT.map((label, index) => (
-              <option key={label} value={index}>{label} {feeYear}</option>
+              <option key={label} value={index}>{label}</option>
             ))}
           </select>
           <button
@@ -377,7 +417,17 @@ export default function PendingFeesPage() {
       {error ? (
         <div className="mb-[20px] flex items-start gap-[12px] rounded-lg border border-[color:var(--color-hairline-strong)] bg-[color:var(--color-well)] p-[16px] text-sm text-[color:var(--color-text)]">
           <AlertCircle className="mt-[2px] h-[16px] w-[16px] flex-shrink-0" />
-          <p>{error}</p>
+          <div className="min-w-[0px] flex-1">
+            <p>{error}</p>
+            <button
+              type="button"
+              onClick={() => void loadPendingStudents(true)}
+              className="tap-target mt-[12px] inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-[8px] rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] text-xs font-semibold text-[color:var(--color-text-dim)] hover:text-[color:var(--color-text)]"
+            >
+              <RefreshCw className="h-[14px] w-[14px]" aria-hidden="true" />
+              Retry
+            </button>
+          </div>
         </div>
       ) : null}
 
@@ -405,7 +455,7 @@ export default function PendingFeesPage() {
           <div className="flex min-h-[288px] flex-col items-center justify-center gap-[12px] p-[32px] text-center">
             <CheckCircle2 className="h-[44px] w-[44px] text-[color:var(--color-text-dim)]" />
             <p className="text-sm font-semibold text-[color:var(--color-text)]">No students in this ledger</p>
-            <p className="text-sm text-[color:var(--color-text-dim)]">Change the scope, branch, or month filter to see another list.</p>
+            <p className="text-sm text-[color:var(--color-text-dim)]">Change the scope, branch, FY, or month filter to see another list.</p>
           </div>
         ) : (
           <div className="divide-y divide-[color:var(--color-hairline)]">
@@ -488,7 +538,7 @@ export default function PendingFeesPage() {
                 </a>
               ) : null}
               <Link
-                href={`/students/${previewStudent.branch}/${encodeURIComponent(previewStudent.id)}`}
+                href={`/students/${previewStudent.branch}/${encodeURIComponent(previewStudent.id)}?month=${previewDue?.monthIndex ?? month}&year=${previewDue?.year ?? feeYear}`}
                 className="tap-target inline-flex items-center gap-[8px] rounded-[var(--radius-row)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] text-xs text-[color:var(--color-text)]"
               >
                 <ArrowRight className="h-[16px] w-[16px]" />

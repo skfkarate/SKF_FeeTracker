@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type Dispatch,
   type FormEvent,
@@ -37,6 +38,7 @@ import {
 } from "lucide-react";
 
 import AccountMenu from "@/components/common/AccountMenu";
+import FeeYearSelector from "@/components/common/FeeYearSelector";
 import LedgerRow from "@/components/ui/LedgerRow";
 import PageShell from "@/components/ui/PageShell";
 import SegmentedTabs from "@/components/ui/SegmentedTabs";
@@ -166,6 +168,12 @@ function today() {
   return new Date().toISOString().slice(0, 10);
 }
 
+/** Seed a form date inside the selected fee year, never in the calendar year by accident. */
+function seedDateForYear(year: number) {
+  if (year === new Date().getFullYear()) return today();
+  return `${year}-01-01`;
+}
+
 function adminBranch(value: string) {
   return BRANCHES.find((branch) => branch.value === value)?.admin || "";
 }
@@ -181,13 +189,13 @@ function eventBranchLabel(value?: string | null) {
   return BRANCHES.find((item) => item.value === branch || item.admin === branch)?.label || branch;
 }
 
-function freshEventForm(branch = "Overall") {
+function freshEventForm(branch = "Overall", year = getCurrentFeeYear()) {
   return {
     name: "",
     type: "grading",
     level: "district",
     status: "upcoming",
-    date: today(),
+    date: seedDateForYear(year),
     endDate: "",
     venue: "",
     city: "Bengaluru",
@@ -276,7 +284,7 @@ function nextBeltValue(value?: string | null) {
   return BELTS[Math.min(index + 1, BELTS.length - 1)] || "";
 }
 
-function defaultConfig(event: EventCollectionItem): EventFeeConfig {
+function defaultConfig(event: EventCollectionItem, feeYear = getCurrentFeeYear()): EventFeeConfig {
   const branchName = String(event.event.hostingBranch || "").trim();
   const preset = BELT_EXAM_PRICE_PRESETS[branchName] || null;
   const isBeltExam = isBeltEvent(event.event.type);
@@ -292,7 +300,7 @@ function defaultConfig(event: EventCollectionItem): EventFeeConfig {
     targetingMode: event.config?.targetingMode || (isBeltExam ? "branch_and_eligibility" : "participants_only"),
     pricingMode: event.config?.pricingMode || "branch_belt",
     defaultAmount: event.config?.defaultAmount || preset?.defaultAmount || 0,
-    dueDate: event.config?.dueDate || event.event.date || today(),
+    dueDate: event.config?.dueDate || event.event.date || seedDateForYear(feeYear),
     branchScope: event.config?.branchScope?.length
       ? event.config.branchScope
       : event.event.hostingBranch
@@ -414,7 +422,7 @@ function resultSummary(event: EventCollectionItem | null) {
 
 export default function EventCollectionsPage() {
   const { user, checking } = useFeeTrackAuth();
-  const feeYear = getCurrentFeeYear();
+  const [feeYear, setFeeYear] = useState(getCurrentFeeYear());
   const [branch, setBranch] = useState("Overall");
   const [typeFilter, setTypeFilter] = useState("all");
   const [step, setStep] = useState<EventStep>("details");
@@ -451,6 +459,7 @@ export default function EventCollectionsPage() {
     variant?: "danger" | "default";
     onConfirm: () => void;
   } | null>(null);
+  const collectionsKeyRef = useRef(`${feeYear}-${branch}`);
 
   const selectedEvent = useMemo(
     () => data?.events.find((item) => item.event.id === selectedEventId) || null,
@@ -472,30 +481,40 @@ export default function EventCollectionsPage() {
     total: previewRows.filter((row) => row.status === "ready").reduce((sum, row) => sum + row.finalAmount, 0),
   }), [previewRows]);
 
+  const fetchEventCollections = useCallback(async (forceRefresh = false) => {
+    const requestKey = `${feeYear}-${branch}`;
+    collectionsKeyRef.current = requestKey;
+    const result = await getEventCollections(branch, feeYear, forceRefresh);
+    return collectionsKeyRef.current === requestKey ? result : null;
+  }, [branch, feeYear]);
+
   const loadData = useCallback(async (forceRefresh = false) => {
     if (!user || checking) return;
+    const requestKey = `${feeYear}-${branch}`;
     setLoading(true);
     setError("");
     try {
-      const result = await getEventCollections(branch, feeYear, forceRefresh);
+      const result = await fetchEventCollections(forceRefresh);
+      if (!result) return;
       setData(result);
       const next = selectedEventId
         ? result.events.find((item) => item.event.id === selectedEventId) || result.events[0]
         : result.events[0];
       if (next) {
         setSelectedEventId(next.event.id);
-        const nextConfig = defaultConfig(next);
+        const nextConfig = defaultConfig(next, feeYear);
         setConfig(nextConfig);
         setOverrides(Object.fromEntries(nextConfig.studentOverrides.map((override) => [override.skfId, override])));
         setResultDrafts(buildResultDrafts(next));
         setCertificateSummary(null);
       }
     } catch (err) {
+      if (collectionsKeyRef.current !== requestKey) return;
       setError(err instanceof Error ? err.message : "Failed to load events");
     } finally {
-      setLoading(false);
+      if (collectionsKeyRef.current === requestKey) setLoading(false);
     }
-  }, [branch, checking, feeYear, selectedEventId, user]);
+  }, [branch, checking, feeYear, fetchEventCollections, selectedEventId, user]);
 
   const loadEventCertificateSummary = useCallback(async (eventId: string) => {
     if (!eventId) return;
@@ -512,11 +531,12 @@ export default function EventCollectionsPage() {
   }, []);
 
   useEffect(() => {
+    collectionsKeyRef.current = `${feeYear}-${branch}`;
     const id = window.setTimeout(() => {
       void loadData();
     }, 0);
     return () => window.clearTimeout(id);
-  }, [loadData]);
+  }, [branch, feeYear, loadData]);
 
   useEffect(() => {
     const id = window.setTimeout(() => {
@@ -576,7 +596,7 @@ export default function EventCollectionsPage() {
 
   function selectEvent(item: EventCollectionItem) {
     setSelectedEventId(item.event.id);
-    const next = defaultConfig(item);
+    const next = defaultConfig(item, feeYear);
     setConfig(next);
     setOverrides(Object.fromEntries(next.studentOverrides.map((override) => [override.skfId, override])));
     setPreviewRows([]);
@@ -587,7 +607,8 @@ export default function EventCollectionsPage() {
   }
 
   async function reloadAndSelect(eventId = selectedEventId) {
-    const result = await getEventCollections(branch, feeYear, true);
+    const result = await fetchEventCollections(true);
+    if (!result) return null;
     setData(result);
     const next = result.events.find((item) => item.event.id === eventId) || result.events[0];
     if (next) selectEvent(next);
@@ -596,7 +617,7 @@ export default function EventCollectionsPage() {
 
   function startNewEvent() {
     setEditingEventId("");
-    setEventForm(freshEventForm(branch));
+    setEventForm(freshEventForm(branch, feeYear));
     setEventEditorOpen(true);
     setStep("details");
     setNotice("");
@@ -607,7 +628,7 @@ export default function EventCollectionsPage() {
     if (creatingEvent) return;
     setEventEditorOpen(false);
     setEditingEventId("");
-    setEventForm(freshEventForm(branch));
+    setEventForm(freshEventForm(branch, feeYear));
   }
 
   function handleEditSelectedEvent() {
@@ -619,7 +640,7 @@ export default function EventCollectionsPage() {
       type: event.type || "grading",
       level: event.level || "district",
       status: event.status || "upcoming",
-      date: event.date || today(),
+      date: event.date || seedDateForYear(feeYear),
       endDate: event.endDate || "",
       venue: event.venue || "",
       city: event.city || "Bengaluru",
@@ -669,7 +690,7 @@ export default function EventCollectionsPage() {
         ? await updateEvent(editingEventId, payload)
         : await createEvent(payload);
       await reloadAndSelect(saved.id);
-      setEventForm(freshEventForm(branch));
+      setEventForm(freshEventForm(branch, feeYear));
       setEditingEventId("");
       setEventEditorOpen(false);
       setStep("students");
@@ -694,7 +715,8 @@ export default function EventCollectionsPage() {
         setNotice("");
         try {
           await deleteEvent(selectedEvent.event.id);
-          const result = await getEventCollections(branch, feeYear, true);
+          const result = await fetchEventCollections(true);
+          if (!result) return;
           setData(result);
           const next = result.events[0];
           if (next) selectEvent(next);
@@ -706,7 +728,7 @@ export default function EventCollectionsPage() {
           }
           setEditingEventId("");
           setEventEditorOpen(false);
-          setEventForm(freshEventForm(branch));
+          setEventForm(freshEventForm(branch, feeYear));
           setNotice("Event deleted.");
         } catch (err) {
           setError(err instanceof Error ? err.message : "Failed to delete event");
@@ -1059,6 +1081,7 @@ export default function EventCollectionsPage() {
     <PageShell
       hud={{
         title: "Events",
+        monthLabel: `FY ${feeYear}`,
         backHref: "/dashboard",
         actions: <AccountMenu />,
       }}
@@ -1069,7 +1092,17 @@ export default function EventCollectionsPage() {
               <p className="eyebrow text-[color:var(--color-text-dim)]">SKF Karate Operations</p>
               <h1 className="mt-[8px] text-[15px] font-semibold text-[color:var(--color-text)]">Event Center</h1>
             </div>
-            <div className="flex flex-wrap gap-[8px]">
+            <div className="flex flex-wrap items-center gap-[8px]">
+              <FeeYearSelector
+                year={feeYear}
+                onChange={(nextYear) => {
+                  setFeeYear(nextYear);
+                  if (eventEditorOpen && !editingEventId) {
+                    setEventForm((current) => ({ ...current, date: seedDateForYear(nextYear) }));
+                  }
+                }}
+                className="w-[128px]"
+              />
               <button
                 type="button"
                 onClick={startNewEvent}
@@ -1083,6 +1116,7 @@ export default function EventCollectionsPage() {
                 onClick={() => loadData(true)}
                 className="h-[44px] w-[44px] rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] text-[color:var(--color-text-dim)] hover:text-[color:var(--color-text)] flex items-center justify-center"
                 title="Refresh"
+                aria-label="Refresh events"
               >
                 <RefreshCw className="h-[16px] w-[16px]" />
               </button>

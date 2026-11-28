@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Activity,
@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 
 import GlobalSearch from "@/components/common/GlobalSearch";
+import FeeYearSelector from "@/components/common/FeeYearSelector";
 import NotificationBell from "@/components/common/NotificationBell";
 import PageShell from "@/components/ui/PageShell";
 import AccountMenu from "@/components/common/AccountMenu";
@@ -236,9 +237,11 @@ export default function NotificationTimelinePage() {
   const [events, setEvents] = useState<EventCollectionItem[]>([]);
   const [mpscStudents, setMpscStudents] = useState<Student[]>([]);
   const [herohalliStudents, setHerohalliStudents] = useState<Student[]>([]);
+  const timelineRequestYearRef = useRef(0);
 
   const loadTimeline = useCallback(async (force = false) => {
     if (!user) return;
+    timelineRequestYearRef.current = year;
     if (force) setRefreshing(true);
     else setLoading(true);
     setError("");
@@ -247,17 +250,21 @@ export default function NotificationTimelinePage() {
       const currentMonth = new Date().getMonth();
       const [eventData, mpsc, herohalli] = await Promise.all([
         getEventCollections("Overall", year, force),
-        getStudents("MPSC", currentMonth, force),
-        getStudents("Herohalli", currentMonth, force),
+        getStudents("MPSC", currentMonth, force, year),
+        getStudents("Herohalli", currentMonth, force, year),
       ]);
+      if (timelineRequestYearRef.current !== year) return;
       setEvents(eventData.events || []);
       setMpscStudents(mpsc);
       setHerohalliStudents(herohalli);
     } catch (err) {
+      if (timelineRequestYearRef.current !== year) return;
       setError(err instanceof Error ? err.message : "Timeline could not be loaded.");
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (timelineRequestYearRef.current === year) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [user, year]);
 
@@ -337,6 +344,7 @@ export default function NotificationTimelinePage() {
     <PageShell
       hud={{
         title: "Notification Timeline",
+        monthLabel: `FY ${year}`,
         backHref: "/dashboard",
         actions: <GlobalSearch />,
         bell: <NotificationBell />,
@@ -370,15 +378,11 @@ export default function NotificationTimelinePage() {
                   className="min-h-[44px] min-w-[0px] w-full max-w-full rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] py-[8px] pl-[40px] pr-[12px] text-sm text-[color:var(--color-text)] outline-none focus:border-[color:var(--color-hairline-strong)]"
                 />
               </label>
-              <select
-                value={year}
-                onChange={(event) => setYear(Number(event.target.value))}
-                className="min-h-[44px] min-w-[0px] max-w-full rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] text-sm text-[color:var(--color-text)] outline-none focus:border-[color:var(--color-hairline-strong)]"
-              >
-                {[getCurrentFeeYear() - 1, getCurrentFeeYear(), getCurrentFeeYear() + 1].map((value) => (
-                  <option key={value} value={value}>{value}</option>
-                ))}
-              </select>
+              <FeeYearSelector
+                year={year}
+                onChange={setYear}
+                className="w-full min-w-[0px]"
+              />
               <button
                 type="button"
                 onClick={() => loadTimeline(true)}
@@ -444,7 +448,17 @@ export default function NotificationTimelinePage() {
         {error ? (
           <div className="mb-[24px] flex items-start gap-[12px] rounded-lg border border-[color:var(--color-hairline-strong)] bg-[color:var(--color-well)] p-[16px] text-sm text-[color:var(--color-text)]">
             <AlertCircle className="mt-[2px] h-[16px] w-[16px] flex-shrink-0" />
-            <p>{error}</p>
+            <div className="min-w-[0px] flex-1">
+              <p>{error}</p>
+              <button
+                type="button"
+                onClick={() => void loadTimeline(true)}
+                className="tap-target mt-[12px] inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-[8px] rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] text-xs font-semibold text-[color:var(--color-text-dim)] hover:text-[color:var(--color-text)]"
+              >
+                <RefreshCw className="h-[14px] w-[14px]" aria-hidden="true" />
+                Retry
+              </button>
+            </div>
           </div>
         ) : null}
 

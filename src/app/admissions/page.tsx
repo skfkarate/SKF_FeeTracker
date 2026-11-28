@@ -79,8 +79,12 @@ function num(amount: number) {
   return Math.round(Number(amount) || 0).toLocaleString("en-IN");
 }
 
+function hasPaymentProof(application: AdmissionApplication) {
+  return Boolean(application.paymentProofUrl?.trim());
+}
+
 function admissionStatus(application: AdmissionApplication): LedgerStatus {
-  if (application.feeTrackingEnabled && application.paymentProofUrl) return "verifying";
+  if (application.feeTrackingEnabled && hasPaymentProof(application)) return "verifying";
   return "neutral";
 }
 
@@ -180,9 +184,15 @@ export default function AdmissionsPage() {
       setError("Upload the corrected profile photo before approval.");
       return;
     }
-    if (application.feeTrackingEnabled && formData.get("paymentVerified") !== "on") {
-      setError("Verify the admission payment before approval.");
-      return;
+    if (application.feeTrackingEnabled) {
+      if (!hasPaymentProof(application)) {
+        setError("Payment screenshot missing. Approval is blocked until the applicant submits proof of payment.");
+        return;
+      }
+      if (formData.get("paymentVerified") !== "on") {
+        setError("Verify the admission payment before approval.");
+        return;
+      }
     }
     setActioning(application.id);
     setError("");
@@ -470,7 +480,7 @@ function ApprovalsTab({
                   Student photo missing
                 </span>
               )}
-              {active.feeTrackingEnabled && active.paymentProofUrl ? (
+              {active.feeTrackingEnabled && hasPaymentProof(active) ? (
                 <a
                   href={active.paymentProofUrl}
                   target="_blank"
@@ -483,8 +493,8 @@ function ApprovalsTab({
                 </a>
               ) : active.feeTrackingEnabled ? (
                 <span className="inline-flex items-center gap-[8px] rounded-[var(--radius-row)] border border-[color:var(--color-hairline-strong)] bg-[color:var(--color-well)] px-[12px] py-[8px] text-xs text-[color:var(--color-text)]">
-                  <AlertCircle className="h-[14px] w-[14px]" />
-                  Payment screenshot missing
+                  <AlertCircle className="h-[14px] w-[14px]" aria-hidden="true" />
+                  Payment screenshot missing — approval blocked
                 </span>
               ) : null}
             </div>
@@ -498,7 +508,7 @@ function ApprovalsTab({
             >
               <div className="rounded-[var(--radius-row)] border border-[color:var(--color-accent-border)] bg-[color:var(--color-well)] px-[12px] py-[8px] text-[11px] leading-relaxed text-[color:var(--color-text)]">
                 {active.feeTrackingEnabled
-                  ? "Human review pending: verify the payment screenshot, check the student photo, then either use the submitted photo or upload a corrected portal photo."
+                  ? "Human review pending: a payment screenshot is required. Verify it and the amount, check the student photo, then either use the submitted photo or upload a corrected portal photo."
                   : "Human review pending: check the student information and photo. Fees are collected directly by the Kunigal branch and are not recorded here."}
               </div>
               {active.feeTrackingEnabled ? (
@@ -573,10 +583,24 @@ function ApprovalsTab({
                 <textarea name="reviewNote" rows={2} />
               </Field>
               {active.feeTrackingEnabled ? (
-                <label className="flex items-center gap-[8px] text-xs text-[color:var(--color-text-dim)]">
-                  <input name="paymentVerified" type="checkbox" required className="accent-[color:var(--color-accent)]" />
-                  Payment screenshot checked and amount verified
-                </label>
+                <div className="space-y-[8px]">
+                  <label className={`flex items-center gap-[8px] text-xs ${hasPaymentProof(active) ? "text-[color:var(--color-text-dim)]" : "text-[color:var(--color-text-faint)]"}`}>
+                    <input
+                      name="paymentVerified"
+                      type="checkbox"
+                      required={hasPaymentProof(active)}
+                      disabled={!hasPaymentProof(active)}
+                      aria-describedby={hasPaymentProof(active) ? undefined : "payment-proof-required"}
+                      className="accent-[color:var(--color-accent)] disabled:cursor-not-allowed"
+                    />
+                    Payment screenshot checked and amount verified
+                  </label>
+                  {!hasPaymentProof(active) ? (
+                    <p id="payment-proof-required" className="text-[11px] leading-relaxed text-[color:var(--color-text-dim)]">
+                      Payment screenshot missing. Approval is blocked until the applicant submits proof of payment.
+                    </p>
+                  ) : null}
+                </div>
               ) : null}
               <label className="flex items-center gap-[8px] text-xs text-[color:var(--color-text-dim)]">
                 <input name="isPublic" type="checkbox" defaultChecked className="accent-[color:var(--color-accent)]" />
@@ -597,7 +621,9 @@ function ApprovalsTab({
                 </button>
                 <button
                   type="submit"
-                  disabled={actioning === active.id}
+                  disabled={actioning === active.id || (active.feeTrackingEnabled && !hasPaymentProof(active))}
+                  title={active.feeTrackingEnabled && !hasPaymentProof(active) ? "Approval blocked: payment screenshot missing" : undefined}
+                  aria-describedby={active.feeTrackingEnabled && !hasPaymentProof(active) ? "payment-proof-required" : undefined}
                   className="tap-target inline-flex items-center justify-center gap-[8px] rounded-[var(--radius-row)] bg-[color:var(--color-brand)] eyebrow text-[color:var(--color-accent-ink)] disabled:opacity-50"
                 >
                   <CheckCircle2 className="h-[14px] w-[14px]" />
