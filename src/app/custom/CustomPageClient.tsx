@@ -686,7 +686,7 @@ export default function CustomPageClient() {
                       <p className="text-xs font-semibold uppercase tracking-widest text-[color:var(--color-text-dim)]">Balance math</p>
                       <h2 className="mt-[4px] text-sm font-semibold text-[color:var(--color-text)]">January–December {year}</h2>
                     </div>
-                    <span className="font-mono text-xs text-[color:var(--color-text-dim)]">
+                    <span className="money text-xs text-[color:var(--color-text-dim)]">
                       {formatCurrency(balanceMath.computed)} = ledger balance
                     </span>
                   </div>
@@ -694,23 +694,23 @@ export default function CustomPageClient() {
                   <div className="mt-[16px] grid grid-cols-2 gap-[10px] sm:grid-cols-5">
                     <div className="rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] py-[10px]">
                       <p className="text-[10px] font-semibold uppercase tracking-wider text-[color:var(--color-text-dim)]">Opening reserve</p>
-                      <p className="mt-[4px] font-mono text-sm font-semibold text-[color:var(--color-text)]">{formatCurrency(data.balance.reserveAmount)}</p>
+                      <p className="mt-[4px] money text-sm text-[color:var(--color-text)]">{formatCurrency(data.balance.reserveAmount)}</p>
                     </div>
                     <div className="rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-glass-hover)] px-[12px] py-[10px]">
                       <p className="text-[10px] font-semibold uppercase tracking-wider text-[color:var(--color-text)]">+ Income</p>
-                      <p className="mt-[4px] font-mono text-sm font-semibold text-[color:var(--color-text)]">{formatCurrency(balanceMath.income)}</p>
+                      <p className="mt-[4px] money text-sm text-[color:var(--color-text)]">{formatCurrency(balanceMath.income)}</p>
                     </div>
                     <div className="rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] py-[10px]">
                       <p className="text-[10px] font-semibold uppercase tracking-wider text-[color:var(--color-text-dim)]">− Other expenses</p>
-                      <p className="mt-[4px] font-mono text-sm font-semibold text-[color:var(--color-text)]">{formatCurrency(balanceMath.otherExpenses)}</p>
+                      <p className="mt-[4px] money text-sm text-[color:var(--color-text)]">{formatCurrency(balanceMath.otherExpenses)}</p>
                     </div>
                     <div className="rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-glass-hover)] px-[12px] py-[10px]">
                       <p className="text-[10px] font-semibold uppercase tracking-wider text-[color:var(--color-text)]">− Money out</p>
-                      <p className="mt-[4px] font-mono text-sm font-semibold text-[color:var(--color-text)]">{formatCurrency(data.totals.moneyOut)}</p>
+                      <p className="mt-[4px] money text-sm text-[color:var(--color-text)]">{formatCurrency(data.totals.moneyOut)}</p>
                     </div>
                     <div className="col-span-2 rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-accent-dim)] px-[12px] py-[10px] sm:col-span-1">
                       <p className="text-[10px] font-semibold uppercase tracking-wider text-[color:var(--color-text-dim)]">= Available</p>
-                      <p className={`mt-[4px] font-mono text-sm font-semibold ${balanceClass(availableBalance)}`}>{formatCurrency(balanceMath.computed)}</p>
+                      <p className={`mt-[4px] money text-sm ${balanceClass(availableBalance)}`}>{formatCurrency(balanceMath.computed)}</p>
                     </div>
                   </div>
 
@@ -773,7 +773,7 @@ export default function CustomPageClient() {
                           </div>
                           <div className="flex flex-wrap items-center gap-x-[12px] gap-y-[4px] text-xs">
                             {monthBalanceByIndex.get(group.month) ? (
-                              <span className="inline-flex items-center gap-[4px] rounded-md border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[8px] py-[4px] font-mono text-[11px] font-semibold text-[color:var(--color-text)]">
+                              <span className="inline-flex items-center gap-[4px] rounded-md border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[8px] py-[4px] money text-[11px] text-[color:var(--color-text)]">
                                 <Wallet className="h-[12px] w-[12px] text-[color:var(--color-text-dim)]" />
                                 Close {formatCurrency(monthBalanceByIndex.get(group.month)?.balance ?? 0)}
                               </span>
@@ -885,13 +885,13 @@ export default function CustomPageClient() {
                   <div className={`rounded-xl border p-[16px] ${projectedBalance !== null && projectedBalance < 0 ? "border-[color:var(--color-hairline-strong)] bg-[color:var(--color-well)]" : "border-[color:var(--color-hairline)] bg-[color:var(--color-well)]"}`}>
                     <div className="flex items-center justify-between gap-[12px] text-sm">
                       <span className="text-[color:var(--color-text-dim)]">Available now</span>
-                      <span className="font-mono font-semibold text-[color:var(--color-text)]">
+                      <span className="money text-[color:var(--color-text)]">
                         {availableBalance === null ? "—" : formatCurrency(availableBalance)}
                       </span>
                     </div>
                     <div className="mt-[8px] flex items-center justify-between gap-[12px] text-sm">
                       <span className="text-[color:var(--color-text-dim)]">After this entry</span>
-                      <span className={`font-mono font-semibold ${balanceClass(projectedBalance)}`}>
+                      <span className={`money ${balanceClass(projectedBalance)}`}>
                         {projectedBalance === null ? "—" : formatCurrency(projectedBalance)}
                       </span>
                     </div>
@@ -1001,14 +1001,14 @@ export default function CustomPageClient() {
                   <div className="rounded-xl border border-[color:var(--color-due-border)] bg-[color:var(--color-due-dim)] p-[16px]">
                     <div className="flex items-center justify-between gap-[12px] text-sm">
                       <span className="text-[color:var(--color-text)]">Pending dues now</span>
-                      <span className="font-mono font-semibold text-[color:var(--color-text)]">
+                      <span className="money text-[color:var(--color-text)]">
                         {formatCurrency(data?.totals.pendingDues ?? 0)}
                       </span>
                     </div>
                     {projectedPendingDues !== null ? (
                       <div className="mt-[8px] flex items-center justify-between gap-[12px] text-sm">
                         <span className="text-[color:var(--color-text)]">After this due</span>
-                        <span className="font-mono font-semibold text-[color:var(--color-text)]">
+                        <span className="money text-[color:var(--color-text)]">
                           {formatCurrency(projectedPendingDues)}
                         </span>
                       </div>

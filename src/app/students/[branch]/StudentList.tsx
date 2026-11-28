@@ -732,14 +732,11 @@ export default function StudentList({ branch }: { branch: string }) {
             {paidThisPeriod ? (
               student.isExamInstallment ? (
                 <div
-                  className="pixel-stamp pixel-stamp--paid h-[46px] w-[54px] cursor-default gap-[2px]"
+                  className="status-orb status-orb--paid cursor-default"
                   title="Installment paid — no receipt"
                   aria-label={`${student.name} paid by installment; no receipt`}
                 >
-                  <svg className="h-[14px] w-[14px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                  <span className="font-mono text-[7px] leading-none tracking-[0.16em]">PAID</span>
+                  <CheckCircle2 aria-hidden="true" />
                 </div>
               ) : hasReceiptId ? (
                 <button
@@ -747,45 +744,37 @@ export default function StudentList({ branch }: { branch: string }) {
                     e.stopPropagation();
                     setReceiptStudent(student);
                   }}
-                  className="pixel-stamp pixel-stamp--paid h-[46px] w-[54px] gap-[2px] transition-transform hover:-translate-y-[1px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[color:var(--color-text)]"
+                  className="status-orb status-orb--paid status-orb--interactive select-none"
                   title="View receipt"
                   aria-label={`View receipt for ${student.name}`}
                 >
-                  <svg className="h-[14px] w-[14px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                  <span className="font-mono text-[7px] leading-none tracking-[0.16em]">PAID</span>
+                  <CheckCircle2 aria-hidden="true" />
                 </button>
               ) : (
                 <div
-                  className="pixel-stamp pixel-stamp--paid h-[46px] w-[54px] cursor-default gap-[2px]"
+                  className="status-orb status-orb--paid cursor-default"
                   title="Paid — receipt unavailable"
                   aria-label={`Paid for ${student.name}; receipt unavailable`}
                 >
-                  <svg className="h-[14px] w-[14px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                  <span className="font-mono text-[7px] leading-none tracking-[0.16em]">PAID</span>
+                  <CheckCircle2 aria-hidden="true" />
                 </div>
               )
             ) : normalizeFeeStatus(student.monthStatus) === "pending verification" ? (
               <Link
                 href={`/pending-fees?year=${selectedYear}&month=${month}&branch=${encodeURIComponent(branch)}`}
-                className="pixel-stamp pixel-stamp--pending h-[46px] w-[54px] gap-[2px] transition-transform hover:-translate-y-[1px]"
+                className="status-orb status-orb--pending status-orb--interactive"
                 title="Payment proof waiting in notifications"
                 aria-label={`Payment proof waiting for ${student.name}; review pending fees`}
               >
-                <Clock className="h-[14px] w-[14px] animate-pulse" aria-hidden="true" />
-                <span className="font-mono text-[7px] leading-none tracking-[0.16em]">VERIFY</span>
+                <Clock className="animate-pulse" aria-hidden="true" />
               </Link>
             ) : isInactive ? (
               <div
-                className="pixel-stamp pixel-stamp--muted h-[46px] w-[54px] cursor-default gap-[2px]"
+                className="status-orb status-orb--muted cursor-default"
                 title={isBreak ? "On break" : "Discontinued"}
                 aria-label={`${student.name} is ${isBreak ? "on break" : "discontinued"}`}
               >
-                <AlertCircle className="h-[14px] w-[14px]" aria-hidden="true" />
-                <span className="font-mono text-[7px] leading-none tracking-[0.16em]">{isBreak ? "BREAK" : "OFF"}</span>
+                <AlertCircle aria-hidden="true" />
               </div>
             ) : (
               <button
@@ -794,14 +783,14 @@ export default function StudentList({ branch }: { branch: string }) {
                   markingPaid === student.id ||
                   markingStatus === student.id
                 }
-                className={`coin-action grid h-[46px] w-[46px] place-items-center select-none disabled:cursor-wait disabled:opacity-60`}
+                className="coin-action select-none disabled:cursor-wait disabled:opacity-60"
                 title="Mark paid"
                 aria-label={`Mark ${student.name}'s ${MONTHS[month]} ${selectedYear} fee as paid`}
               >
                 {markingPaid === student.id || markingStatus === student.id ? (
-                  <Loader2 className="h-[16px] w-[16px] animate-spin" aria-hidden="true" />
+                  <Loader2 className="animate-spin" aria-hidden="true" />
                 ) : (
-                  <IndianRupee className="h-[16px] w-[16px]" aria-hidden="true" />
+                  <IndianRupee aria-hidden="true" />
                 )}
               </button>
             )}
@@ -874,7 +863,7 @@ export default function StudentList({ branch }: { branch: string }) {
                 );
               })}
             </div>
-            <span className="w-[38px] text-right font-mono text-xs tabular-nums text-[color:var(--color-text)]">
+            <span className="money w-[38px] text-right text-xs text-[color:var(--color-text)]">
               {stats.collectionRate}%
             </span>
           </div>
@@ -902,7 +891,7 @@ export default function StudentList({ branch }: { branch: string }) {
               <p className="text-[color:var(--color-text-dim)] text-[10px] uppercase tracking-widest mb-[8px] flex items-center gap-[6px] font-semibold">
                 <Target className="w-[12px] h-[12px] text-[color:var(--color-text-dim)]" /> Expected
               </p>
-              <p className="font-sans text-xl sm:text-2xl text-[color:var(--color-text)] font-medium tracking-tight">
+              <p className="money text-xl sm:text-2xl text-[color:var(--color-text)] tracking-tight">
                 <span className="text-[color:var(--color-text-dim)] mr-[4px]">₹</span>{stats.expectedAmount.toLocaleString()}
               </p>
             </div>
@@ -915,7 +904,7 @@ export default function StudentList({ branch }: { branch: string }) {
               <p className="text-[color:var(--color-text-dim)] text-[10px] uppercase tracking-widest mb-[8px] flex items-center gap-[6px] font-semibold">
                 <CheckCircle2 className="w-[12px] h-[12px]" /> Collected
               </p>
-              <p className="font-sans text-xl sm:text-2xl text-[color:var(--color-text-dim)] font-medium tracking-tight">
+              <p className="money text-xl sm:text-2xl text-[color:var(--color-text-dim)] tracking-tight">
                 <span className="text-[color:var(--color-text-dim)] mr-[4px]">₹</span>{stats.collectedAmount.toLocaleString()}
               </p>
             </div>
@@ -928,7 +917,7 @@ export default function StudentList({ branch }: { branch: string }) {
               <p className="text-[color:var(--color-text-dim)] text-[10px] uppercase tracking-widest mb-[8px] flex items-center gap-[6px] font-semibold">
                 <Clock className="w-[12px] h-[12px]" /> Pending
               </p>
-              <p className="font-sans text-xl sm:text-2xl text-[color:var(--color-text-dim)] font-medium tracking-tight">
+              <p className="money text-xl sm:text-2xl text-[color:var(--color-text-dim)] tracking-tight">
                 <span className="text-[color:var(--color-text-dim)] mr-[4px]">₹</span>{stats.pendingAmount.toLocaleString()}
               </p>
             </div>
@@ -942,7 +931,7 @@ export default function StudentList({ branch }: { branch: string }) {
                 <TrendingDown className="w-[12px] h-[12px] text-[color:var(--color-text-dim)]" /> Rate
               </p>
               <p
-                className={`font-sans text-xl sm:text-2xl font-medium tracking-tight ${
+                className={`money text-xl sm:text-2xl tracking-tight ${
                   stats.collectionRate >= 80
                     ? "text-[color:var(--color-text)]"
                     : stats.collectionRate >= 50

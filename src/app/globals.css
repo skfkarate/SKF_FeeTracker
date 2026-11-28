@@ -173,6 +173,8 @@ body {
   min-height: 100dvh;
   margin: 0;
   background-color: var(--bg-base);
+  background-image: radial-gradient(90rem 45rem at 50% -25%, rgba(255, 255, 255, 0.035), transparent 70%);
+  background-attachment: fixed;
   color: var(--text-primary);
   font-family: var(--font-body), system-ui, sans-serif;
   font-size: 15px;
@@ -271,19 +273,26 @@ textarea {
 }
 
 .numeric {
-  font-family: var(--font-mono), monospace;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
+  font-family: var(--font-space), sans-serif;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums lining-nums;
   letter-spacing: -0.02em;
-  line-height: 1;
+  line-height: 1.1;
 }
 
 .display-number {
   font-family: var(--font-space), sans-serif;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums lining-nums;
   letter-spacing: -0.03em;
   line-height: 1.08;
+}
+
+.money {
+  font-family: var(--font-space), sans-serif;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: -0.02em;
 }
 
 .amount-gradient {
@@ -316,6 +325,7 @@ textarea {
   background: var(--surface-elevated);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
   transition: border-color var(--motion-mid) var(--ease-out-circ), background var(--motion-mid) var(--ease-out-circ), box-shadow var(--motion-mid) var(--ease-out-circ);
 }
 
@@ -359,49 +369,75 @@ textarea {
   display: none;
 }
 
-/* Minimal arcade accents: pixel stamps, coin actions and segmented meters. */
-.pixel-stamp {
+/* Status orbs: one circular language for every row state. */
+.status-orb {
   display: inline-grid;
   place-items: center;
-  border: 1.5px solid currentColor;
-  border-radius: 3px;
-  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
-  clip-path: polygon(
-    0 4px, 4px 4px, 4px 0,
-    calc(100% - 4px) 0, calc(100% - 4px) 4px, 100% 4px,
-    100% calc(100% - 4px), calc(100% - 4px) calc(100% - 4px), calc(100% - 4px) 100%,
-    4px 100%, 4px calc(100% - 4px), 0 calc(100% - 4px)
-  );
+  width: 46px;
+  height: 46px;
+  border-radius: 999px;
+  border: 1px solid var(--orb-border, var(--border-strong));
+  background: radial-gradient(circle at 35% 25%, rgba(255, 255, 255, 0.08), transparent 60%), var(--orb-fill, var(--surface-elevated));
+  color: var(--orb-ink, var(--text-primary));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 16px rgba(0, 0, 0, 0.35);
+  transition: transform 0.15s var(--ease-out-circ), box-shadow 0.15s ease, border-color 0.15s ease;
 }
 
-.pixel-stamp--paid {
-  background: var(--status-paid-fill);
-  color: var(--status-paid-text);
+.status-orb svg {
+  width: 18px;
+  height: 18px;
 }
 
-.pixel-stamp--pending {
-  background: var(--status-pending-fill);
-  color: var(--status-pending-text);
+.status-orb--paid {
+  --orb-fill: var(--status-paid-fill);
+  --orb-border: var(--status-paid-outline);
+  --orb-ink: var(--status-paid-text);
 }
 
-.pixel-stamp--muted {
-  background: var(--status-neutral-fill);
-  color: var(--status-neutral-text);
+.status-orb--pending {
+  --orb-fill: var(--status-pending-fill);
+  --orb-border: var(--status-pending-outline);
+  --orb-ink: var(--status-pending-text);
+}
+
+.status-orb--muted {
+  --orb-fill: var(--status-neutral-fill);
+  --orb-border: var(--status-neutral-outline);
+  --orb-ink: var(--status-neutral-text);
+}
+
+.status-orb--interactive:hover {
+  transform: translateY(-1px);
+  border-color: var(--orb-ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 8px 20px rgba(0, 0, 0, 0.45);
+}
+
+.status-orb--interactive:active {
+  transform: translateY(1px) scale(0.97);
 }
 
 .coin-action {
+  display: inline-grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
   border-radius: 999px;
   background: radial-gradient(circle at 35% 28%, #ffffff, #d4d4d8 58%, #a1a1aa 100%);
   color: #09090b;
   border: 1px solid rgba(255, 255, 255, 0.55);
-  box-shadow: 0 3px 0 #52525b, 0 8px 18px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  box-shadow: 0 2px 0 #52525b, 0 6px 14px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.9);
   transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+}
+
+.coin-action svg {
+  width: 18px;
+  height: 18px;
 }
 
 .coin-action:hover {
   filter: brightness(1.06);
   transform: translateY(-1px);
-  box-shadow: 0 4px 0 #52525b, 0 10px 22px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  box-shadow: 0 3px 0 #52525b, 0 8px 18px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
 .coin-action:active {
@@ -412,25 +448,35 @@ textarea {
 .meter-seg {
   height: 6px;
   flex: 1;
-  border-radius: 1px;
+  border-radius: 999px;
   background: rgba(255, 255, 255, 0.08);
   transition: background 0.2s ease, box-shadow 0.2s ease;
 }
 
 .meter-seg[data-filled="true"] {
   background: var(--status-paid-solid);
-  box-shadow: 0 0 8px rgba(16, 185, 129, 0.35);
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.25);
 }
 
 .meter-seg[data-filled="partial"] {
   background: var(--status-pending-solid);
-  box-shadow: 0 0 8px rgba(245, 158, 11, 0.25);
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.2);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .coin-action,
+  .status-orb,
   .meter-seg {
     transition: none;
+  }
+
+  .toast-card {
+    animation: none;
+  }
+
+  .toast-progress {
+    animation: none;
+    transform: scaleX(1);
   }
 }
 
@@ -620,6 +666,63 @@ textarea {
 .animate-slide-up {
   opacity: 0;
   animation: slide-up 0.8s var(--ease-out-circ) forwards;
+}
+
+/* Toasts: one consistent, self-dismissing message surface. */
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes toast-progress {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+.toast-card {
+  --toast-accent: var(--text-secondary);
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  overflow: hidden;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--border-subtle);
+  border-left: 2px solid var(--toast-accent);
+  border-radius: var(--radius-card);
+  background: var(--glass-strong);
+  box-shadow: var(--shadow-2), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(24px) saturate(150%);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  animation: toast-in 0.28s var(--ease-out-circ) forwards;
+}
+
+.toast-card[data-type="success"] { --toast-accent: var(--status-paid-text); }
+.toast-card[data-type="error"] { --toast-accent: var(--status-overdue-text); }
+.toast-card[data-type="info"] { --toast-accent: var(--text-secondary); }
+
+.toast-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--toast-accent);
+}
+
+.toast-progress {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  width: 100%;
+  transform-origin: left center;
+  background: var(--toast-accent);
+  opacity: 0.6;
+  animation: toast-progress 4s linear forwards;
 }
 
 .delay-100 { animation-delay: 100ms; }

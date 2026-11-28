@@ -112,7 +112,7 @@ export default function PeriodScroller({
                 aria-label={`Year ${option}`}
                 onClick={() => chooseYear(option)}
                 className={cx(
-                  "shrink-0 snap-center rounded-[var(--radius-row)] border px-[10px] py-[5px] font-mono text-[11px] tabular-nums transition-colors",
+                  "money shrink-0 snap-center rounded-[var(--radius-row)] border px-[10px] py-[5px] text-[11px] transition-colors",
                   selected
                     ? "border-[color:var(--color-text)] bg-[color:var(--color-text)] text-[color:var(--color-ink)] shadow-[inset_0_-2px_0_rgba(0,0,0,0.18)]"
                     : "border-transparent text-[color:var(--color-text-faint)] hover:border-[color:var(--color-hairline)] hover:bg-[color:var(--color-panel)] hover:text-[color:var(--color-text)]",
