@@ -83,6 +83,7 @@ import { useFeeTrackAuth } from "@/lib/client-auth";
 import { getCurrentFeeYear } from "@/lib/fee-year";
 import { normalizeKarateMediaUrl } from "@/lib/media-url";
 import { ConfirmModal } from "@/components/common/ConfirmModal";
+import { formatINR } from "@/lib/money";
 
 type EventStep = "details" | "students" | "fees" | "results" | "photos";
 
@@ -210,9 +211,7 @@ function freshEventForm(branch = "Overall", year = getCurrentFeeYear()) {
   };
 }
 
-function currency(amount: number) {
-  return `₹${Math.round(Number(amount) || 0).toLocaleString("en-IN")}`;
-}
+const currency = formatINR;
 
 function formatDateLabel(value?: string | null) {
   if (!value) return "";
@@ -1090,7 +1089,7 @@ export default function EventCollectionsPage() {
           <div className="flex flex-col gap-[16px] lg:flex-row lg:items-end lg:justify-between">
             <div>
               <p className="eyebrow text-[color:var(--color-text-dim)]">SKF Karate Operations</p>
-              <h1 className="mt-[8px] text-[15px] font-semibold text-[color:var(--color-text)]">Event Center</h1>
+              <h2 className="mt-[8px] text-[15px] font-semibold text-[color:var(--color-text)]">Event Center</h2>
             </div>
             <div className="flex flex-wrap items-center gap-[8px]">
               <FeeYearSelector
@@ -1486,7 +1485,7 @@ function EventDetailsSummary({
           <p className="mt-[8px] text-sm font-semibold text-[color:var(--color-text)]">{resultStatus}</p>
         </div>
         <div className="rounded-xl border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[16px]">
-          <p className="text-[10px] uppercase tracking-wider text-[color:var(--color-text-dim)]">Collected</p>
+          <p className="text-xs uppercase tracking-wider text-[color:var(--color-text-dim)]">Collected</p>
           <p className="mt-[8px] text-sm font-semibold text-[color:var(--color-text)]">{currency(selectedEvent.collection.collected)}</p>
         </div>
       </div>
@@ -1720,7 +1719,7 @@ function StudentsStep({
         </div>
         <form onSubmit={onSearch} className="flex gap-[8px]">
           <input value={athleteQuery} onChange={(e) => setAthleteQuery(e.target.value)} placeholder="Search by name or SKF ID" className={`${baseInputClass()} flex-1`} />
-          <button type="submit" disabled={searchingAthletes} className="flex h-[40px] w-[44px] items-center justify-center rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] text-[color:var(--color-text)] hover:text-[color:var(--color-text)]">
+          <button type="submit" disabled={searchingAthletes} className="tap-target flex h-[44px] w-[44px] items-center justify-center rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] text-[color:var(--color-text)] hover:text-[color:var(--color-text)]">
             {searchingAthletes ? <Loader2 className="h-[16px] w-[16px] animate-spin" /> : <Search className="h-[16px] w-[16px]" />}
           </button>
         </form>
@@ -1806,18 +1805,18 @@ function FeesStep(props: {
 
         {isBeltFee && (
           <div className="rounded-xl border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[16px]">
-            <p className="text-[10px] uppercase tracking-wider text-[color:var(--color-text-dim)] mb-[8px]">Grading Savings Summary</p>
+            <p className="text-xs uppercase tracking-wider text-[color:var(--color-text-dim)] mb-[8px]">Grading Savings Summary</p>
             <div className="grid grid-cols-3 gap-[12px]">
               <div>
-                <p className="text-[10px] text-[color:var(--color-text-dim)]">Expected Collection</p>
+                <p className="text-xs text-[color:var(--color-text-dim)]">Expected Collection</p>
                 <p className="text-lg font-semibold text-[color:var(--color-text)]">{currency(selectedEvent.collection.expected)}</p>
               </div>
               <div>
-                <p className="text-[10px] text-[color:var(--color-text-dim)]">Total Expenses</p>
+                <p className="text-xs text-[color:var(--color-text-dim)]">Total Expenses</p>
                 <p className="text-lg font-semibold text-[color:var(--color-text-dim)]">{currency(selectedEvent.finance.spent)}</p>
               </div>
               <div>
-                <p className="text-[10px] text-[color:var(--color-text-dim)]">Savings (Expected - Expenses)</p>
+                <p className="text-xs text-[color:var(--color-text-dim)]">Savings (Expected - Expenses)</p>
                 <p className={`text-lg font-semibold ${savings > 0 ? 'text-[color:var(--color-text-dim)]' : savings < 0 ? 'text-[color:var(--color-text-dim)]' : 'text-[color:var(--color-text-dim)]'}`}>
                   {currency(Math.max(0, selectedEvent.collection.expected - selectedEvent.finance.spent))}
                 </p>
@@ -1825,17 +1824,17 @@ function FeesStep(props: {
             </div>
             <div className="mt-[12px] grid grid-cols-3 gap-[12px]">
               <div>
-                <p className="text-[10px] text-[color:var(--color-text-dim)]">Collected</p>
+                <p className="text-xs text-[color:var(--color-text-dim)]">Collected</p>
                 <p className="text-sm font-semibold text-[color:var(--color-text)]">{currency(selectedEvent.collection.collected)}</p>
               </div>
               <div>
-                <p className="text-[10px] text-[color:var(--color-text-dim)]">Surplus (Collected - Expenses)</p>
+                <p className="text-xs text-[color:var(--color-text-dim)]">Surplus (Collected - Expenses)</p>
                 <p className={`text-sm font-semibold ${surplus > 0 ? 'text-[color:var(--color-text-dim)]' : surplus < 0 ? 'text-[color:var(--color-text-dim)]' : 'text-[color:var(--color-text-dim)]'}`}>
                   {currency(surplus)}
                 </p>
               </div>
               <div>
-                <p className="text-[10px] text-[color:var(--color-text-dim)]">Settlement Status</p>
+                <p className="text-xs text-[color:var(--color-text-dim)]">Settlement Status</p>
                 <p className={`text-sm font-semibold ${isSettled ? 'text-[color:var(--color-text-dim)]' : 'text-[color:var(--color-text-dim)]'}`}>
                   {isSettled ? 'Settled' : 'Pending'}
                 </p>
@@ -1891,7 +1890,7 @@ function FeesStep(props: {
 
         {isBeltFee && data && (
           <div>
-            <p className="mb-[8px] text-[10px] uppercase tracking-wider text-[color:var(--color-text-dim)]">Promotion target prices</p>
+            <p className="mb-[8px] text-xs uppercase tracking-wider text-[color:var(--color-text-dim)]">Promotion target prices</p>
             <div className="grid grid-cols-2 gap-[8px] md:grid-cols-5">
               {data.beltSequence.map((belt) => (
                 <label key={belt.key} className="rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[8px]">
@@ -1990,7 +1989,7 @@ function FeeMetric({ label, value, tone = "default" }: { label: string; value: s
   const color = tone === "green" ? "text-[color:var(--color-text-dim)]" : tone === "red" ? "text-[color:var(--color-text-dim)]" : tone === "blue" ? "text-[color:var(--color-text-dim)]" : "text-[color:var(--color-text)]";
   return (
     <div className="rounded-xl border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[16px]">
-      <p className="text-[10px] uppercase text-[color:var(--color-text-dim)]">{label}</p>
+      <p className="text-xs uppercase text-[color:var(--color-text-dim)]">{label}</p>
       <p className={`font-sans text-xl ${color}`}>{value}</p>
     </div>
   );

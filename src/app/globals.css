@@ -224,8 +224,14 @@ textarea {
 }
 
 :where(a, button, input, select, textarea, [role="button"], [tabindex]):focus-visible {
-  outline: 2px solid #ffffff;
+  outline: 2px solid var(--color-accent-text);
   outline-offset: 3px;
+}
+
+/* Accessibility contract wins over component utilities that suppress outlines. */
+:is(a, button, input, select, textarea, [role="button"], [tabindex]):focus-visible {
+  outline: 2px solid var(--color-accent-text) !important;
+  outline-offset: 3px !important;
 }
 
 ::-webkit-scrollbar {
@@ -266,7 +272,7 @@ textarea {
 .eyebrow {
   font-family: var(--font-body), system-ui, sans-serif;
   font-weight: 700;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   line-height: 1.2;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -312,8 +318,7 @@ textarea {
 }
 
 /* Glass and card surfaces */
-.surface-glass,
-.aurora-panel {
+.surface-glass {
   background: var(--surface-glass);
   backdrop-filter: blur(24px) saturate(150%);
   -webkit-backdrop-filter: blur(24px) saturate(150%);
@@ -329,8 +334,7 @@ textarea {
   transition: border-color var(--motion-mid) var(--ease-out-circ), background var(--motion-mid) var(--ease-out-circ), box-shadow var(--motion-mid) var(--ease-out-circ);
 }
 
-.card-panel:hover,
-.aurora-panel:hover {
+.card-panel:hover {
   border-color: var(--border-strong);
   background: #141414;
 }
@@ -480,16 +484,10 @@ textarea {
   }
 }
 
-.aurora-well {
+.well-panel {
   background: var(--surface-base);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-input);
-}
-
-.aurora-glow {
-  background: linear-gradient(135deg, #ffffff, #a1a1aa);
-  color: #000000;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
 }
 
 .glass-modal-overlay {
@@ -722,7 +720,7 @@ textarea {
   transform-origin: left center;
   background: var(--toast-accent);
   opacity: 0.6;
-  animation: toast-progress 4s linear forwards;
+  animation: toast-progress var(--toast-duration, 6000ms) linear forwards;
 }
 
 .delay-100 { animation-delay: 100ms; }
@@ -835,7 +833,6 @@ textarea {
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .surface-glass,
-  .aurora-panel,
   .glass-strong,
   .hud-row {
     background: var(--surface-elevated);
@@ -846,7 +843,6 @@ textarea {
 
 @media (prefers-reduced-transparency: reduce) {
   .surface-glass,
-  .aurora-panel,
   .glass-strong,
   .hud-row {
     background: var(--surface-elevated);

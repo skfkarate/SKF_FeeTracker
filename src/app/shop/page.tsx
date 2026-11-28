@@ -34,6 +34,7 @@ import {
 } from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
 import { normalizeKarateMediaUrl } from "@/lib/media-url";
+import { formatINR } from "@/lib/money";
 
 const NEW_PRODUCT_ID = "__new__";
 
@@ -79,9 +80,7 @@ type ProductDraft = {
   variants: ProductVariantDraft[];
 };
 
-function currency(value: number | string | null | undefined) {
-  return `₹${Number(value || 0).toLocaleString("en-IN")}`;
-}
+const currency = formatINR;
 
 function emptyProductDraft(): ProductDraft {
   return {
@@ -452,7 +451,7 @@ export default function ShopPage() {
               <span className="h-[8px] w-[8px] rounded-full bg-[color:var(--color-accent)]" />
               <p className="eyebrow text-[color:var(--color-text-dim)]">Store Operations</p>
             </div>
-            <h1 className="mt-[4px] text-[15px] font-semibold text-[color:var(--color-text)]">Shop Manager</h1>
+            <h2 className="mt-[4px] text-[15px] font-semibold text-[color:var(--color-text)]">Shop Manager</h2>
             <p className="mt-[12px] max-w-2xl text-sm leading-relaxed text-[color:var(--color-text-dim)]">
               Manage products, images, variants, stock and order progress from one simple control screen.
             </p>

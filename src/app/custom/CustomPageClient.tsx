@@ -45,6 +45,7 @@ import { isPaidFeeRecordStatus, normalizeFeeStatus } from "@/lib/fee-status";
 import { getCurrentFeeYear } from "@/lib/fee-year";
 import { amountToIndianWords } from "@/lib/receipts/monthly";
 import { useToast } from "@/lib/use-toast";
+import { formatINR } from "@/lib/money";
 
 const BRANCHES = [
   { key: "MPSC" as const, label: "MP" },
@@ -114,11 +115,7 @@ function defaultDueDate(year: number, month: number) {
   return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
-function formatCurrency(amount: number) {
-  const rounded = Math.round(Number(amount) || 0);
-  const prefix = rounded < 0 ? "-₹" : "₹";
-  return `${prefix}${Math.abs(rounded).toLocaleString("en-IN")}`;
-}
+const formatCurrency = formatINR;
 
 function parseAmountInput(value: string) {
   const normalized = value.toLowerCase().replace(/[₹,\s]/g, "");
@@ -693,23 +690,23 @@ export default function CustomPageClient() {
 
                   <div className="mt-[16px] grid grid-cols-2 gap-[10px] sm:grid-cols-5">
                     <div className="rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] py-[10px]">
-                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[color:var(--color-text-dim)]">Opening reserve</p>
+                      <p className="text-xs font-semibold uppercase tracking-wider text-[color:var(--color-text-dim)]">Opening reserve</p>
                       <p className="mt-[4px] money text-sm text-[color:var(--color-text)]">{formatCurrency(data.balance.reserveAmount)}</p>
                     </div>
                     <div className="rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-glass-hover)] px-[12px] py-[10px]">
-                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[color:var(--color-text)]">+ Income</p>
+                      <p className="text-xs font-semibold uppercase tracking-wider text-[color:var(--color-text)]">+ Income</p>
                       <p className="mt-[4px] money text-sm text-[color:var(--color-text)]">{formatCurrency(balanceMath.income)}</p>
                     </div>
                     <div className="rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] py-[10px]">
-                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[color:var(--color-text-dim)]">− Other expenses</p>
+                      <p className="text-xs font-semibold uppercase tracking-wider text-[color:var(--color-text-dim)]">− Other expenses</p>
                       <p className="mt-[4px] money text-sm text-[color:var(--color-text)]">{formatCurrency(balanceMath.otherExpenses)}</p>
                     </div>
                     <div className="rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-glass-hover)] px-[12px] py-[10px]">
-                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[color:var(--color-text)]">− Money out</p>
+                      <p className="text-xs font-semibold uppercase tracking-wider text-[color:var(--color-text)]">− Money out</p>
                       <p className="mt-[4px] money text-sm text-[color:var(--color-text)]">{formatCurrency(data.totals.moneyOut)}</p>
                     </div>
                     <div className="col-span-2 rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-accent-dim)] px-[12px] py-[10px] sm:col-span-1">
-                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[color:var(--color-text-dim)]">= Available</p>
+                      <p className="text-xs font-semibold uppercase tracking-wider text-[color:var(--color-text-dim)]">= Available</p>
                       <p className={`mt-[4px] money text-sm ${balanceClass(availableBalance)}`}>{formatCurrency(balanceMath.computed)}</p>
                     </div>
                   </div>
@@ -773,7 +770,7 @@ export default function CustomPageClient() {
                           </div>
                           <div className="flex flex-wrap items-center gap-x-[12px] gap-y-[4px] text-xs">
                             {monthBalanceByIndex.get(group.month) ? (
-                              <span className="inline-flex items-center gap-[4px] rounded-md border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[8px] py-[4px] money text-[11px] text-[color:var(--color-text)]">
+                              <span className="inline-flex items-center gap-[4px] rounded-md border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[8px] py-[4px] money text-xs text-[color:var(--color-text)]">
                                 <Wallet className="h-[12px] w-[12px] text-[color:var(--color-text-dim)]" />
                                 Close {formatCurrency(monthBalanceByIndex.get(group.month)?.balance ?? 0)}
                               </span>

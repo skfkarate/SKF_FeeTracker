@@ -1,9 +1,9 @@
-// Value: protects=change notifications stay consistent, bounded and self-dismissing; fails_when=toasts stack without limit, duplicate messages repeat, manual dismiss breaks or auto-dismiss never fires; why_new=status changes now share one toast surface; seam=none; no_claim=visual styling and real mutation flows (component test only)
+// Value: protects=change notifications stay consistent, bounded and self-dismissing; fails_when=toasts stack without limit, duplicate messages repeat, manual dismiss breaks or auto-dismiss uses the wrong timing; why_new=status changes now share one toast surface with type-specific semantics; seam=none; no_claim=visual styling and real mutation flows (component test only)
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ToastContainer } from "@/components/common/ToastContainer";
-import { ToastProvider, useToast } from "@/lib/use-toast";
+import { TOAST_DURATION, ToastProvider, useToast } from "@/lib/use-toast";
 
 function Harness() {
   const { toast } = useToast();
@@ -35,33 +35,61 @@ describe("ToastContainer", () => {
     fireEvent.click(screen.getByRole("button", { name: "fail" }));
     fireEvent.click(screen.getByRole("button", { name: "note" }));
 
-    const status = screen.getByRole("status");
-    expect(status.querySelectorAll(".toast-card")).toHaveLength(3);
+    const cards = () => document.querySelectorAll(".toast-card");
+    expect(cards()).toHaveLength(3);
     expect(screen.getAllByText("Saved")).toHaveLength(1);
     expect(screen.getByText("Failed")).toBeDefined();
     expect(screen.getByText("Note")).toBeDefined();
 
     fireEvent.click(screen.getByRole("button", { name: "another" }));
-    expect(status.querySelectorAll(".toast-card")).toHaveLength(3);
+    expect(cards()).toHaveLength(3);
     expect(screen.queryByText("Saved")).toBeNull();
     expect(screen.getByText("Note")).toBeDefined();
     expect(screen.getByText("Another")).toBeDefined();
   });
 
-  it("dismisses on click and after the timeout", () => {
+  it("uses alert semantics for errors and status semantics elsewhere", () => {
     render(<ToastProvider><Harness /></ToastProvider>);
 
     fireEvent.click(screen.getByRole("button", { name: "save" }));
     fireEvent.click(screen.getByRole("button", { name: "fail" }));
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Dismiss notification" })[0]);
+    const alert = screen.getByRole("alert");
+    expect(alert.getAttribute("aria-live")).toBe("assertive");
+    expect(alert.getAttribute("data-type")).toBe("error");
+    expect(screen.getByText("Saved").closest("[role]")?.getAttribute("role")).toBe("status");
+    expect(screen.getByText("Saved").closest("[aria-live]")?.getAttribute("aria-live")).toBe("polite");
+  });
+
+  it("dismisses manually and auto-dismisses each type on its own schedule", () => {
+    render(<ToastProvider><Harness /></ToastProvider>);
+
+    fireEvent.click(screen.getByRole("button", { name: "save" }));
+    fireEvent.click(screen.getByRole("button", { name: "fail" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss success notification" }));
     expect(screen.queryByText("Saved")).toBeNull();
     expect(screen.getByText("Failed")).toBeDefined();
 
     act(() => {
-      vi.advanceTimersByTime(4000);
+      vi.advanceTimersByTime(TOAST_DURATION.success - 1);
+    });
+    expect(screen.getByText("Failed")).toBeDefined();
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(screen.getByText("Failed")).toBeDefined();
+
+    act(() => {
+      vi.advanceTimersByTime(TOAST_DURATION.error - TOAST_DURATION.success - 1);
+    });
+    expect(screen.getByText("Failed")).toBeDefined();
+
+    act(() => {
+      vi.advanceTimersByTime(1);
     });
     expect(screen.queryByText("Failed")).toBeNull();
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(document.querySelector(".toast-card")).toBeNull();
   });
 });

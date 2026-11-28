@@ -15,6 +15,7 @@ import {
 import { useFeeTrackAuth } from "@/lib/client-auth";
 import { useToast } from "@/lib/use-toast";
 import { getCurrentFeeYear } from "@/lib/fee-year";
+import { formatINR } from "@/lib/money";
 import GlobalSearch from "@/components/common/GlobalSearch";
 import FeeYearSelector from "@/components/common/FeeYearSelector";
 import NotificationBell from "@/components/common/NotificationBell";
@@ -253,11 +254,11 @@ export default function StudentCreditsPage() {
                 <div className="absolute top-[0px] right-[0px] p-[8px] opacity-10">
                   <Trophy className="w-[48px] h-[48px] text-[color:var(--color-text-dim)]" />
                 </div>
-                <p className="text-[var(--text-muted)] text-[10px] uppercase tracking-wider mb-[4px] flex items-center gap-[4px]">
+                <p className="text-[var(--text-muted)] text-xs uppercase tracking-wider mb-[4px] flex items-center gap-[4px]">
                   <Trophy className="w-[12px] h-[12px]" /> Total Issued
                 </p>
                 <p className="font-sans text-lg sm:text-xl text-[color:var(--color-text-dim)]">
-                  ₹{stats.totalAmount.toLocaleString()}
+                  {formatINR(stats.totalAmount)}
                 </p>
                 <p className="text-[10px] text-[var(--text-muted)] mt-[4px] opacity-70">
                   {stats.total} credits total
@@ -268,11 +269,11 @@ export default function StudentCreditsPage() {
                 <div className="absolute top-[0px] right-[0px] p-[8px] opacity-10">
                   <Zap className="w-[48px] h-[48px] text-[color:var(--color-text-dim)]" />
                 </div>
-                <p className="text-[var(--text-muted)] text-[10px] uppercase tracking-wider mb-[4px] flex items-center gap-[4px]">
+                <p className="text-[var(--text-muted)] text-xs uppercase tracking-wider mb-[4px] flex items-center gap-[4px]">
                   <Zap className="w-[12px] h-[12px]" /> Active
                 </p>
                 <p className="font-sans text-lg sm:text-xl text-[color:var(--color-text-dim)]">
-                  ₹{stats.activeAmount.toLocaleString()}
+                  {formatINR(stats.activeAmount)}
                 </p>
                 <p className="text-[10px] text-[var(--text-muted)] mt-[4px] opacity-70">
                   {stats.active} available to use
@@ -283,11 +284,11 @@ export default function StudentCreditsPage() {
                 <div className="absolute top-[0px] right-[0px] p-[8px] opacity-10">
                   <Wallet className="w-[48px] h-[48px] text-[color:var(--color-text-dim)]" />
                 </div>
-                <p className="text-[var(--text-muted)] text-[10px] uppercase tracking-wider mb-[4px] flex items-center gap-[4px]">
+                <p className="text-[var(--text-muted)] text-xs uppercase tracking-wider mb-[4px] flex items-center gap-[4px]">
                   <Wallet className="w-[12px] h-[12px]" /> Redeemed
                 </p>
                 <p className="font-sans text-lg sm:text-xl text-[color:var(--color-text-dim)]">
-                  ₹{stats.redeemedAmount.toLocaleString()}
+                  {formatINR(stats.redeemedAmount)}
                 </p>
                 <p className="text-[10px] text-[var(--text-muted)] mt-[4px] opacity-70">
                   {stats.redeemed} credits used
@@ -298,7 +299,7 @@ export default function StudentCreditsPage() {
             {/* Credits List */}
             <div className="animate-fade-in" style={{ animationDelay: "100ms" }}>
               <div className="flex items-center justify-between mb-[12px]">
-                <p className="text-[var(--text-muted)] text-[10px] uppercase tracking-wider">
+                <p className="text-[var(--text-muted)] text-xs uppercase tracking-wider">
                   Credit Ledger · All years
                 </p>
                 <button
@@ -358,7 +359,7 @@ export default function StudentCreditsPage() {
 
                           <div className="ml-[16px] text-right">
                             <p className={`font-sans text-lg ${credit.isUsed ? "text-[var(--text-muted)]" : "text-[color:var(--color-text-dim)]"}`}>
-                              ₹{credit.amount.toLocaleString()}
+                              {formatINR(credit.amount)}
                             </p>
                             {credit.isUsed && credit.usedInMonth !== null && (
                               <p className="text-[10px] text-[color:var(--color-text-dim)] mt-[2px]">
@@ -633,7 +634,7 @@ export default function StudentCreditsPage() {
                   <div className="text-center mb-[24px]">
                     <p className={`font-sans text-3xl ${selectedCredit.isUsed ? "text-[var(--text-muted)]" : "text-[color:var(--color-text-dim)]"
                       }`}>
-                      ₹{selectedCredit.amount.toLocaleString()}
+                      {formatINR(selectedCredit.amount)}
                     </p>
                   </div>
 

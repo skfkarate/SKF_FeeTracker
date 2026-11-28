@@ -22,6 +22,7 @@ import { editMonthlyFee, getStudents, Student } from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
 import { normalizeFeeYear } from "@/lib/fee-year";
 import { isPaidMonthStatus, isPendingMonthStatus } from "@/lib/fee-status";
+import { formatINR } from "@/lib/money";
 import { getBlackBeltOverride } from "@/lib/temporary-black-belt-override";
 import { avatarTintStyle, initials, normalizeProfilePhotoUrl } from "@/lib/profile-photo";
 import { useToast } from "@/lib/use-toast";
@@ -162,7 +163,7 @@ function StudentProfileContent({
       setFeeEditorOpen(false);
       setFeeReason("");
       toast(
-        `${student.name}'s fee for ${MONTH_NAMES[month]} ${year} is now ₹${amount}.`,
+        `${student.name}'s fee for ${MONTH_NAMES[month]} ${year} is now ${formatINR(amount)}.`,
         "success",
       );
     } catch (err) {
@@ -253,9 +254,9 @@ function StudentProfileContent({
               </div>
               <div>
                 <div className="flex items-center gap-[12px] mb-[4px]">
-                  <h1 className="text-3xl font-semibold text-[color:var(--color-text)] font-sans tracking-tight">
+                  <h2 className="text-3xl font-semibold text-[color:var(--color-text)] font-sans tracking-tight">
                     {student.name}
-                  </h1>
+                  </h2>
                   <span className={`text-[10px] uppercase tracking-widest px-[10px] py-[4px] rounded-md border ${
                     status === "active"
                       ? "bg-[color:var(--color-well)] text-[color:var(--color-text-dim)] border-[color:var(--color-accent-border)]"

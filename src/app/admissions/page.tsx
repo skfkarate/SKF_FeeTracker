@@ -20,6 +20,7 @@ import Sheet from "@/components/ui/Sheet";
 import StatTile from "@/components/ui/StatTile";
 import StatusPill, { type LedgerStatus } from "@/components/ui/StatusPill";
 import { useFeeTrackAuth } from "@/lib/client-auth";
+import { formatINR } from "@/lib/money";
 import {
   AdmissionApplication,
   AdmissionBranchSettings,
@@ -71,13 +72,7 @@ function admissionAge(dob: string) {
   return `${age} yrs`;
 }
 
-function money(amount: number) {
-  return `₹${Number(amount || 0).toLocaleString("en-IN")}`;
-}
-
-function num(amount: number) {
-  return Math.round(Number(amount) || 0).toLocaleString("en-IN");
-}
+const money = formatINR;
 
 function hasPaymentProof(application: AdmissionApplication) {
   return Boolean(application.paymentProofUrl?.trim());
@@ -384,7 +379,7 @@ function ApprovalsTab({
                 title={application.studentName}
                 subtitle={`${application.branchName} · ${application.guardianName} · ${application.studentDob || "DOB not set"}`}
                 idLabel={`APP · ${application.id}`}
-                amount={application.feeTrackingEnabled ? num(application.quotedJoiningTotal) : undefined}
+                amount={application.feeTrackingEnabled ? formatINR(application.quotedJoiningTotal) : undefined}
                 amountLabel="joining quote"
                 trailing={
                   <div className="flex items-center gap-[8px]">
@@ -412,7 +407,7 @@ function ApprovalsTab({
             <div className="flex items-start justify-between gap-[16px]">
               <div>
                 <p className="numeric text-[26px] leading-none text-[color:var(--color-text)]">
-                  {active.feeTrackingEnabled ? num(active.quotedJoiningTotal) : "Branch"}
+                  {active.feeTrackingEnabled ? formatINR(active.quotedJoiningTotal) : "Branch"}
                 </p>
                 <p className="mt-[8px] font-mono text-[11px] text-[color:var(--color-text-dim)]">
                   {active.branchName} · {active.studentDob}
@@ -889,7 +884,7 @@ function SettingsTab({
 function Info({ label, value }: { label: string; value: string }) {
   return (
     <div className="border-l border-[color:var(--color-hairline)] pl-[12px] py-[4px]">
-      <dt className="text-[10px] uppercase tracking-widest text-[color:var(--color-text-faint)]">{label}</dt>
+      <dt className="text-xs uppercase tracking-widest text-[color:var(--color-text-faint)]">{label}</dt>
       <dd className="text-[color:var(--color-text)] mt-[4px] break-words">{value || "Not provided"}</dd>
     </div>
   );
@@ -898,7 +893,7 @@ function Info({ label, value }: { label: string; value: string }) {
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="block mb-[12px]">
-      <span className="block text-[10px] uppercase tracking-widest text-[color:var(--color-text-faint)] mb-[6px]">{label}</span>
+      <span className="block text-xs uppercase tracking-widest text-[color:var(--color-text-faint)] mb-[6px]">{label}</span>
       <div className="[&_input]:w-full [&_select]:w-full [&_textarea]:w-full [&_input]:rounded-lg [&_select]:rounded-lg [&_textarea]:rounded-lg [&_input]:border [&_select]:border [&_textarea]:border [&_input]:border-[color:var(--color-hairline)] [&_select]:border-[color:var(--color-hairline)] [&_textarea]:border-[color:var(--color-hairline)] [&_input]:bg-[color:var(--color-well)] [&_select]:bg-[color:var(--color-well)] [&_textarea]:bg-[color:var(--color-well)] [&_input]:px-[12px] [&_select]:px-[12px] [&_textarea]:px-[12px] [&_input]:py-[10px] [&_select]:py-[10px] [&_textarea]:py-[10px] [&_input]:text-sm [&_select]:text-sm [&_textarea]:text-sm [&_input]:text-[color:var(--color-text)] [&_select]:text-[color:var(--color-text)] [&_textarea]:text-[color:var(--color-text)] [&_input]:outline-none [&_select]:outline-none [&_textarea]:outline-none focus-within:[&_input]:border-[color:var(--color-hairline)] focus-within:[&_select]:border-[color:var(--color-hairline)] focus-within:[&_textarea]:border-[color:var(--color-hairline)]">
         {children}
       </div>

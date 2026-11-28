@@ -10,6 +10,7 @@ import {
   getReceiptNumber,
   getReceiptPurpose,
 } from "@/lib/receipts/monthly";
+import { formatIndianNumber } from "@/lib/money";
 import { Download, Loader2 } from "lucide-react";
 import NextImage from "next/image";
 import { useMemo, useState, type ReactNode } from "react";
@@ -430,7 +431,7 @@ export default function MonthlyFeeReceipt({
                     marginTop: "6px",
                   }}
                 >
-                  ₹ {amountReceived.toLocaleString("en-IN")}
+                  ₹ {formatIndianNumber(amountReceived)}
                 </div>
                 <div
                   style={{
@@ -554,19 +555,19 @@ export default function MonthlyFeeReceipt({
                 <>
                   <PreviewSettlementLine
                     label="Monthly fee"
-                    value={`₹ ${baseFee.toLocaleString("en-IN")}`}
+                    value={`₹ ${formatIndianNumber(baseFee)}`}
                   />
                   <PreviewSettlementLine
                     credit
                     label="Referral credit"
-                    value={`- ₹ ${creditApplied.toLocaleString("en-IN")}`}
+                    value={`- ₹ ${formatIndianNumber(creditApplied)}`}
                   />
                 </>
               )}
               <PreviewSettlementLine
                 label="Amount received"
                 total
-                value={`₹ ${amountReceived.toLocaleString("en-IN")}`}
+                value={`₹ ${formatIndianNumber(amountReceived)}`}
               />
             </div>
 

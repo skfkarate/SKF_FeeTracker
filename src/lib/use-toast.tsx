@@ -16,6 +16,7 @@ interface Toast {
   id: number;
   message: string;
   type: ToastType;
+  createdAt: number;
 }
 
 interface ToastState {
@@ -27,13 +28,23 @@ type ToastAction =
   | { type: "REMOVE"; id: number };
 
 const MAX_TOASTS = 3;
-const TOAST_DURATION = 4000;
+const DEDUPE_WINDOW = 1200;
+
+/** Errors stay readable longer than confirmations; all toasts are dismissible. */
+export const TOAST_DURATION: Record<ToastType, number> = {
+  success: 5000,
+  error: 8000,
+  info: 6000,
+};
 
 const toastReducer = (state: ToastState, action: ToastAction): ToastState => {
   switch (action.type) {
     case "ADD": {
       const duplicate = state.toasts.some(
-        (item) => item.message === action.toast.message && item.type === action.toast.type,
+        (item) =>
+          item.message === action.toast.message &&
+          item.type === action.toast.type &&
+          action.toast.createdAt - item.createdAt < DEDUPE_WINDOW,
       );
       if (duplicate) return state;
       return { toasts: [...state.toasts, action.toast].slice(-MAX_TOASTS) };
@@ -61,11 +72,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   const toast = useCallback((message: string, type: ToastType = "info") => {
     const id = nextId++;
-    dispatch({ type: "ADD", toast: { id, message, type } });
+    dispatch({
+      type: "ADD",
+      toast: { id, message, type, createdAt: Date.now() },
+    });
     const timer = setTimeout(() => {
       dispatch({ type: "REMOVE", id });
       timers.current.delete(id);
-    }, TOAST_DURATION);
+    }, TOAST_DURATION[type]);
     timers.current.set(id, timer);
   }, []);
 

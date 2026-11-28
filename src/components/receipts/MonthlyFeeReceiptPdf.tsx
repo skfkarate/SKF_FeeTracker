@@ -19,6 +19,7 @@ import {
   RECEIPT_YEAR,
   type ReceiptStudentLike,
 } from "@/lib/receipts/monthly";
+import { formatIndianNumber } from "@/lib/money";
 
 type MonthlyFeeReceiptPdfProps = {
   student: ReceiptStudentLike;
@@ -447,7 +448,7 @@ const styles = StyleSheet.create({
 });
 
 function currency(amount: number) {
-  return `INR ${amount.toLocaleString("en-IN")}`;
+  return `INR ${formatIndianNumber(amount)}`;
 }
 
 function DetailField({

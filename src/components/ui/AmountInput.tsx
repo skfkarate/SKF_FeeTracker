@@ -26,7 +26,7 @@ export default function AmountInput({
       ) : null}
       <span
         className={cx(
-          "aurora-well flex min-h-[60px] items-center gap-[12px] px-[16px] transition-colors",
+          "well-panel flex min-h-[60px] items-center gap-[12px] px-[16px] transition-colors",
           invalid
             ? "border-[color:var(--color-hairline-strong)]"
             : "focus-within:border-[color:var(--color-accent-border)]",

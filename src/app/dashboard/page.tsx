@@ -24,6 +24,7 @@ import { getDashboardStats, type DashboardStats } from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
 import { getDisplayName } from "@/lib/display-name";
 import { normalizeFeeYear } from "@/lib/fee-year";
+import { formatINR, formatIndianNumber } from "@/lib/money";
 
 type BranchSummary = DashboardStats & {
   branch: "MPSC" | "Herohalli";
@@ -33,9 +34,7 @@ type BranchSummary = DashboardStats & {
 
 const DASHBOARD_RETRY_DELAY_MS = 5000;
 
-function num(amount: number) {
-  return Math.round(Number(amount) || 0).toLocaleString("en-IN");
-}
+const num = formatIndianNumber;
 
 function greeting() {
   const hour = new Date().getHours();
@@ -179,7 +178,7 @@ function DashboardContent() {
             <div className="min-w-[0px]">
               <p className="eyebrow text-[color:var(--color-text-faint)]">Needs attention</p>
               <p className="display-number mt-[12px] break-words text-[40px] leading-[44px] text-[color:var(--status-pending-text)] sm:text-[52px] sm:leading-[56px]">
-                ₹{stats.loaded ? num(stats.pendingAmount) : "—"}
+                {stats.loaded ? formatINR(stats.pendingAmount) : "—"}
               </p>
               <p className="mt-[12px] text-xs leading-relaxed text-[color:var(--color-text-dim)] sm:text-sm">
                 {stats.loaded
@@ -196,8 +195,8 @@ function DashboardContent() {
         </section>
 
         <div className="mt-[12px] grid grid-cols-2 lg:grid-cols-4">
-          <StatTile label="Collected" value={stats.loaded ? `₹${num(stats.totalCollected)}` : "—"} tone="settled" icon={<Wallet className="h-[16px] w-[16px]" />} />
-          <StatTile label="Pending" value={stats.loaded ? `₹${num(stats.pendingAmount)}` : "—"} tone="overdue" icon={<AlertCircle className="h-[16px] w-[16px]" />} />
+          <StatTile label="Collected" value={stats.loaded ? formatINR(stats.totalCollected) : "—"} tone="settled" icon={<Wallet className="h-[16px] w-[16px]" />} />
+          <StatTile label="Pending" value={stats.loaded ? formatINR(stats.pendingAmount) : "—"} tone="overdue" icon={<AlertCircle className="h-[16px] w-[16px]" />} />
           <StatTile label="Students" value={stats.loaded ? num(stats.activeStudents) : "—"} icon={<LayoutGrid className="h-[16px] w-[16px]" />} />
           <StatTile label="Rate" value={stats.loaded ? `${stats.rate}%` : "—"} tone="action" icon={<Activity className="h-[16px] w-[16px]" />} />
         </div>
@@ -221,7 +220,7 @@ function DashboardContent() {
                   title={branch.label}
                   subtitle={`${branch.paidCount} paid · ${branch.pendingCount} pending`}
                   idLabel={`BRANCH · ${monthLabel.toUpperCase()}`}
-                  amount={stats.loaded ? `₹${num(branch.pendingAmount)}` : "—"}
+                  amount={stats.loaded ? formatINR(branch.pendingAmount) : "—"}
                   amountLabel="pending"
                   trailing={
                     <div className="flex items-center gap-[8px]">

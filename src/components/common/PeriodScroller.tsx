@@ -51,7 +51,7 @@ export default function PeriodScroller({
   }, [year]);
 
   const nudgeYears = (direction: -1 | 1) => {
-    yearScrollerRef.current?.scrollBy({ left: direction * 140, behavior: "smooth" });
+    yearScrollerRef.current?.scrollBy({ left: direction * 176, behavior: "smooth" });
   };
 
   const chooseYear = (nextYear: number) => {
@@ -68,17 +68,17 @@ export default function PeriodScroller({
       )}
     >
       <div className="flex items-center justify-between gap-[8px] px-[4px] pb-[6px]">
-        <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[color:var(--color-text-faint)]">
+        <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[color:var(--color-text-dim)]">
           Fee period
         </span>
         <div className="flex items-center gap-[8px]">
-          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[color:var(--color-text-dim)]">
+          <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[color:var(--color-text-dim)]">
             {MONTHS_SHORT[month]} {year}
           </span>
           <button
             type="button"
             onClick={() => onChange(currentMonth, currentYear)}
-            className="rounded border border-[color:var(--color-hairline)] px-[6px] py-[2px] font-mono text-[9px] uppercase tracking-[0.14em] text-[color:var(--color-text-faint)] transition-colors hover:border-[color:var(--color-hairline-strong)] hover:text-[color:var(--color-text)]"
+            className="tap-target inline-flex items-center justify-center rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] px-[12px] font-mono text-[10px] uppercase tracking-[0.14em] text-[color:var(--color-text-dim)] transition-colors hover:border-[color:var(--color-hairline-strong)] hover:text-[color:var(--color-text)]"
           >
             Today
           </button>
@@ -90,7 +90,7 @@ export default function PeriodScroller({
           type="button"
           onClick={() => nudgeYears(-1)}
           aria-label="Scroll fee years left"
-          className="grid h-[28px] w-[20px] shrink-0 place-items-center rounded text-[color:var(--color-text-faint)] transition-colors hover:bg-[color:var(--color-glass-hover)] hover:text-[color:var(--color-text)]"
+          className="tap-target grid h-[44px] w-[44px] shrink-0 place-items-center rounded-[var(--radius-row)] text-[color:var(--color-text-dim)] transition-colors hover:bg-[color:var(--color-glass-hover)] hover:text-[color:var(--color-text)]"
         >
           <ChevronLeft className="h-[14px] w-[14px]" aria-hidden="true" />
         </button>
@@ -112,10 +112,10 @@ export default function PeriodScroller({
                 aria-label={`Year ${option}`}
                 onClick={() => chooseYear(option)}
                 className={cx(
-                  "money shrink-0 snap-center rounded-[var(--radius-row)] border px-[10px] py-[5px] text-[11px] transition-colors",
+                  "money tap-target shrink-0 snap-center rounded-[var(--radius-row)] border px-[12px] text-[12px] transition-colors",
                   selected
                     ? "border-[color:var(--color-text)] bg-[color:var(--color-text)] text-[color:var(--color-ink)] shadow-[inset_0_-2px_0_rgba(0,0,0,0.18)]"
-                    : "border-transparent text-[color:var(--color-text-faint)] hover:border-[color:var(--color-hairline)] hover:bg-[color:var(--color-panel)] hover:text-[color:var(--color-text)]",
+                    : "border-transparent text-[color:var(--color-text-dim)] hover:border-[color:var(--color-hairline)] hover:bg-[color:var(--color-panel)] hover:text-[color:var(--color-text)]",
                 )}
               >
                 {option}
@@ -127,14 +127,14 @@ export default function PeriodScroller({
           type="button"
           onClick={() => nudgeYears(1)}
           aria-label="Scroll fee years right"
-          className="grid h-[28px] w-[20px] shrink-0 place-items-center rounded text-[color:var(--color-text-faint)] transition-colors hover:bg-[color:var(--color-glass-hover)] hover:text-[color:var(--color-text)]"
+          className="tap-target grid h-[44px] w-[44px] shrink-0 place-items-center rounded-[var(--radius-row)] text-[color:var(--color-text-dim)] transition-colors hover:bg-[color:var(--color-glass-hover)] hover:text-[color:var(--color-text)]"
         >
           <ChevronRight className="h-[14px] w-[14px]" aria-hidden="true" />
         </button>
       </div>
 
       <div
-        className="mt-[6px] grid grid-cols-6 gap-[4px]"
+        className="mt-[6px] grid grid-cols-4 gap-[4px] sm:grid-cols-6"
         role="listbox"
         aria-label="Fee month"
       >
@@ -153,7 +153,7 @@ export default function PeriodScroller({
                 if (index !== month) onChange(index, year);
               }}
               className={cx(
-                "min-h-[28px] rounded-[6px] border px-[2px] text-[11px] font-medium transition-colors",
+                "tap-target rounded-[var(--radius-row)] border px-[2px] text-[12px] font-medium transition-colors",
                 selected
                   ? "border-[color:var(--color-text)] bg-[color:var(--color-text)] text-[color:var(--color-ink)] shadow-[inset_0_-2px_0_rgba(0,0,0,0.18)]"
                   : disabled

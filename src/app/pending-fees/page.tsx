@@ -15,6 +15,7 @@ import {
   Search,
 } from "lucide-react";
 
+import { EmptyState } from "@/components/common/EmptyState";
 import GlobalSearch from "@/components/common/GlobalSearch";
 import AccountMenu from "@/components/common/AccountMenu";
 import FeeYearSelector from "@/components/common/FeeYearSelector";
@@ -40,6 +41,7 @@ import {
   unresolvedPlaceholders,
 } from "@/lib/fee-reminder-message";
 import { normalizeFeeMonth, normalizeFeeYear } from "@/lib/fee-year";
+import { formatINR, formatIndianNumber } from "@/lib/money";
 
 type BranchFilter = "Overall" | "MPSC" | "Herohalli";
 type PendingMonthDue = {
@@ -91,10 +93,6 @@ function scopeAmount(student: PendingStudent, scope: FeeScope, monthIndex: numbe
       .reduce((sum, due) => sum + due.amount, 0);
   }
   return student.totalPending;
-}
-
-function num(amount: number) {
-  return Math.round(Number(amount) || 0).toLocaleString("en-IN");
 }
 
 function activeStudent(student: Student) {
@@ -352,9 +350,9 @@ function PendingFeesContent() {
       </div>
 
       <div className="mb-[20px] grid grid-cols-2 gap-[12px] sm:grid-cols-3">
-        <StatTile label="Pending Students" value={num(filteredStudents.length)} tone="action" />
-        <StatTile label="Pending Amount" value={num(totalPending)} tone="neutral" />
-        <StatTile label="Missing Phone" value={num(missingPhone)} />
+        <StatTile label="Pending Students" value={formatIndianNumber(filteredStudents.length)} tone="action" />
+        <StatTile label="Pending Amount" value={formatINR(totalPending)} tone="neutral" />
+        <StatTile label="Missing Phone" value={formatIndianNumber(missingPhone)} />
       </div>
 
       <SegmentedTabs
@@ -452,11 +450,11 @@ function PendingFeesContent() {
             <Loader2 className="h-[24px] w-[24px] animate-spin text-[color:var(--color-text-dim)]" />
           </div>
         ) : visibleStudents.length === 0 ? (
-          <div className="flex min-h-[288px] flex-col items-center justify-center gap-[12px] p-[32px] text-center">
-            <CheckCircle2 className="h-[44px] w-[44px] text-[color:var(--color-text-dim)]" />
-            <p className="text-sm font-semibold text-[color:var(--color-text)]">No students in this ledger</p>
-            <p className="text-sm text-[color:var(--color-text-dim)]">Change the scope, branch, FY, or month filter to see another list.</p>
-          </div>
+          <EmptyState
+            icon={CheckCircle2}
+            title="No students in this ledger"
+            description="Change the scope, branch, FY, or month filter to see another list."
+          />
         ) : (
           <div className="divide-y divide-[color:var(--color-hairline)]">
             {visibleStudents.map((student, index) => {
@@ -473,7 +471,7 @@ function PendingFeesContent() {
                   title={studentName(student)}
                   subtitle={`${student.parentName || "Parent not set"} · ${phone || "No phone number"}`}
                   idLabel={`${student.id} · ${student.branch} · ${student.pendingMonths.length} MONTH${student.pendingMonths.length === 1 ? "" : "S"}`}
-                  amount={num(dueAmount)}
+                  amount={formatINR(dueAmount)}
                   amountLabel="due"
                   trailing={
                     <div className="flex items-center gap-[8px]">
@@ -564,7 +562,7 @@ function PendingFeesContent() {
                     >
                       <span className="block text-xs font-semibold">{due.shortLabel}</span>
                       <span className={`mt-[4px] block numeric text-[14px] ${selected ? "text-[color:var(--color-accent-ink)]" : "text-[color:var(--color-text-dim)]"}`}>
-                        {num(due.amount)}
+                        {formatINR(due.amount)}
                       </span>
                     </button>
                   );

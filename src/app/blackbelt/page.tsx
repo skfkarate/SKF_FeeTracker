@@ -167,9 +167,9 @@ export default function BlackBeltPage() {
               <span className="h-[8px] w-[8px] rounded-full bg-[color:var(--color-accent)]" />
               <p className="text-xs font-mono uppercase tracking-widest text-[color:var(--color-text-dim)]">Examinations</p>
             </div>
-            <h1 className="font-sans text-3xl font-semibold tracking-tight text-[color:var(--color-text)] sm:text-4xl">
+            <h2 className="font-sans text-3xl font-semibold tracking-tight text-[color:var(--color-text)] sm:text-4xl">
               Black Belt 2026
-            </h1>
+            </h2>
           </div>
           <div className="flex gap-[12px]">
             <button

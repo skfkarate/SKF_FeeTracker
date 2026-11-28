@@ -2,7 +2,7 @@
 
 **Last updated:** 28 Nov 2026  
 **Repo:** `SKF-FeeTrack`  
-**Current branch:** `fix/paid-tick-year-navigation` (restored Liquid Glass theme and precision fixes; no deploy)
+**Current branch:** `ui/circle-status-toasts` (A–N UI/UX and design-system audit implementation; no commit, PR or deploy)
 **Purpose:** One place that records what you asked for, what we verified, what we planned, what is finished, and what remains.
 
 ---
@@ -11,12 +11,12 @@
 
 - We verified a condensed restructuring plan against the real code in **FeeTrack** and **SKF-Karate**. No app behaviour was changed during the audit.
 - The plan is: **same data, same money rules, 22 old screens → 10 destinations**, with one shared design system.
-- The final design direction is the restored dark **Liquid Glass** theme used from 18 Feb 2026 through 18 Nov 2026. It uses a `#000000` base, frosted black glass, white/zinc text, subtle white hairlines, Space Grotesk numbers, Manrope body text and restrained emerald/amber/indigo/red status colors. There is no fixed aurora glow and no day palette. Sumi Ledger, Dojo Ledger HUD and Aurora Glass are retired.
+- The final design direction is the restored dark **Liquid Glass** theme used from 18 Feb 2026 through 18 Nov 2026. It uses a `#000000` base, frosted black glass, white/zinc text, subtle white hairlines, Space Grotesk numbers, Manrope body text and restrained emerald/amber/indigo/red status colors. There is no aurora artwork, theme switcher or day palette; the retained faint top-center wash is the only page-level depth. Sumi Ledger, Dojo Ledger HUD and Aurora Glass are retired.
 - The restoration is **theme-only**: status calculation, totals, money rules, labels, routes, access, navigation alignment and workflows are unchanged.
 - The earlier Aurora Glass theme-pass commits remain in git history, but their visuals are superseded by the restored Liquid Glass theme. They covered the shared shell, ten destinations, sheets, redirects, navigation cleanup, the simplified dashboard and the full website signal funnel; the current alignment from that work is preserved.
 - The already-merged `feat/feetrack-fee-edit-2027` work added next-year fee selection, backend-verified payment states, and scoped monthly-fee edits. It introduced the `edit_monthly_fee` backend action and `manualFeeEdit` fee-row metadata, but no DB schema migration, receipt formula change, Black Belt cleanup, or proration work.
-- The current branch restores the Liquid Glass theme and applies the payment/year/month/receipt/status precision pass. It is pending commit/push as of this document update; no PR or deploy has been created for it. The earlier theme pass had no PR and no deploy.
-- Earlier theme-pass browser QA covered 320/375/414/768/1280px at 100% zoom plus 320/1280px at 67%/200% text zoom; all 208 cases reported zero horizontal overflow and no sub-44px controls. The current theme/precision branch was checked on unauthenticated `/` and `/design-preview/*` surfaces at desktop and 375px; authenticated route QA still needs a signed-in browser session.
+- The current branch implements the remaining A–N UI/UX and design-system audit items on top of the Liquid Glass restoration: 44px period controls, wrapped HUD titles, visible status words, keyboard row actions, modal focus containment, typed toasts, shared INR formatting, shared empty states, global focus rings, one-H1 headings, 12px money words, and an internal/noindex marker on `/design-preview/*`. Validation passed after the final code edits (`npm run lint`, `npx tsc --noEmit`, `npm test` 50/50, production `next build`, `git diff --check`). Browser QA passed at 320/390/1440px: no horizontal overflow, no sub-44px controls, one H1 on checked routes, 12px visible status and money words, `Shift+F10` row actions with Escape focus restore, Ctrl+K search focus restore, and visible internal banner plus `noindex, nofollow` on design-preview routes. No PR or deploy has been created.
+- Earlier theme-pass browser QA covered 320/375/414/768/1280px at 100% zoom plus 320/1280px at 67%/200% text zoom; all 208 cases reported zero horizontal overflow and no sub-44px controls. DS-01/DS-04 QA then passed at 320px, 390px and 1440px with visible status words, `Shift+F10` row actions, Escape focus restoration, working right-click/long-press and no three-dot buttons. The current full batch passed its final 320/390/1440px browser pass. Production-server console output had only the existing Permissions-Policy warning, CSP image blocks for external Supabase profile photos, and environment API 500s from data fetches; no application JavaScript exception appeared.
 
 ---
 
@@ -414,16 +414,16 @@ NODE_OPTIONS=--max-old-space-size=4096 npx next build
 
 Visual QA used the production server `PORT=3200 npm run start` at `http://127.0.0.1:3200` after each build. The dev server on `3100` was unreliable for browser QA because of HMR hydration skeletons and WebSocket console noise.
 
-Historical Aurora browser crawl: 26 routes × 8 viewport/zoom cases = 208 checks. Its tokens are superseded; the restored Liquid Glass pass was checked on the login page and the `/design-preview/*` surfaces at desktop and 375px mobile. Authenticated route QA still needs a signed-in browser session before deployment.
+Historical Aurora browser crawl: 26 routes × 8 viewport/zoom cases = 208 checks. Its tokens are superseded; the restored Liquid Glass pass was checked on the login page and the `/design-preview/*` surfaces at desktop and 375px mobile. Authenticated route QA at that point still needed a signed-in browser session. The current A–N batch used a signed-in production-server session on port 3210 at 320/390/1440px across `/`, `/dashboard`, `/finances`, `/students/Herohalli`, `/design-preview` and `/design-preview/money`; no layout or focus regression appeared.
 
 The earlier static screenshots (`/tmp/skf-shell-*.png`, `/tmp/skf-*-{375,1280}.png`) remain as historical Sumi-era evidence and are not the current visual contract.
 
 ### 5.5 Current git state
 
 ```
-branch: fix/paid-tick-year-navigation
-status: theme restoration and precision pass; pending commit and push
-remote: earlier fee workflows merged to origin/main; this branch is not pushed yet
+branch: ui/circle-status-toasts
+status: A–N audit implementation; validation passed, no commit
+remote: origin/main unchanged for this branch
 pr: none created for this branch yet
 deploy: none
 ```
@@ -440,6 +440,9 @@ deploy: none
 - Transitional 307 redirects exist for `/verifications`, `/profile-photos`, and `/analytics`.
 - Navigation tiles share one `DESTINATION_TILES` config in `src/lib/navigation.ts`; dashboard shortcut copies were removed.
 - Eight unreferenced client wrappers in `src/lib/api.ts` are removed; their backend actions remain available.
+- DS-14 duplicate check is closed: the duplicate local `EmptyState` is removed, `/design-preview/*` pages are intentional shared-component showcases and stay, and the remaining similar `api.ts` wrappers use distinct backend actions, payloads or cache keys (for example monthly paid, non-recurring paid, event paid and verification approval), so none were removed.
+- Every displayed amount uses `formatINR` or `formatIndianNumber` from `src/lib/money.ts`, including receipts, toasts and reminders; duplicate page-level H1s were demoted to H2 so each checked route has one H1.
+- `/design-preview/*` remains live and unlinked from product navigation, but a nested server layout marks it internal with a visible banner and `robots: { index: false, follow: false }`; no gating or removal was applied.
 - 320px and 200% text-zoom browser QA is clean across all checked routes.
 
 **Still NOT done (out of scope or awaiting owner decisions):**
@@ -449,6 +452,7 @@ deploy: none
 - No receipt recomputation removal; stored charged amount remains the rule.
 - No finance definition choice applied; money waits for owner-confirmed bank balance.
 - No role-based tab hiding or access changes.
+- No gating or removal of `/design-preview/*`; they are marked internal only pending any owner decision.
 - No backend, API, DB or money-rule changes were made during the earlier theme pass. The already-merged fee-edit work added the `edit_monthly_fee` backend action and manual-edit metadata only; it does not change DB schema, receipt formulas, roles or access.
 - No PR or deploy for the current branch; earlier theme-pass commits were pushed directly to `origin/main`.
 - No DB reads or writes by this agent.
@@ -461,7 +465,7 @@ deploy: none
 2. After one release of redirects, remove `/verifications`, `/profile-photos`, and `/analytics`.
 3. Only after owner answers: real bank balance, receipts fix, BB cleanup order, proration, finance definition, and remaining route absorption.
 4. Recheck audit parity after route retirement.
-5. The theme pass is already pushed to `origin/main`; no PR or deploy is pending.
+5. No PR or deploy is pending; the current audit branch is uncommitted and validation passed.
 
 ---
 
@@ -568,7 +572,7 @@ This appendix exists so this document stands alone. It records the **original pr
 11. Replace the seven-group navigation duplication with one config; update dashboard hardcoded tiles in the same change.
 12. Add design tokens for radius/spacing/control height and one formatter module; include sub-44px controls in acceptance criteria.
 
-**Status of amendments:** 12 is largely done in the design foundation (tokens + 44px targets; formatter module not yet). The rest are carried into the plan but not implemented.
+**Status of amendments:** 12 is done in the design foundation (tokens, 44px targets and one shared INR formatter). The rest are carried into the plan but not implemented.
 
 ## A.6 Human SQL — read-only, run in Supabase SQL editor
 

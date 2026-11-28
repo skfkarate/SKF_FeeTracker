@@ -659,7 +659,7 @@ function PortalVideosLibrary() {
               <span className="h-[8px] w-[8px] rounded-full bg-[color:var(--color-accent)]" />
               <p className="text-xs font-mono uppercase tracking-widest text-[color:var(--color-text-dim)]">Portal Operations</p>
             </div>
-            <h1 className={`font-sans font-semibold tracking-tight text-[color:var(--color-text)] ${currentFolder && browsing && !collection ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl"}`}>
+            <h2 className={`font-sans font-semibold tracking-tight text-[color:var(--color-text)] ${currentFolder && browsing && !collection ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl"}`}>
               {currentFolder && browsing && !collection ? (
                 <button type="button" onClick={() => navigate(chain.length > 1 ? chain[chain.length - 2].id : null)} className="truncate text-left transition-colors hover:text-[color:var(--color-text)]">
                   {headingTitle}
@@ -667,7 +667,7 @@ function PortalVideosLibrary() {
               ) : (
                 headingTitle
               )}
-            </h1>
+            </h2>
             {!query.trim() && !collection && currentFolder?.description ? (
               <p className="mt-[4px] line-clamp-1 text-sm text-[color:var(--color-text-dim)]">{currentFolder.description}</p>
             ) : null}

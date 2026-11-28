@@ -1,6 +1,10 @@
-import { useEffect, useRef, type ReactNode } from "react";
+"use client";
+
+import { useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
+
+import { useModalFocus } from "@/lib/use-modal-focus";
 
 export default function Sheet({
   open,
@@ -16,25 +20,15 @@ export default function Sheet({
   footer?: ReactNode;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!open) return;
-
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
-    }
-
-    document.addEventListener("keydown", onKeyDown);
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const focusTimer = window.setTimeout(() => closeRef.current?.focus(), 60);
-
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      document.body.style.overflow = previousOverflow;
-      window.clearTimeout(focusTimer);
-    };
-  }, [open, onClose]);
+  useModalFocus({
+    open,
+    containerRef: dialogRef,
+    initialFocusRef: closeRef,
+    onEscape: onClose,
+    lockScroll: true,
+  });
 
   if (!open || typeof document === "undefined") return null;
 
@@ -42,11 +36,14 @@ export default function Sheet({
     <div className="fixed inset-[0px] z-50 flex items-end justify-center">
       <button
         type="button"
-        aria-label="Close sheet"
+        aria-hidden="true"
+        tabIndex={-1}
         onClick={onClose}
         className="absolute inset-[0px] bg-[color:var(--color-well)] backdrop-blur-md"
       />
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -62,7 +59,7 @@ export default function Sheet({
             type="button"
             onClick={onClose}
             aria-label="Close sheet"
-            className="tap-target grid place-items-center rounded-full border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] text-[color:var(--color-text-faint)] transition-colors hover:border-[color:var(--color-accent-border)] hover:text-[color:var(--color-text)]"
+            className="tap-target grid place-items-center rounded-full border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] text-[color:var(--color-text-dim)] transition-colors hover:border-[color:var(--color-accent-border)] hover:text-[color:var(--color-text)]"
           >
             <X className="h-[18px] w-[18px]" aria-hidden="true" />
           </button>

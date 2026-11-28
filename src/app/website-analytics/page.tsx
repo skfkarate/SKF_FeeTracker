@@ -38,6 +38,7 @@ import {
   type WebsiteAnalyticsData,
 } from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
+import { formatIndianNumber } from "@/lib/money";
 
 const RANGE_OPTIONS = [7, 30, 90, 180, 365];
 const SIGNAL_FILTERS = ["all", "page", "login", "lead", "payment", "failure"] as const;
@@ -76,9 +77,7 @@ type Signal = {
   metadata?: Record<string, unknown>;
 };
 
-function number(value: number) {
-  return Number(value || 0).toLocaleString("en-IN");
-}
+const number = formatIndianNumber;
 
 function percent(value: number) {
   return `${Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: 1 })}%`;

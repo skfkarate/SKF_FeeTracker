@@ -6,6 +6,7 @@ import { Search, Loader2, Command, X } from "lucide-react";
 
 import { getStudents, type Student } from "@/lib/api";
 import { getCurrentFeeYear } from "@/lib/fee-year";
+import { useModalFocus } from "@/lib/use-modal-focus";
 
 export default function GlobalSearch() {
   const [isOpen, setIsOpen] = useState(false);
@@ -15,6 +16,7 @@ export default function GlobalSearch() {
   const [loadError, setLoadError] = useState("");
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const currentMonth = new Date().getMonth();
   const currentYear = getCurrentFeeYear();
 
@@ -23,13 +25,20 @@ export default function GlobalSearch() {
     setSearch("");
   };
 
+  useModalFocus({
+    open: isOpen,
+    containerRef: panelRef,
+    initialFocusRef: inputRef,
+    onEscape: closeSearch,
+    lockScroll: true,
+  });
+
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setIsOpen((current) => !current);
       }
-      if (event.key === "Escape") setIsOpen(false);
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
@@ -87,7 +96,7 @@ export default function GlobalSearch() {
         type="button"
         onClick={() => setIsOpen(true)}
         aria-label="Open student search"
-        className="tap-target flex items-center gap-[8px] rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] text-[color:var(--color-text-faint)] transition-colors hover:border-[color:var(--color-accent-border)] hover:text-[color:var(--color-text)]"
+        className="tap-target flex items-center gap-[8px] rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] text-[color:var(--color-text-dim)] transition-colors hover:border-[color:var(--color-accent-border)] hover:text-[color:var(--color-text)]"
       >
         <Search className="h-[16px] w-[16px] shrink-0" aria-hidden="true" />
         <span className="hidden text-xs font-medium sm:inline">Search…</span>
@@ -103,8 +112,12 @@ export default function GlobalSearch() {
           aria-modal="true"
           aria-label="Student search"
         >
-          <button type="button" aria-label="Close student search" onClick={closeSearch} className="absolute inset-[0px] cursor-default" />
-          <div className="relative mx-[16px] flex max-h-[76vh] w-full max-w-xl flex-col overflow-hidden rounded-[var(--radius-card)] border border-[color:var(--color-hairline-strong)] bg-[color:var(--color-panel)] shadow-[var(--shadow-3)] animate-dialog-in">
+          <button type="button" aria-hidden="true" tabIndex={-1} onClick={closeSearch} className="absolute inset-[0px] cursor-default" />
+          <div
+            ref={panelRef}
+            tabIndex={-1}
+            className="relative mx-[16px] flex max-h-[76vh] w-full max-w-xl flex-col overflow-hidden rounded-[var(--radius-card)] border border-[color:var(--color-hairline-strong)] bg-[color:var(--color-panel)] shadow-[var(--shadow-3)] animate-dialog-in"
+          >
             <div className="flex min-h-[64px] shrink-0 items-center gap-[12px] border-b border-[color:var(--color-hairline)] px-[16px] focus-within:border-[color:var(--color-hairline-strong)] sm:px-[20px]">
               <Search className="h-[20px] w-[20px] shrink-0 text-[color:var(--color-accent)]" aria-hidden="true" />
               <input
@@ -114,15 +127,14 @@ export default function GlobalSearch() {
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Search by name or SKF ID…"
-                className="min-w-[0px] flex-1 bg-transparent py-[16px] text-sm text-[color:var(--color-text)] placeholder:text-[color:var(--color-text-faint)]"
-                style={{ outline: "none" }}
+                className="min-w-[0px] flex-1 bg-transparent py-[16px] text-sm text-[color:var(--color-text)] placeholder:text-[color:var(--color-text-dim)]"
               />
-              {loading ? <Loader2 className="h-[16px] w-[16px] shrink-0 animate-spin text-[color:var(--color-text-faint)]" aria-hidden="true" /> : null}
+              {loading ? <Loader2 className="h-[16px] w-[16px] shrink-0 animate-spin text-[color:var(--color-text-dim)]" aria-hidden="true" /> : null}
               <button
                 type="button"
                 onClick={closeSearch}
                 aria-label="Close student search"
-                className="tap-target grid shrink-0 place-items-center rounded-full text-[color:var(--color-text-faint)] hover:text-[color:var(--color-text)]"
+                className="tap-target grid shrink-0 place-items-center rounded-full text-[color:var(--color-text-dim)] hover:text-[color:var(--color-text)]"
               >
                 <X className="h-[16px] w-[16px]" aria-hidden="true" />
               </button>
@@ -130,15 +142,15 @@ export default function GlobalSearch() {
 
             <div className="min-h-[0px] flex-1 overflow-y-auto p-[8px] sm:p-[12px]" aria-live="polite">
               {loadError ? (
-                <div className="px-[24px] py-[48px] text-center text-xs text-[color:var(--color-text-faint)]">
+                <div className="px-[24px] py-[48px] text-center text-xs text-[color:var(--color-text-dim)]">
                   {loadError}
                 </div>
               ) : !search.trim() ? (
-                <div className="px-[24px] py-[48px] text-center text-xs text-[color:var(--color-text-faint)]">
+                <div className="px-[24px] py-[48px] text-center text-xs text-[color:var(--color-text-dim)]">
                   Type a name or SKF ID to search both branches.
                 </div>
               ) : filtered.length === 0 ? (
-                <div className="px-[24px] py-[48px] text-center text-xs text-[color:var(--color-text-faint)]">
+                <div className="px-[24px] py-[48px] text-center text-xs text-[color:var(--color-text-dim)]">
                   No athletes match “{search}”.
                 </div>
               ) : (
@@ -159,10 +171,10 @@ export default function GlobalSearch() {
                         </span>
                         <span className="min-w-[0px]">
                           <span className="block truncate text-sm font-semibold text-[color:var(--color-text)]">{student.name}</span>
-                          <span className="mt-[2px] block truncate font-mono text-[11px] text-[color:var(--color-text-faint)]">{student.id}</span>
+                          <span className="mt-[2px] block truncate font-mono text-[11px] text-[color:var(--color-text-dim)]">{student.id}</span>
                         </span>
                       </span>
-                      <span className="shrink-0 rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[10px] py-[4px] font-mono text-[10px] uppercase tracking-wider text-[color:var(--color-text-faint)]">
+                      <span className="shrink-0 rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[10px] py-[4px] font-mono text-[10px] uppercase tracking-wider text-[color:var(--color-text-dim)]">
                         {student.branch}
                       </span>
                     </button>

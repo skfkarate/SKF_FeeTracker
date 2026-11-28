@@ -46,7 +46,10 @@ export default function HudBar({
         ) : null}
 
         <div className="min-w-[0px] flex-1">
-          <h1 className="font-display truncate text-[24px] leading-[30px] text-[color:var(--color-text)] sm:text-[28px] sm:leading-[34px]">
+          <h1
+            title={title}
+            className="font-display text-[clamp(16px,4.5vw,24px)] leading-[1.15] whitespace-normal break-words text-[color:var(--color-text)] sm:text-[28px] sm:leading-[34px]"
+          >
             {title}
           </h1>
           <div className="mt-[4px] flex min-w-[0px] items-center gap-[8px]">

@@ -1,4 +1,5 @@
 import type { Student } from "@/lib/api";
+import { formatINR } from "@/lib/money";
 
 export const FEE_REMINDER_TEMPLATE_STORAGE_KEY = "skf_feetrack_fee_reminder_template_v1";
 
@@ -68,7 +69,7 @@ export function replaceFeeReminderPlaceholders(
   return template
     .replace(/{student_name}/g, studentName(student))
     .replace(/{parent_name}/g, student.parentName || "Parent")
-    .replace(/{pending_amount}/g, `₹${Number(student.fee || 0).toLocaleString("en-IN")}`)
+    .replace(/{pending_amount}/g, formatINR(student.fee))
     .replace(/{month}/g, MONTHS[context.monthIndex] || MONTHS[new Date().getMonth()])
     .replace(/{branch}/g, branchMessageName(context.branch))
     .replace(/{skf_id}/g, student.id);

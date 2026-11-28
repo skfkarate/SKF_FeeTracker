@@ -39,6 +39,7 @@ import PageShell from "@/components/ui/PageShell";
 import SegmentedTabs, { type SegmentOption } from "@/components/ui/SegmentedTabs";
 import StatTile from "@/components/ui/StatTile";
 import StatusPill, { type LedgerStatus } from "@/components/ui/StatusPill";
+import { formatINR, formatIndianNumber } from "@/lib/money";
 import { AddExtraIncomeModal } from "./AddExtraIncomeModal";
 
 type MoneySection = "overview" | "ledger" | "fund";
@@ -75,15 +76,8 @@ const MONTHS = [
   "Dec",
 ];
 
-function currency(amount: number) {
-  const rounded = Math.round(Number(amount) || 0);
-  const prefix = rounded < 0 ? "-₹" : "₹";
-  return `${prefix}${Math.abs(rounded).toLocaleString("en-IN")}`;
-}
-
-function num(amount: number) {
-  return Math.round(Number(amount) || 0).toLocaleString("en-IN");
-}
+const currency = formatINR;
+const num = formatIndianNumber;
 
 function ledgerStatus(status: FinanceLedgerRow["status"]): LedgerStatus {
   const value = normalizeFeeStatus(status);
@@ -133,7 +127,7 @@ function MetricCard({
       }`}
     >
       <Icon className={`absolute right-[12px] top-[12px] w-[40px] h-[40px] opacity-10 ${toneClass(tone)}`} />
-      <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)] mb-[4px]">
+      <p className="text-xs uppercase tracking-wider text-[var(--text-muted)] mb-[4px]">
         {label}
       </p>
       <p className={`font-sans text-xl ${toneClass(tone)}`}>
@@ -329,7 +323,7 @@ export default function FinancesPage() {
                 <div>
                   <p className="eyebrow text-[color:var(--color-text-dim)]">{data.branch} · {data.periodLabel}</p>
                   <p className={`numeric mt-[12px] text-[40px] leading-none ${data.summary.availableBalance < 0 ? "text-[color:var(--color-text-dim)]" : "text-[color:var(--color-text)]"}`}>
-                    {num(data.summary.availableBalance)}
+                    {formatINR(data.summary.availableBalance)}
                   </p>
                   <p className="mt-[12px] max-w-xl text-xs text-[color:var(--color-text-dim)]">{data.formulas.availableBalance}</p>
                 </div>
@@ -341,15 +335,15 @@ export default function FinancesPage() {
               </div>
 
               <div className="mt-[20px] grid grid-cols-2 gap-[12px] lg:grid-cols-4">
-                <StatTile label="Income" value={num(data.summary.grossIncome)} tone="neutral" />
+                <StatTile label="Income" value={formatINR(data.summary.grossIncome)} tone="neutral" />
                 <StatTile
                   label="Expenses"
-                  value={num(-(data.summary.developmentExpenses + data.summary.eventExpenses + (data.summary.customRemovals || 0)))}
+                  value={formatINR(-(data.summary.developmentExpenses + data.summary.eventExpenses + (data.summary.customRemovals || 0)))}
                   tone="neutral"
                 />
                 <StatTile
                   label="Net"
-                  value={num(data.summary.grossIncome - data.summary.developmentExpenses - data.summary.eventExpenses - (data.summary.customRemovals || 0))}
+                  value={formatINR(data.summary.grossIncome - data.summary.developmentExpenses - data.summary.eventExpenses - (data.summary.customRemovals || 0))}
                   tone="neutral"
                 />
                 <StatTile label="Active students" value={num(data.summary.activeStudents)} />
@@ -453,7 +447,7 @@ export default function FinancesPage() {
                       status={signedAmount < 0 ? "neutral" : "credit"}
                       title={item.label}
                       idLabel={item.formula}
-                      amount={`${signedAmount > 0 ? "+" : signedAmount < 0 ? "-" : ""}${num(Math.abs(signedAmount))}`}
+                      amount={formatINR(signedAmount)}
                       trailing={<StatusPill status={signedAmount < 0 ? "overdue" : "credit"} label={signedAmount < 0 ? "Out" : "In"} />}
                       className={activeFormula === item.key ? "bg-[color:var(--color-well)]" : undefined}
                       onClick={() => setActiveFormula(item.key)}
@@ -464,7 +458,7 @@ export default function FinancesPage() {
                   status="credit"
                   title="Development fund contribution"
                   idLabel={data.formulas.developmentFundContribution}
-                  amount={num(data.summary.developmentFundContribution)}
+                  amount={formatINR(data.summary.developmentFundContribution)}
                   trailing={<StatusPill status="credit" label="Fund" />}
                 />
               </div>
@@ -562,7 +556,7 @@ export default function FinancesPage() {
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-[12px]">
                 <div className="bg-[color:var(--color-well)] border border-[color:var(--color-hairline)] rounded-xl p-[20px]">
                   <Ticket className="w-[20px] h-[20px] text-[color:var(--color-text-dim)] mb-[12px]" />
-                  <p className="text-[10px] text-[color:var(--color-text-dim)] uppercase tracking-wider mb-[4px]">
+                  <p className="text-xs text-[color:var(--color-text-dim)] uppercase tracking-wider mb-[4px]">
                     Admission
                   </p>
                   <p className="font-sans text-2xl text-[color:var(--color-text-dim)]">
@@ -571,7 +565,7 @@ export default function FinancesPage() {
                 </div>
                 <div className="bg-[color:var(--color-well)] border border-[color:var(--color-hairline)] rounded-xl p-[20px]">
                   <Shirt className="w-[20px] h-[20px] text-[color:var(--color-text-dim)] mb-[12px]" />
-                  <p className="text-[10px] text-[color:var(--color-text-dim)] uppercase tracking-wider mb-[4px]">
+                  <p className="text-xs text-[color:var(--color-text-dim)] uppercase tracking-wider mb-[4px]">
                     Dress Profit
                   </p>
                   <p
@@ -584,7 +578,7 @@ export default function FinancesPage() {
                 </div>
                 <div className="bg-[color:var(--color-well)] border border-[color:var(--color-hairline)] rounded-xl p-[20px]">
                   <Wallet className="w-[20px] h-[20px] text-[color:var(--color-text-dim)] mb-[12px]" />
-                  <p className="text-[10px] text-[color:var(--color-text-dim)] uppercase tracking-wider mb-[4px]">
+                  <p className="text-xs text-[color:var(--color-text-dim)] uppercase tracking-wider mb-[4px]">
                     Extra Income
                   </p>
                   <p className="font-sans text-2xl text-[color:var(--color-text-dim)]">
@@ -596,7 +590,7 @@ export default function FinancesPage() {
                   className="bg-[color:var(--color-well)] border border-[color:var(--color-hairline)] rounded-xl p-[20px] hover:border-[color:var(--color-hairline-strong)] transition-colors"
                 >
                   <Ticket className="w-[20px] h-[20px] text-[color:var(--color-text-dim)] mb-[12px]" />
-                  <p className="text-[10px] text-[color:var(--color-text-dim)] uppercase tracking-wider mb-[4px]">
+                  <p className="text-xs text-[color:var(--color-text-dim)] uppercase tracking-wider mb-[4px]">
                     Event Income
                   </p>
                   <p className="font-sans text-2xl text-[color:var(--color-text-dim)]">
@@ -608,7 +602,7 @@ export default function FinancesPage() {
                   className="bg-[color:var(--color-well)] border border-[color:var(--color-hairline)] rounded-xl p-[20px] hover:border-[color:var(--color-accent-border)] transition-colors"
                 >
                   <Gift className="w-[20px] h-[20px] text-[color:var(--color-text-dim)] mb-[12px]" />
-                  <p className="text-[10px] text-[color:var(--color-text-dim)] uppercase tracking-wider mb-[4px]">
+                  <p className="text-xs text-[color:var(--color-text-dim)] uppercase tracking-wider mb-[4px]">
                     Referral Credits
                   </p>
                   <p className="font-sans text-2xl text-[color:var(--color-text-dim)]">
@@ -697,7 +691,7 @@ export default function FinancesPage() {
                         title={row.label}
                         subtitle={`${row.date || `${MONTHS[row.month]} ${row.year}`} · ${row.status === "due" ? "pending" : row.status}`}
                         idLabel={`${row.branch}${row.receiptId ? ` · ${row.receiptId}` : ""}`}
-                        amount={num(row.amount)}
+                        amount={formatINR(row.amount)}
                         amountLabel={row.type}
                         trailing={<StatusPill status={status} />}
                       />

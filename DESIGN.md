@@ -77,8 +77,10 @@ Two fonts are loaded through `next/font`:
 
 - `font-display` and `.display-number` map to Space Grotesk.
 - Body copy and labels map to Manrope.
-- `font-mono`, `.numeric` and `.tnum` use JetBrains Mono when available and fall back to system monospace with tabular figures.
-- Dense ledger micro-labels and the restored theme's uppercase status badges may be 10px; money words remain at least 12px.
+- `font-mono` uses JetBrains Mono when available and falls back to system monospace with tabular figures. `.numeric`, `.money` and `.display-number` keep tabular figures in Space Grotesk.
+- Dense ledger micro-labels and the restored theme's uppercase status badges may be 10px; money words, stat labels and visible status words remain at least 12px.
+- Every amount uses `formatINR` or `formatIndianNumber` from `src/lib/money.ts`, so large values keep Indian grouping (`₹12,34,567`) in every surface, including receipts and reminders.
+- Each route has one H1 from the shared HUD; page sections use H2 and H3.
 - Emphasis uses weight, not italics.
 
 ## Layout, spacing and shape
@@ -95,7 +97,7 @@ Two fonts are loaded through `next/font`:
 
 ## Glass, glow and depth
 
-There is no page-level aurora glow and no fixed background image. Page wrappers stay transparent over the black base; the sticky header, desktop rail and bottom navigation use translucent `--header-bg` glass.
+There is no aurora artwork, theme switcher or fixed background image. The only page-level depth is the retained faint top-center white wash; page wrappers stay transparent over the black base, and the sticky header, desktop rail and bottom navigation use translucent `--header-bg` glass.
 
 Depth levels:
 
@@ -116,10 +118,14 @@ This is the restored long-lived Liquid Glass contract: glass is reserved for sti
 - No money count-up.
 - Never animate blur. Only movement and fading may animate.
 
+## Notifications
+
+Toasts are dismissible and type-specific: success 5s, info 6s, error 8s. Errors use `role="alert"` and `aria-live="assertive"`; confirmations and notes use `role="status"` and `aria-live="polite"`. Repeating the same message within 1.2s is suppressed, and at most three toasts are visible.
+
 ## Accessibility
 
 - 44px minimum targets with 8px between neighbors.
-- Visible 2px focus ring using `--color-accent-text`, offset 3px.
+- Visible 2px focus ring using `--color-accent-text`, offset 3px, restored even where a component suppresses outlines. Modal surfaces trap Tab and return focus to the opener on close.
 - 4.5:1 text contrast for primary/secondary text and controls; 3:1 control outlines. Restored legacy tertiary zinc tokens are retained verbatim for low-emphasis captions.
 - Screen reader labels on icon-only buttons and status pills.
 - 320px and 200% text zoom are release blockers if they clip.
@@ -130,12 +136,13 @@ This is the restored long-lived Liquid Glass contract: glass is reserved for sti
 - Phone: five fixed destinations plus **More**; desktop: the same items in a 72px rail.
 - More sheet is the only place for Events, Media, Shop, Insights, Settings and Custom Ops.
 - Legacy/public routes stay live where unique write workflows still live, but use `PageShell`.
+- Internal `/design-preview/*` showcases remain available but are marked with a visible banner and `robots: noindex, nofollow`; they are not product navigation.
 - No role-based tab hiding and no duplicate dashboard shortcuts.
 - The More sheet and compact account control are independent. There are no appearance controls.
 
 ## Empty and error states
 
-Never “No items found.” Use a specific, calm sentence such as “Nothing due. June is fully paid.” Generic errors use neutral glass and words/icons, not red. Red is reserved for overdue/rejected payments.
+Never “No items found.” Empty surfaces share one calm composition: a specific sentence, an optional action, and no status color. Generic errors use neutral glass and words/icons, not red. Red is reserved for overdue/rejected payments.
 
 ## Website intelligence
 

@@ -7,6 +7,7 @@ import { FolderSkeleton, FolderTile } from "./FolderTile";
 import { PhotoGuideCard } from "./PhotoGuideCard";
 import { VideoCard } from "./VideoCard";
 import { practicePhotoUrl } from "@/lib/media-url";
+import { EmptyState } from "@/components/common/EmptyState";
 import type { CollectionKey, ViewMode } from "./library-shared";
 
 export function LibraryBody({
@@ -82,7 +83,7 @@ export function LibraryBody({
   if (searchResults) {
     const total = searchResults.folders.length + searchResults.videos.length + searchResults.photos.length;
     if (!total) {
-      return <EmptyState icon={SearchX} title="Nothing found" message={`No folders, lessons, or photo guides match “${query.trim()}”.`} />;
+      return <EmptyState icon={SearchX} title="Nothing found" description={`No folders, lessons, or photo guides match “${query.trim()}”.`} />;
     }
     return (
       <div className="space-y-[28px]">
@@ -243,7 +244,7 @@ export function LibraryBody({
         <EmptyState
           icon={collection === "unfiled" ? Inbox : PlayCircle}
           title={collection === "unfiled" ? "Everything is filed" : collection === "watched" ? "No watch data yet" : activeFolderId ? "This folder is empty" : "Your library is empty"}
-          message={
+          description={
             collection === "unfiled"
               ? "Every lesson lives inside a folder. Nice work."
               : activeFolderId
@@ -266,15 +267,5 @@ function ResultGroup({ label, children }: { label: string; children: React.React
       <SectionLabel>{label}</SectionLabel>
       <div className="grid gap-[8px]">{children}</div>
     </section>
-  );
-}
-
-export function EmptyState({ icon: Icon, title, message }: { icon: typeof PlayCircle; title: string; message: string }) {
-  return (
-    <div className="flex min-h-[224px] flex-col items-center justify-center rounded-2xl border border-dashed border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[32px] text-center">
-      <Icon className="mb-[12px] h-[32px] w-[32px] text-[color:var(--color-text-faint)]" strokeWidth={1.5} />
-      <p className="text-sm font-semibold text-[color:var(--color-text)]">{title}</p>
-      <p className="mt-[4px] max-w-xs text-xs leading-relaxed text-[color:var(--color-text-dim)]">{message}</p>
-    </div>
   );
 }

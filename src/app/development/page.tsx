@@ -22,6 +22,7 @@ import {
 import { useFeeTrackAuth } from "@/lib/client-auth";
 import { useToast } from "@/lib/use-toast";
 import { getCurrentFeeYear } from "@/lib/fee-year";
+import { formatINR } from "@/lib/money";
 import FeeYearSelector from "@/components/common/FeeYearSelector";
 import MonthSelector from "@/components/common/MonthSelector";
 import GlobalSearch from "@/components/common/GlobalSearch";
@@ -55,11 +56,7 @@ function balanceTextClass(amount: number) {
   return amount < 0 ? "text-[color:var(--color-text-dim)]" : "text-[color:var(--color-text-dim)]";
 }
 
-function formatCurrency(amount: number) {
-  const rounded = Math.round(Number(amount) || 0);
-  const prefix = rounded < 0 ? "-₹" : "₹";
-  return `${prefix}${Math.abs(rounded).toLocaleString("en-IN")}`;
-}
+const formatCurrency = formatINR;
 
 function numericYear(year: string | number) {
   const value = Number(year);
@@ -405,11 +402,11 @@ export default function DevelopmentFundPage() {
                   <div className="absolute top-[0px] right-[0px] p-[8px] opacity-10">
                     <PiggyBank className="w-[48px] h-[48px] text-[color:var(--color-text-dim)]" />
                   </div>
-                  <p className="text-[color:var(--color-text-dim)] text-[10px] uppercase tracking-wider mb-[4px] flex items-center gap-[4px]">
+                  <p className="text-[color:var(--color-text-dim)] text-xs uppercase tracking-wider mb-[4px] flex items-center gap-[4px]">
                     <PiggyBank className="w-[12px] h-[12px]" /> Total Fund (30%)
                   </p>
                   <p className="font-sans text-xl sm:text-2xl text-[color:var(--color-text-dim)] mt-[8px]">
-                    ₹{filteredStats.allocated.toLocaleString()}
+                    {formatINR(filteredStats.allocated)}
                   </p>
                   <p className="text-[10px] text-[color:var(--color-text-dim)] mt-[4px] opacity-70">
                     From fees, admission and dress profit
@@ -419,11 +416,11 @@ export default function DevelopmentFundPage() {
                   <div className="absolute top-[0px] right-[0px] p-[8px] opacity-10">
                     <Package className="w-[48px] h-[48px] text-[color:var(--color-text-dim)]" />
                   </div>
-                  <p className="text-[color:var(--color-text-dim)] text-[10px] uppercase tracking-wider mb-[4px] flex items-center gap-[4px]">
+                  <p className="text-[color:var(--color-text-dim)] text-xs uppercase tracking-wider mb-[4px] flex items-center gap-[4px]">
                     <Package className="w-[12px] h-[12px]" /> Total Spent
                   </p>
                   <p className="font-sans text-xl sm:text-2xl text-[color:var(--color-text-dim)] mt-[8px]">
-                    ₹{filteredStats.spent.toLocaleString()}
+                    {formatINR(filteredStats.spent)}
                   </p>
                   <p className="text-[10px] text-[color:var(--color-text-dim)] mt-[4px] opacity-70">
                     {filter === "all" ? "Across all months" : "Selected month"}
@@ -433,16 +430,16 @@ export default function DevelopmentFundPage() {
                   <div className="absolute top-[0px] right-[0px] p-[8px] opacity-10">
                     <TrendingUp className="w-[48px] h-[48px] text-[color:var(--color-text-dim)]" />
                   </div>
-                  <p className="text-[color:var(--color-text-dim)] text-[10px] uppercase tracking-wider mb-[4px] flex items-center gap-[4px]">
+                  <p className="text-[color:var(--color-text-dim)] text-xs uppercase tracking-wider mb-[4px] flex items-center gap-[4px]">
                     <TrendingUp className="w-[12px] h-[12px]" /> Running Balance
                   </p>
                   <p className={`font-sans text-xl sm:text-2xl mt-[8px] ${balanceTextClass(filteredStats.balance)}`}>
                     {formatCurrency(filteredStats.balance)}
                   </p>
                   {filter === "all" && data?.reserveUsed && data.reserveUsed > 0 && (
-                    <div className="flex items-center gap-[6px] mt-[4px] text-[10px] text-[color:var(--color-text-dim)] font-medium animate-pulse">
+                    <div className="flex items-center gap-[6px] mt-[4px] text-xs text-[color:var(--color-text-dim)] font-medium animate-pulse">
                       <Zap className="w-[12px] h-[12px]" />
-                      <span>Includes ₹{data.reserveUsed.toLocaleString()} Reserve</span>
+                      <span>Includes {formatINR(data.reserveUsed)} Reserve</span>
                     </div>
                   )}
                   <p className="text-[10px] text-[color:var(--color-text-dim)] mt-[4px] opacity-70">
@@ -463,7 +460,7 @@ export default function DevelopmentFundPage() {
                   <div className="overflow-x-auto scrollbar-hide">
                     <table className="w-full text-sm min-w-[600px]">
                       <thead>
-                        <tr className="border-b border-[color:var(--color-hairline)] text-[color:var(--color-text-dim)] text-[10px] uppercase tracking-wider bg-[color:var(--color-well)]">
+                        <tr className="border-b border-[color:var(--color-hairline)] text-[color:var(--color-text-dim)] text-xs uppercase tracking-wider bg-[color:var(--color-well)]">
                           <th className="text-left p-[16px]">Month</th>
                           <th className="text-right p-[16px]">Income</th>
                           <th className="text-right p-[16px]">30% Fund</th>
@@ -481,14 +478,14 @@ export default function DevelopmentFundPage() {
                                 {MONTHS[m.month]}
                               </td>
                               <td className="p-[16px] text-right text-[color:var(--color-text-dim)]">
-                                ₹{m.collected.toLocaleString()}
+                                {formatINR(m.collected)}
                               </td>
                               <td className="p-[16px] text-right text-[color:var(--color-text-dim)] font-medium">
-                                ₹{m.devFund.toLocaleString()}
+                                {formatINR(m.devFund)}
                               </td>
                               <td className="p-[16px] text-right text-[color:var(--color-text-dim)] font-medium">
                                 {m.spent > 0
-                                  ? `₹${m.spent.toLocaleString()}`
+                                  ? formatINR(m.spent)
                                   : "-"}
                               </td>
                               <td className={`p-[16px] text-right font-medium ${balanceTextClass(m.carryForward)}`}>
@@ -559,7 +556,7 @@ export default function DevelopmentFundPage() {
                             </p>
                           </div>
                           <p className="font-sans text-base sm:text-lg text-[color:var(--color-text-dim)] ml-[16px]">
-                            -₹{expense.amount.toLocaleString()}
+                            {formatINR(-expense.amount)}
                           </p>
                         </div>
                       </div>
@@ -766,9 +763,9 @@ export default function DevelopmentFundPage() {
                   <p className="text-[color:var(--color-text)] text-sm">{newExpense.description}</p>
                 </div>
                 <div>
-                  <p className="text-[var(--text-muted)] text-[10px] uppercase">Amount</p>
+                  <p className="text-[var(--text-muted)] text-xs uppercase">Amount</p>
                   <p className="text-[color:var(--color-text-dim)] font-sans text-xl">
-                    ₹{newExpense.amount.toLocaleString()}
+                    {formatINR(newExpense.amount)}
                   </p>
                 </div>
               </div>
@@ -847,9 +844,9 @@ export default function DevelopmentFundPage() {
                   )}
 
                 <div>
-                  <p className="text-[var(--text-muted)] text-[10px] uppercase mb-[4px]">Amount</p>
+                  <p className="text-[var(--text-muted)] text-xs uppercase mb-[4px]">Amount</p>
                   <p className="font-sans text-2xl text-[color:var(--color-text-dim)]">
-                    ₹{selectedExpense.amount.toLocaleString()}
+                    {formatINR(selectedExpense.amount)}
                   </p>
                 </div>
 

@@ -30,6 +30,7 @@ import {
 import { useFeeTrackAuth } from "@/lib/client-auth";
 import { getCurrentFeeYear } from "@/lib/fee-year";
 import { POSTER_EVENTS } from "@/lib/reminder-calendar";
+import { formatINR, formatIndianNumber } from "@/lib/money";
 
 type TimelineKind = "event" | "birthday" | "poster";
 type TimelineFilter = "upcoming" | "all" | TimelineKind;
@@ -168,7 +169,7 @@ function buildEventItems(events: EventCollectionItem[]): TimelineItem[] {
         dateKey: dateKey(date),
         category: eventTypeLabel(item.event.type),
         meta: `${branchLabel(item.event.hostingBranch)} • ${item.event.status || "upcoming"}`,
-        detail: `${item.event.participants.length} assigned • ${resultsText} • Pending ₹${Number(item.collection.pending || 0).toLocaleString("en-IN")}`,
+        detail: `${item.event.participants.length} assigned • ${resultsText} • Pending ${formatINR(item.collection.pending)}`,
         status: item.event.isPublished ? "Published" : "Draft",
         href: "/events",
       }];
@@ -354,9 +355,9 @@ export default function NotificationTimelinePage() {
         <header className="mb-[24px] flex flex-col gap-[20px] lg:flex-row lg:items-end lg:justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-widest text-[color:var(--color-text-dim)]">Admin Timeline</p>
-            <h1 className="mt-[8px] font-sans text-[clamp(1.35rem,1rem+1vw,2rem)] font-semibold text-[color:var(--color-text)]">
+            <h2 className="mt-[8px] font-sans text-[clamp(1.35rem,1rem+1vw,2rem)] font-semibold text-[color:var(--color-text)]">
               Notifications and calendar
-            </h1>
+            </h2>
           </div>
           <div className="grid grid-cols-2 gap-[8px] sm:grid-cols-4">
             <Metric label="Events" value={stats.websiteEvents} />
@@ -495,8 +496,8 @@ export default function NotificationTimelinePage() {
 function Metric({ label, value }: { label: string; value: number }) {
   return (
     <div className="rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[16px] py-[12px] text-right">
-      <p className="text-lg font-semibold text-[color:var(--color-text)]">{value.toLocaleString("en-IN")}</p>
-      <p className="mt-[4px] text-[10px] font-semibold uppercase tracking-widest text-[color:var(--color-text-faint)]">{label}</p>
+      <p className="text-lg font-semibold text-[color:var(--color-text)]">{formatIndianNumber(value)}</p>
+      <p className="mt-[4px] text-xs font-semibold uppercase tracking-widest text-[color:var(--color-text-faint)]">{label}</p>
     </div>
   );
 }

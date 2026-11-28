@@ -15,6 +15,7 @@ import {
   UserRound,
 } from "lucide-react";
 
+import { EmptyState } from "@/components/common/EmptyState";
 import GlobalSearch from "@/components/common/GlobalSearch";
 import NotificationBell from "@/components/common/NotificationBell";
 import PageShell from "@/components/ui/PageShell";
@@ -249,9 +250,9 @@ export default function ProfilePhotosPage() {
                 <span className="w-[8px] h-[8px] rounded-full bg-[color:var(--color-accent)]" />
                 <p className="text-[color:var(--color-text-dim)] text-xs font-mono uppercase tracking-widest">Portal Profiles</p>
               </div>
-              <h1 className="font-sans text-3xl md:text-4xl font-semibold tracking-tight text-[color:var(--color-text)]">
+              <h2 className="font-sans text-3xl md:text-4xl font-semibold tracking-tight text-[color:var(--color-text)]">
                 Profile Photos
-              </h1>
+              </h2>
               <p className="mt-[8px] max-w-xl text-sm text-[color:var(--color-text-dim)]">
                 Add a missing photo or replace an existing one. Changes appear on the student portal immediately.
               </p>
@@ -343,15 +344,11 @@ export default function ProfilePhotosPage() {
             ))}
           </div>
         ) : filteredStudents.length === 0 ? (
-          <div className="rounded-xl border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[40px] text-center">
-            <div className="mx-auto mb-[16px] flex h-[48px] w-[48px] items-center justify-center rounded-full border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] text-[color:var(--color-text-dim)]">
-              <Camera className="h-[20px] w-[20px]" />
-            </div>
-            <h2 className="text-lg font-semibold text-[color:var(--color-text)]">
-              {photoFilter === "missing" ? "No missing photos" : photoFilter === "has" ? "No students with photos" : "No students found"}
-            </h2>
-            <p className="mt-[8px] text-sm text-[color:var(--color-text-dim)]">Try another filter or search term.</p>
-          </div>
+          <EmptyState
+            icon={Camera}
+            title={photoFilter === "missing" ? "No missing photos" : photoFilter === "has" ? "No students with photos" : "No students found"}
+            description="Try another filter or search term."
+          />
         ) : (
           <div className="grid grid-cols-1 gap-[16px]">
             {filteredStudents.map((student) => {

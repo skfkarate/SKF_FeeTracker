@@ -32,6 +32,7 @@ import { getStudents, type Student } from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
 import { normalizeFeeStatus } from "@/lib/fee-status";
 import { getCurrentFeeYear } from "@/lib/fee-year";
+import { formatINR } from "@/lib/money";
 import {
   cleanIndianPhone,
   feeReminderWhatsAppUrl,
@@ -340,9 +341,9 @@ export default function MessagesPage() {
               <span className="h-[8px] w-[8px] rounded-full bg-[color:var(--color-accent)]" />
               <p className="text-xs font-mono uppercase tracking-widest text-[color:var(--color-text-dim)]">Manual WhatsApp Queue</p>
             </div>
-            <h1 className="font-sans text-[clamp(1.5rem,1.1rem+1vw,2.25rem)] font-semibold tracking-tight text-[color:var(--color-text)]">
+            <h2 className="font-sans text-[clamp(1.5rem,1.1rem+1vw,2.25rem)] font-semibold tracking-tight text-[color:var(--color-text)]">
               Fee Reminders
-            </h1>
+            </h2>
           </div>
           <div className="grid grid-cols-3 gap-[8px] rounded-xl border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[8px] text-center text-xs">
             <div className="px-[12px] py-[8px]">
@@ -354,7 +355,7 @@ export default function MessagesPage() {
               <p className="mt-[4px] text-[color:var(--color-text-faint)]">Selected</p>
             </div>
             <div className="px-[12px] py-[8px]">
-              <p className="font-semibold text-[color:var(--color-text)]">₹{totalPendingAmount.toLocaleString("en-IN")}</p>
+              <p className="font-semibold text-[color:var(--color-text)]">{formatINR(totalPendingAmount)}</p>
               <p className="mt-[4px] text-[color:var(--color-text-faint)]">Amount</p>
             </div>
           </div>
@@ -575,7 +576,7 @@ export default function MessagesPage() {
                             </div>
                           </div>
                           <span className="whitespace-nowrap font-mono text-sm font-semibold text-[color:var(--color-text)]">
-                            ₹{Number(student.fee || 0).toLocaleString("en-IN")}
+                            {formatINR(student.fee)}
                           </span>
                         </div>
                       </button>

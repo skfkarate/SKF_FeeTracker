@@ -289,7 +289,7 @@ export default function GalleryManagerPage() {
               <span className="h-[8px] w-[8px] rounded-full bg-[color:var(--color-accent)]" />
               <p className="eyebrow text-[color:var(--color-text-dim)]">Public Website Gallery</p>
             </div>
-            <h1 className="mt-[4px] text-[15px] font-semibold text-[color:var(--color-text)]">Gallery Photos</h1>
+            <h2 className="mt-[4px] text-[15px] font-semibold text-[color:var(--color-text)]">Gallery Photos</h2>
             <p className="mt-[12px] max-w-2xl text-sm leading-relaxed text-[color:var(--color-text-dim)]">
               Upload public gallery images, assign categories, feature the best moments, and hide drafts until they are ready.
             </p>

@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useState, useCallback, useMemo, useRef } from "react";
+import {
+  useEffect,
+  useState,
+  useCallback,
+  useMemo,
+  useRef,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 
@@ -67,6 +74,12 @@ import NotificationBell from "@/components/common/NotificationBell";
 import PageShell from "@/components/ui/PageShell";
 import StudentAvatar from "@/components/ui/StudentAvatar";
 import { normalizeProfilePhotoUrl } from "@/lib/profile-photo";
+import {
+  getStudentRowStatus,
+  shouldOpenStudentActions,
+} from "@/lib/student-row-status";
+import FeeRowStatus from "@/components/ui/FeeRowStatus";
+import { formatINR, formatIndianNumber } from "@/lib/money";
 
 const MONTHS = [
   "Jan",
@@ -150,6 +163,8 @@ export default function StudentList({ branch }: { branch: string }) {
   );
   const longPressTimerRef = useRef<NodeJS.Timeout | null>(null);
   const isLongPressActive = useRef(false);
+  const rowActionTriggerRef = useRef<HTMLElement | null>(null);
+  const statusMenuRef = useRef<HTMLDivElement | null>(null);
   const [showStatusMenu, setShowStatusMenu] = useState(false);
 
   // Break/Discontinued confirmation state
@@ -387,16 +402,41 @@ export default function StudentList({ branch }: { branch: string }) {
     }
   };
 
-  // Long-press handlers
-  const handleLongPressStart = (student: Student) => {
-    isLongPressActive.current = false;
-    longPressTimerRef.current = setTimeout(() => {
-      isLongPressActive.current = true;
-      setLongPressStudent(student);
-      setShowStatusMenu(true);
-    }, 600); // 600ms is standard for long press
+  const openStudentProfile = (student: Student) => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("month", String(month));
+    params.set("year", String(selectedYear));
+    router.push(`/students/${branch}/${encodeURIComponent(student.id)}?${params.toString()}`);
   };
 
+  const dismissStatusMenu = useCallback(() => {
+    const trigger = rowActionTriggerRef.current;
+    rowActionTriggerRef.current = null;
+    setShowStatusMenu(false);
+    trigger?.focus();
+  }, [setShowStatusMenu]);
+
+  useEffect(() => {
+    if (!showStatusMenu) return;
+
+    const focusTimer = window.setTimeout(() => {
+      statusMenuRef.current?.querySelector<HTMLElement>("button, a")?.focus();
+    }, 0);
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      dismissStatusMenu();
+    };
+
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      window.clearTimeout(focusTimer);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [dismissStatusMenu, showStatusMenu]);
+
+  // Long-press handlers
   const handleLongPressEnd = () => {
     if (longPressTimerRef.current) {
       clearTimeout(longPressTimerRef.current);
@@ -405,6 +445,21 @@ export default function StudentList({ branch }: { branch: string }) {
     setTimeout(() => {
       isLongPressActive.current = false;
     }, 100);
+  };
+
+  const openStatusMenu = (student: Student, trigger: HTMLElement | null = null) => {
+    handleLongPressEnd();
+    rowActionTriggerRef.current = trigger;
+    setLongPressStudent(student);
+    setShowStatusMenu(true);
+  };
+
+  const handleLongPressStart = (student: Student) => {
+    isLongPressActive.current = false;
+    longPressTimerRef.current = setTimeout(() => {
+      isLongPressActive.current = true;
+      openStatusMenu(student);
+    }, 600); // 600ms is standard for long press
   };
 
   const handleBreakClick = () => {
@@ -589,12 +644,30 @@ export default function StudentList({ branch }: { branch: string }) {
     }
   }, []);
 
+  const handleRowKeyDown = (
+    event: ReactKeyboardEvent<HTMLDivElement>,
+    student: Student,
+  ) => {
+    if (event.target !== event.currentTarget) return;
+
+    if (shouldOpenStudentActions(event)) {
+      event.preventDefault();
+      openStatusMenu(student, event.currentTarget);
+      return;
+    }
+
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    openStudentProfile(student);
+  };
+
   const renderStudentCard = (student: Student, index: number) => {
     const isBreak = isBreakStudent(student);
     const isDiscontinued = isDiscontinuedStudent(student);
     const isInactive = isBreak || isDiscontinued;
     const paidThisPeriod = isPaidStudentPayment(student);
     const hasReceiptId = Boolean(student.receiptId?.trim());
+    const rowStatus = getStudentRowStatus(student);
     const photoUrl = normalizeProfilePhotoUrl(student.photoUrl);
     const statusStyle = isDiscontinued
       ? {
@@ -608,23 +681,14 @@ export default function StudentList({ branch }: { branch: string }) {
         key={student.id}
         role="button"
         tabIndex={0}
-        aria-label={`Open profile for ${student.name}`}
+        aria-label={`Open profile for ${student.name}. ${rowStatus.statusLabel}`}
+        aria-haspopup="dialog"
+        aria-expanded={showStatusMenu && longPressStudent?.id === student.id}
         onClick={() => {
           if (isLongPressActive.current) return;
-          const params = new URLSearchParams(searchParams.toString());
-          params.set("month", String(month));
-          params.set("year", String(selectedYear));
-          router.push(`/students/${branch}/${encodeURIComponent(student.id)}?${params.toString()}`);
+          openStudentProfile(student);
         }}
-        onKeyDown={(event) => {
-          if (event.target !== event.currentTarget) return;
-          if (event.key !== "Enter" && event.key !== " ") return;
-          event.preventDefault();
-          const params = new URLSearchParams(searchParams.toString());
-          params.set("month", String(month));
-          params.set("year", String(selectedYear));
-          router.push(`/students/${branch}/${encodeURIComponent(student.id)}?${params.toString()}`);
-        }}
+        onKeyDown={(event) => handleRowKeyDown(event, student)}
         onMouseDown={() => handleLongPressStart(student)}
         onMouseUp={handleLongPressEnd}
         onMouseLeave={handleLongPressEnd}
@@ -633,11 +697,9 @@ export default function StudentList({ branch }: { branch: string }) {
         onTouchMove={handleLongPressEnd}
         onContextMenu={(event) => {
           event.preventDefault();
-          handleLongPressEnd();
-          setLongPressStudent(student);
-          setShowStatusMenu(true);
+          openStatusMenu(student, event.currentTarget);
         }}
-        title="Hold or right-click for actions"
+        title="Hold, right-click, or press Shift+F10 for actions"
         className="card-panel p-[16px] animate-slide-up hover:border-[color:var(--color-hairline)] group cursor-pointer select-none"
         style={{ ...statusStyle, animationDelay: `${Math.min(index * 30, 300)}ms`, animationFillMode: "both", WebkitTouchCallout: "none", WebkitUserSelect: "none" }}
       >
@@ -653,13 +715,6 @@ export default function StudentList({ branch }: { branch: string }) {
               }`}>
                 {student.name}
               </h3>
-              {/* Status Tags */}
-              {isBreak && (
-                <span className="text-[10px] px-[6px] py-[2px] rounded border border-[color:var(--color-hairline)] text-[color:var(--color-text-dim)] uppercase tracking-wider">Break</span>
-              )}
-              {isDiscontinued && (
-                <span className="text-[10px] px-[6px] py-[2px] rounded border border-[color:var(--color-hairline)] text-[color:var(--color-text-dim)] uppercase tracking-wider">Discontinued</span>
-              )}
             </div>
 
             <div className="flex items-center gap-[8px] text-[color:var(--color-text-dim)] text-xs">
@@ -667,15 +722,15 @@ export default function StudentList({ branch }: { branch: string }) {
               <span className="flex items-center gap-[4px]">
                 <IndianRupee className="w-[12px] h-[12px]" /> {student.fee}
                 {student.isExamInstallment && (
-                  <span className="ml-[4px] text-[10px] text-[color:var(--color-text-dim)] uppercase tracking-widest border border-[color:var(--color-due-border)] bg-[color:var(--color-well)] px-[6px] py-[2px] rounded">Exam Installment</span>
+                  <span className="ml-[4px] text-xs text-[color:var(--color-text-dim)] uppercase tracking-widest border border-[color:var(--color-due-border)] bg-[color:var(--color-well)] px-[6px] py-[2px] rounded">Exam Installment</span>
                 )}
               </span>
             </div>
 
             {(student.creditApplied || 0) > 0 && (
-              <div className="mt-[8px] inline-flex items-center gap-[6px] text-[10px] bg-[color:var(--color-well)] text-[color:var(--color-text)] px-[8px] py-[4px] rounded-md border border-[color:var(--color-accent-border)]">
+              <div className="mt-[8px] inline-flex items-center gap-[6px] text-xs bg-[color:var(--color-well)] text-[color:var(--color-text)] px-[8px] py-[4px] rounded-md border border-[color:var(--color-accent-border)]">
                 <Gift className="w-[12px] h-[12px]" />
-                <span>Credit Applied: ₹{student.creditApplied}</span>
+                <span>Credit Applied: {formatINR(student.creditApplied)}</span>
               </div>
             )}
 
@@ -683,13 +738,13 @@ export default function StudentList({ branch }: { branch: string }) {
             {(student.admissionStatus === "Pending" || student.dressStatus === "Pending" || (student.eventDues || []).some((due) => !isPaidEventDue(due) && normalizeFeeStatus(due.status) !== "waived")) && (
               <div className="mt-[8px] flex gap-[8px] flex-wrap">
                 {student.admissionStatus === "Pending" && (
-                  <div className="inline-flex items-center gap-[6px] text-[10px] bg-[color:var(--color-well)] text-[color:var(--color-text)] px-[8px] py-[4px] rounded-md border border-[color:var(--color-accent-border)]">
+                  <div className="inline-flex items-center gap-[6px] text-xs bg-[color:var(--color-well)] text-[color:var(--color-text)] px-[8px] py-[4px] rounded-md border border-[color:var(--color-accent-border)]">
                     <Ticket className="w-[12px] h-[12px]" />
                     <span>Adm Due</span>
                   </div>
                 )}
                 {student.dressStatus === "Pending" && (
-                  <div className="inline-flex items-center gap-[6px] text-[10px] bg-[color:var(--color-well)] text-[color:var(--color-text)] px-[8px] py-[4px] rounded-md border border-[color:var(--color-accent-border)]">
+                  <div className="inline-flex items-center gap-[6px] text-xs bg-[color:var(--color-well)] text-[color:var(--color-text)] px-[8px] py-[4px] rounded-md border border-[color:var(--color-accent-border)]">
                     <Shirt className="w-[12px] h-[12px]" />
                     <span>Dress Due</span>
                   </div>
@@ -698,9 +753,9 @@ export default function StudentList({ branch }: { branch: string }) {
                   .filter((due) => !isPaidEventDue(due) && normalizeFeeStatus(due.status) !== "waived")
                   .slice(0, 2)
                   .map((due) => (
-                    <div key={due.id || due.label} className="inline-flex items-center gap-[6px] text-[10px] bg-[color:var(--color-well)] text-[color:var(--color-text)] px-[8px] py-[4px] rounded-md border border-[color:var(--color-due-border)]">
+                    <div key={due.id || due.label} className="inline-flex items-center gap-[6px] text-xs bg-[color:var(--color-well)] text-[color:var(--color-text)] px-[8px] py-[4px] rounded-md border border-[color:var(--color-due-border)]">
                       <Ticket className="w-[12px] h-[12px]" />
-                      <span>{due.label || "Event Due"} ₹{due.amount}</span>
+                      <span>{due.label || "Event Due"} {formatINR(due.amount)}</span>
                     </div>
                   ))}
               </div>
@@ -729,71 +784,74 @@ export default function StudentList({ branch }: { branch: string }) {
                 )}
               </button>
             ))}
-            {paidThisPeriod ? (
-              student.isExamInstallment ? (
-                <div
-                  className="status-orb status-orb--paid cursor-default"
-                  title="Installment paid — no receipt"
-                  aria-label={`${student.name} paid by installment; no receipt`}
-                >
-                  <CheckCircle2 aria-hidden="true" />
-                </div>
-              ) : hasReceiptId ? (
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setReceiptStudent(student);
-                  }}
-                  className="status-orb status-orb--paid status-orb--interactive select-none"
-                  title="View receipt"
-                  aria-label={`View receipt for ${student.name}`}
-                >
-                  <CheckCircle2 aria-hidden="true" />
-                </button>
-              ) : (
-                <div
-                  className="status-orb status-orb--paid cursor-default"
-                  title="Paid — receipt unavailable"
-                  aria-label={`Paid for ${student.name}; receipt unavailable`}
-                >
-                  <CheckCircle2 aria-hidden="true" />
-                </div>
-              )
-            ) : normalizeFeeStatus(student.monthStatus) === "pending verification" ? (
-              <Link
-                href={`/pending-fees?year=${selectedYear}&month=${month}&branch=${encodeURIComponent(branch)}`}
-                className="status-orb status-orb--pending status-orb--interactive"
-                title="Payment proof waiting in notifications"
-                aria-label={`Payment proof waiting for ${student.name}; review pending fees`}
-              >
-                <Clock className="animate-pulse" aria-hidden="true" />
-              </Link>
-            ) : isInactive ? (
-              <div
-                className="status-orb status-orb--muted cursor-default"
-                title={isBreak ? "On break" : "Discontinued"}
-                aria-label={`${student.name} is ${isBreak ? "on break" : "discontinued"}`}
-              >
-                <AlertCircle aria-hidden="true" />
-              </div>
-            ) : (
-              <button
-                onClick={(e) => handleMarkPaidClick(e, student)}
-                disabled={
-                  markingPaid === student.id ||
-                  markingStatus === student.id
-                }
-                className="coin-action select-none disabled:cursor-wait disabled:opacity-60"
-                title="Mark paid"
-                aria-label={`Mark ${student.name}'s ${MONTHS[month]} ${selectedYear} fee as paid`}
-              >
-                {markingPaid === student.id || markingStatus === student.id ? (
-                  <Loader2 className="animate-spin" aria-hidden="true" />
+            <div className="flex w-[56px] flex-col items-center gap-[4px]">
+              <FeeRowStatus status={rowStatus} />
+              {paidThisPeriod ? (
+                student.isExamInstallment ? (
+                  <div
+                    className="status-orb status-orb--paid cursor-default"
+                    title="Installment paid — no receipt"
+                    aria-label={`Fee paid by installment for ${student.name}; no receipt.`}
+                  >
+                    <CheckCircle2 aria-hidden="true" />
+                  </div>
+                ) : hasReceiptId ? (
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setReceiptStudent(student);
+                    }}
+                    className="status-orb status-orb--paid status-orb--interactive select-none"
+                    title="View receipt"
+                    aria-label={`Fee paid for ${student.name}. View receipt.`}
+                  >
+                    <CheckCircle2 aria-hidden="true" />
+                  </button>
                 ) : (
-                  <IndianRupee aria-hidden="true" />
-                )}
-              </button>
-            )}
+                  <div
+                    className="status-orb status-orb--paid cursor-default"
+                    title="Paid — receipt unavailable"
+                    aria-label={`Fee paid for ${student.name}; receipt unavailable.`}
+                  >
+                    <CheckCircle2 aria-hidden="true" />
+                  </div>
+                )
+              ) : normalizeFeeStatus(student.monthStatus) === "pending verification" ? (
+                <Link
+                  href={`/pending-fees?year=${selectedYear}&month=${month}&branch=${encodeURIComponent(branch)}`}
+                  className="status-orb status-orb--pending status-orb--interactive"
+                  title="Payment proof waiting in notifications"
+                  aria-label={`Payment proof waiting for ${student.name}. Review pending fees.`}
+                >
+                  <Clock className="animate-pulse" aria-hidden="true" />
+                </Link>
+              ) : isInactive ? (
+                <div
+                  className="status-orb status-orb--muted cursor-default"
+                  title={isBreak ? "On break" : "Discontinued"}
+                  aria-label={`${student.name} is ${isBreak ? "on break" : "discontinued"}.`}
+                >
+                  <AlertCircle aria-hidden="true" />
+                </div>
+              ) : (
+                <button
+                  onClick={(e) => handleMarkPaidClick(e, student)}
+                  disabled={
+                    markingPaid === student.id ||
+                    markingStatus === student.id
+                  }
+                  className="coin-action select-none disabled:cursor-wait disabled:opacity-60"
+                  title="Mark paid"
+                  aria-label={`Fee due. Mark ${student.name}'s ${MONTHS[month]} ${selectedYear} fee as paid`}
+                >
+                  {markingPaid === student.id || markingStatus === student.id ? (
+                    <Loader2 className="animate-spin" aria-hidden="true" />
+                  ) : (
+                    <IndianRupee aria-hidden="true" />
+                  )}
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -888,11 +946,11 @@ export default function StudentList({ branch }: { branch: string }) {
               <div className="absolute top-[0px] right-[0px] p-[8px] opacity-5 group-hover:opacity-10 transition-opacity">
                 <Target className="w-[48px] h-[48px] text-[color:var(--color-text-dim)]" />
               </div>
-              <p className="text-[color:var(--color-text-dim)] text-[10px] uppercase tracking-widest mb-[8px] flex items-center gap-[6px] font-semibold">
+              <p className="text-[color:var(--color-text-dim)] text-xs uppercase tracking-widest mb-[8px] flex items-center gap-[6px] font-semibold">
                 <Target className="w-[12px] h-[12px] text-[color:var(--color-text-dim)]" /> Expected
               </p>
               <p className="money text-xl sm:text-2xl text-[color:var(--color-text)] tracking-tight">
-                <span className="text-[color:var(--color-text-dim)] mr-[4px]">₹</span>{stats.expectedAmount.toLocaleString()}
+                <span className="text-[color:var(--color-text-dim)] mr-[4px]">₹</span>{formatIndianNumber(stats.expectedAmount)}
               </p>
             </div>
 
@@ -901,11 +959,11 @@ export default function StudentList({ branch }: { branch: string }) {
               <div className="absolute top-[0px] right-[0px] p-[8px] opacity-5 group-hover:opacity-10 transition-opacity">
                 <CheckCircle2 className="w-[48px] h-[48px] text-[color:var(--color-text-dim)]" />
               </div>
-              <p className="text-[color:var(--color-text-dim)] text-[10px] uppercase tracking-widest mb-[8px] flex items-center gap-[6px] font-semibold">
+              <p className="text-[color:var(--color-text-dim)] text-xs uppercase tracking-widest mb-[8px] flex items-center gap-[6px] font-semibold">
                 <CheckCircle2 className="w-[12px] h-[12px]" /> Collected
               </p>
               <p className="money text-xl sm:text-2xl text-[color:var(--color-text-dim)] tracking-tight">
-                <span className="text-[color:var(--color-text-dim)] mr-[4px]">₹</span>{stats.collectedAmount.toLocaleString()}
+                <span className="text-[color:var(--color-text-dim)] mr-[4px]">₹</span>{formatIndianNumber(stats.collectedAmount)}
               </p>
             </div>
 
@@ -914,11 +972,11 @@ export default function StudentList({ branch }: { branch: string }) {
               <div className="absolute top-[0px] right-[0px] p-[8px] opacity-5 group-hover:opacity-10 transition-opacity">
                 <Clock className="w-[48px] h-[48px] text-[color:var(--color-text-dim)]" />
               </div>
-              <p className="text-[color:var(--color-text-dim)] text-[10px] uppercase tracking-widest mb-[8px] flex items-center gap-[6px] font-semibold">
+              <p className="text-[color:var(--color-text-dim)] text-xs uppercase tracking-widest mb-[8px] flex items-center gap-[6px] font-semibold">
                 <Clock className="w-[12px] h-[12px]" /> Pending
               </p>
               <p className="money text-xl sm:text-2xl text-[color:var(--color-text-dim)] tracking-tight">
-                <span className="text-[color:var(--color-text-dim)] mr-[4px]">₹</span>{stats.pendingAmount.toLocaleString()}
+                <span className="text-[color:var(--color-text-dim)] mr-[4px]">₹</span>{formatIndianNumber(stats.pendingAmount)}
               </p>
             </div>
 
@@ -927,7 +985,7 @@ export default function StudentList({ branch }: { branch: string }) {
               <div className="absolute top-[0px] right-[0px] p-[8px] opacity-5 group-hover:opacity-10 transition-opacity">
                 <TrendingDown className="w-[48px] h-[48px] text-[color:var(--color-text-dim)]" />
               </div>
-              <p className="text-[color:var(--color-text-dim)] text-[10px] uppercase tracking-widest mb-[8px] flex items-center gap-[6px] font-semibold">
+              <p className="text-[color:var(--color-text-dim)] text-xs uppercase tracking-widest mb-[8px] flex items-center gap-[6px] font-semibold">
                 <TrendingDown className="w-[12px] h-[12px] text-[color:var(--color-text-dim)]" /> Rate
               </p>
               <p
@@ -946,7 +1004,7 @@ export default function StudentList({ branch }: { branch: string }) {
         )}
 
         {!loading && !error && stats.onBreakCount > 0 && (
-          <div className="mb-[24px] mt-[-12px] flex flex-wrap gap-[8px] text-[10px] uppercase tracking-wider text-[color:var(--color-text-dim)] animate-fade-in">
+          <div className="mb-[24px] mt-[-12px] flex flex-wrap gap-[8px] text-xs uppercase tracking-wider text-[color:var(--color-text-dim)] animate-fade-in">
             <span className="rounded-full border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] py-[4px] text-[color:var(--color-text-dim)]">
               {stats.onBreakCount} break excluded
             </span>
@@ -963,14 +1021,14 @@ export default function StudentList({ branch }: { branch: string }) {
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search student by name or SKF ID…"
               aria-label="Search students in this branch"
-              className="min-h-[46px] w-full rounded-[var(--radius-row)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] py-[12px] pl-[42px] pr-[44px] text-sm text-[color:var(--color-text)] transition-colors placeholder:text-[color:var(--color-text-faint)] focus:border-[color:var(--color-hairline-strong)] focus:outline-none focus:ring-1 focus:ring-[color:var(--color-hairline-strong)]"
+              className="min-h-[46px] w-full rounded-[var(--radius-row)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] py-[12px] pl-[42px] pr-[52px] text-sm text-[color:var(--color-text)] transition-colors placeholder:text-[color:var(--color-text-dim)] focus:border-[color:var(--color-hairline-strong)]"
             />
             {search ? (
               <button
                 type="button"
                 onClick={() => setSearch("")}
                 aria-label="Clear student search"
-                className="absolute right-[6px] top-[50%] grid h-[34px] w-[34px] -translate-y-1/2 place-items-center rounded-full text-[color:var(--color-text-faint)] transition-colors hover:bg-[color:var(--color-glass-hover)] hover:text-[color:var(--color-text)]"
+                className="tap-target absolute right-[4px] top-[50%] grid h-[44px] w-[44px] -translate-y-1/2 place-items-center rounded-full text-[color:var(--color-text-dim)] transition-colors hover:bg-[color:var(--color-glass-hover)] hover:text-[color:var(--color-text)]"
               >
                 <X className="h-[14px] w-[14px]" aria-hidden="true" />
               </button>
@@ -1009,9 +1067,9 @@ export default function StudentList({ branch }: { branch: string }) {
               </button>
             )}
           </div>
-          <p className="text-center font-mono text-[10px] uppercase tracking-[0.16em] text-[color:var(--color-text-faint)]">
-            <span className="sm:hidden">Hold a card for actions</span>
-            <span className="hidden sm:inline">Hold or right-click a card for actions</span>
+          <p className="text-center font-mono text-xs uppercase tracking-[0.16em] text-[color:var(--color-text-dim)]">
+            <span className="sm:hidden">Hold a card or press Shift+F10 for actions</span>
+            <span className="hidden sm:inline">Hold, right-click, or press Shift+F10 for actions</span>
           </p>
         </div>
 
@@ -1101,7 +1159,7 @@ export default function StudentList({ branch }: { branch: string }) {
                 <div className="mt-[12px] pt-[12px] border-t border-[var(--border)]">
                   <p className="text-[color:var(--color-text-dim)] text-xs mb-[4px]">{confirmStudent.isExamInstallment ? "Black Belt Exam Installment" : "Original Fee"}</p>
                   <p className="text-xl font-bold text-[color:var(--color-text)]">
-                    ₹{confirmStudent.fee}
+                    {formatINR(confirmStudent.fee)}
                   </p>
                 </div>
 
@@ -1131,13 +1189,13 @@ export default function StudentList({ branch }: { branch: string }) {
                       <option value="">Don&apos;t apply a credit</option>
                       {studentCredits.credits.map((credit) => (
                         <option key={credit.id} value={credit.id}>
-                          ₹{credit.amount} · {credit.reason || "Referral credit"}
+                          {formatINR(credit.amount)} · {credit.reason || "Referral credit"}
                         </option>
                       ))}
                     </select>
                     {appliedCredit && (
                       <p className="mt-[8px] text-xs text-[color:var(--color-text-dim)]">
-                        -₹{appliedCreditAmount} will be applied from this credit.
+                        {formatINR(-appliedCreditAmount)} will be applied from this credit.
                       </p>
                     )}
                   </div>
@@ -1146,10 +1204,11 @@ export default function StudentList({ branch }: { branch: string }) {
                 <div className="mt-[12px] pt-[12px] border-t border-[var(--border)]">
                   <p className="text-[var(--text-muted)] text-xs mb-[4px]">Amount to Collect</p>
                   <p className="text-2xl font-bold text-[color:var(--color-text-dim)]">
-                    ₹
-                    {appliedCredit
-                      ? Math.max(0, confirmStudent.fee - appliedCreditAmount)
-                      : confirmStudent.fee}
+                    {formatINR(
+                      appliedCredit
+                        ? Math.max(0, confirmStudent.fee - appliedCreditAmount)
+                        : confirmStudent.fee,
+                    )}
                   </p>
                 </div>
                 <div className="mt-[12px] pt-[12px] border-t border-[var(--border)]">
@@ -1159,8 +1218,8 @@ export default function StudentList({ branch }: { branch: string }) {
               </div>
               <p className="text-[var(--text-secondary)] text-center text-sm mb-[16px]">
                 {appliedCredit
-                  ? `Collect ₹${Math.max(0, confirmStudent.fee - appliedCreditAmount)} (₹${appliedCreditAmount} credit applied)`
-                  : `Collect ₹${confirmStudent.fee}?`}
+                  ? `Collect ${formatINR(Math.max(0, confirmStudent.fee - appliedCreditAmount))} (${formatINR(appliedCreditAmount)} credit applied)`
+                  : `Collect ${formatINR(confirmStudent.fee)}?`}
               </p>
               <div className="flex gap-[12px]">
                 <button
@@ -1207,7 +1266,7 @@ export default function StudentList({ branch }: { branch: string }) {
                 </div>
                 <div className="pt-[12px] border-t border-[var(--border)]">
                   <p className="text-[color:var(--color-text-dim)] text-xs mb-[4px]">Amount</p>
-                  <p className="text-xl font-bold text-[color:var(--color-text-dim)]">₹{confirmBeltExam.due.amount}</p>
+                  <p className="text-xl font-bold text-[color:var(--color-text-dim)]">{formatINR(confirmBeltExam.due.amount)}</p>
                 </div>
                 <div className="pt-[12px] border-t border-[var(--border)]">
                   <p className="text-[color:var(--color-text-dim)] text-xs mb-[4px]">Status</p>
@@ -1315,7 +1374,7 @@ export default function StudentList({ branch }: { branch: string }) {
                 </div>
                 <div className="flex justify-between border-b border-[color:var(--color-hairline)] pb-[8px]">
                   <span className="text-[var(--text-muted)] text-sm">{detailStudent.isExamInstallment ? "Black Belt Exam Installment" : "Monthly Fee"}</span>
-                  <span className="text-[color:var(--color-text)] text-sm font-medium">₹{detailStudent.fee ?? 0}</span>
+                  <span className="text-[color:var(--color-text)] text-sm font-medium">{formatINR(detailStudent.fee ?? 0)}</span>
                 </div>
                 {(detailStudent.eventDues || []).length > 0 && (
                   <div className="border-b border-[color:var(--color-hairline)] pb-[8px]">
@@ -1328,7 +1387,7 @@ export default function StudentList({ branch }: { branch: string }) {
                             <span className="text-xs uppercase tracking-wider text-[color:var(--color-text-faint)]">
                               {isPaidEventDue(due) ? "Paid" : "Pending"}
                             </span>
-                            ₹{due.amount}
+                            {formatINR(due.amount)}
                           </span>
                         </div>
                       ))}
@@ -1362,9 +1421,10 @@ export default function StudentList({ branch }: { branch: string }) {
       {showStatusMenu && longPressStudent && (
         <div
           className="fixed inset-[0px] bg-[color:var(--color-well)] backdrop-blur-sm flex items-center justify-center z-[100] p-[16px]"
-          onClick={() => setShowStatusMenu(false)}
+          onClick={dismissStatusMenu}
         >
           <div
+            ref={statusMenuRef}
             className="glass-modal !max-w-xs"
             role="dialog"
             aria-modal="true"
@@ -1446,7 +1506,7 @@ export default function StudentList({ branch }: { branch: string }) {
                     MARK ADMISSION PAID
                   </p>
                   <p className="text-[var(--text-muted)] text-xs">
-                    Collect ₹{longPressStudent.admissionFee || 0}
+                    Collect {formatINR(longPressStudent.admissionFee || 0)}
                   </p>
                 </div>
               </button>
@@ -1466,7 +1526,7 @@ export default function StudentList({ branch }: { branch: string }) {
                     MARK DRESS PAID
                   </p>
                   <p className="text-[var(--text-muted)] text-xs">
-                    Collect ₹{longPressStudent.dressFee || 0}
+                    Collect {formatINR(longPressStudent.dressFee || 0)}
                   </p>
                 </div>
               </button>
@@ -1642,13 +1702,15 @@ export default function StudentList({ branch }: { branch: string }) {
                 <div className="mt-[12px] pt-[12px] border-t border-[var(--border)]">
                   <p className="text-[var(--text-muted)] text-xs mb-[4px]">{confirmResumeStudent.isExamInstallment ? "Black Belt Exam Installment (this month)" : "Base Monthly Fee"}</p>
                   <p className="text-[color:var(--color-text)]">
-                    ₹{confirmResumeStudent.isExamInstallment
-                      ? confirmResumeStudent.originalFee ?? confirmResumeStudent.fee ?? 0
-                      : getResumeBaseMonthlyFee(confirmResumeStudent) ?? 0}
+                    {formatINR(
+                      confirmResumeStudent.isExamInstallment
+                        ? confirmResumeStudent.originalFee ?? confirmResumeStudent.fee ?? 0
+                        : getResumeBaseMonthlyFee(confirmResumeStudent) ?? 0,
+                    )}
                   </p>
                   {confirmResumeStudent.isExamInstallment && getResumeBaseMonthlyFee(confirmResumeStudent) ? (
                     <p className="text-[var(--text-muted)] text-xs mt-[6px]">
-                      Base monthly fee after resume: ₹{getResumeBaseMonthlyFee(confirmResumeStudent)}
+                      Base monthly fee after resume: {formatINR(getResumeBaseMonthlyFee(confirmResumeStudent))}
                     </p>
                   ) : null}
                 </div>
@@ -1703,7 +1765,7 @@ export default function StudentList({ branch }: { branch: string }) {
                 <div className="mt-[16px] pt-[16px] border-t border-[var(--border)]">
                   <p className="text-[var(--text-muted)] text-xs mb-[4px]">Amount to Collect</p>
                   <p className="text-2xl font-bold text-[color:var(--color-text-dim)]">
-                    ₹{confirmFeePayment.type === "Admission" ? confirmFeePayment.student.admissionFee : confirmFeePayment.student.dressFee}
+                    {formatINR(confirmFeePayment.type === "Admission" ? confirmFeePayment.student.admissionFee : confirmFeePayment.student.dressFee)}
                   </p>
                 </div>
               </div>

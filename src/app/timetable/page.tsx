@@ -184,7 +184,7 @@ export default function TimetablePage() {
               <span className="h-[8px] w-[8px] rounded-full bg-[color:var(--color-accent)]" />
               <p className="eyebrow text-[color:var(--color-text-dim)]">Portal Operations</p>
             </div>
-            <h1 className="mt-[4px] text-[15px] font-semibold text-[color:var(--color-text)]">Branch Timetable</h1>
+            <h2 className="mt-[4px] text-[15px] font-semibold text-[color:var(--color-text)]">Branch Timetable</h2>
           </div>
           <button
             type="button"

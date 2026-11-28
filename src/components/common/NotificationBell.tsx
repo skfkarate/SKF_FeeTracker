@@ -44,6 +44,7 @@ import {
 } from "@/lib/api";
 import { getStoredFeeTrackUser } from "@/lib/client-auth";
 import { POSTER_EVENTS } from "@/lib/reminder-calendar";
+import { formatINR } from "@/lib/money";
 
 const REFRESH_INTERVAL_MS = 2 * 60 * 1000;
 const BIRTHDAY_LOOKAHEAD_DAYS = 1;
@@ -170,9 +171,7 @@ type QueueNotification =
       update: EventUpdateNotification;
     };
 
-function money(amount: number) {
-  return `₹${Number(amount || 0).toLocaleString("en-IN")}`;
-}
+const money = formatINR;
 
 function dateLabel(value?: string | null) {
   if (!value) return "";

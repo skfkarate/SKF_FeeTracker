@@ -10,6 +10,7 @@ import AccountMenu from "@/components/common/AccountMenu";
 import { getDevelopmentFundData, MonthlyDevFund } from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
 import { getCurrentFeeYear } from "@/lib/fee-year";
+import { formatINR } from "@/lib/money";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -130,9 +131,9 @@ export default function AnalyticsPage() {
             <Activity className="w-[20px] h-[20px] text-[color:var(--color-text-dim)]" />
             <p className="text-[color:var(--color-text-dim)] text-xs font-mono uppercase tracking-widest">Financial Intelligence</p>
           </div>
-          <h1 className="font-sans text-4xl font-semibold tracking-tight text-[color:var(--color-text)] mt-[8px]">
+          <h2 className="font-sans text-4xl font-semibold tracking-tight text-[color:var(--color-text)] mt-[8px]">
             Revenue Analytics
-          </h1>
+          </h2>
           <p className="text-[color:var(--color-text-dim)] text-sm mt-[12px] max-w-xl leading-relaxed">
             Macro-level view of your treasury&apos;s performance over the {year} fiscal year.
           </p>
@@ -169,11 +170,11 @@ export default function AnalyticsPage() {
                 <div className="absolute top-[0px] right-[0px] p-[16px] opacity-5 group-hover:opacity-10 transition-opacity">
                   <IndianRupee className="w-[64px] h-[64px] text-[color:var(--color-text-dim)]" />
                 </div>
-                <p className="text-[color:var(--color-text-dim)] text-[10px] uppercase tracking-widest font-semibold flex items-center gap-[6px]">
+                <p className="text-[color:var(--color-text-dim)] text-xs uppercase tracking-widest font-semibold flex items-center gap-[6px]">
                   <TrendingUp className="w-[14px] h-[14px]" /> Total YTD Revenue
                 </p>
                 <p className="font-sans text-3xl font-medium text-[color:var(--color-text)]">
-                  ₹{stats.totalCollected.toLocaleString()}
+                  {formatINR(stats.totalCollected)}
                 </p>
               </div>
 
@@ -181,11 +182,11 @@ export default function AnalyticsPage() {
                 <div className="absolute top-[0px] right-[0px] p-[16px] opacity-5 group-hover:opacity-10 transition-opacity">
                   <Calendar className="w-[64px] h-[64px] text-[color:var(--color-text-dim)]" />
                 </div>
-                <p className="text-[color:var(--color-text-dim)] text-[10px] uppercase tracking-widest font-semibold flex items-center gap-[6px]">
+                <p className="text-[color:var(--color-text-dim)] text-xs uppercase tracking-widest font-semibold flex items-center gap-[6px]">
                   <BarChart3 className="w-[14px] h-[14px]" /> Avg Monthly Run Rate
                 </p>
                 <p className="font-sans text-3xl font-medium text-[color:var(--color-text)]">
-                  ₹{stats.avgMonthly.toLocaleString()}
+                  {formatINR(stats.avgMonthly)}
                 </p>
               </div>
 
@@ -193,11 +194,11 @@ export default function AnalyticsPage() {
                 <div className="absolute top-[0px] right-[0px] p-[16px] opacity-5 group-hover:opacity-10 transition-opacity">
                   <Activity className="w-[64px] h-[64px] text-[color:var(--color-text-dim)]" />
                 </div>
-                <p className="text-[color:var(--color-text-dim)] text-[10px] uppercase tracking-widest font-semibold flex items-center gap-[6px]">
+                <p className="text-[color:var(--color-text-dim)] text-xs uppercase tracking-widest font-semibold flex items-center gap-[6px]">
                   <Activity className="w-[14px] h-[14px]" /> Development Fund
                 </p>
                 <p className="font-sans text-3xl font-medium text-[color:var(--color-text)]">
-                  ₹{stats.totalDevFund.toLocaleString()}
+                  {formatINR(stats.totalDevFund)}
                 </p>
               </div>
             </div>
@@ -229,12 +230,12 @@ export default function AnalyticsPage() {
                         return (
                           <div key={i} className="group relative flex h-full min-w-[0px] flex-1 flex-col items-center gap-[8px]">
                             {/* Tooltip */}
-                            <div className="absolute top-[-40px] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity bg-[color:var(--color-well)] text-[color:var(--color-text)] text-[10px] py-[4px] px-[8px] rounded pointer-events-none whitespace-nowrap z-10">
-                              ₹{monthData.collected.toLocaleString()}
+                            <div className="absolute top-[-40px] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity bg-[color:var(--color-well)] text-[color:var(--color-text)] text-xs py-[4px] px-[8px] rounded pointer-events-none whitespace-nowrap z-10">
+                              {formatINR(monthData.collected)}
                             </div>
 
-                            <span className="h-[20px] text-[10px] font-semibold tabular-nums text-[color:var(--color-text-dim)]">
-                              {monthData.collected > 0 ? `₹${monthData.collected.toLocaleString()}` : ""}
+                            <span className="h-[20px] text-xs font-semibold tabular-nums text-[color:var(--color-text-dim)]">
+                              {monthData.collected > 0 ? formatINR(monthData.collected) : ""}
                             </span>
 
                             {/* Bar */}
@@ -243,7 +244,7 @@ export default function AnalyticsPage() {
                                 data-analytics-bar="collection"
                                 role="img"
                                 tabIndex={0}
-                                aria-label={`${MONTHS[i]} ${year} collection ₹${monthData.collected.toLocaleString()}`}
+                                aria-label={`${MONTHS[i]} ${year} collection ${formatINR(monthData.collected)}`}
                                 className={`w-full max-w-[40px] rounded-t-sm transition-all duration-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--color-accent)] ${
                                   isCurrent ? "bg-[color:var(--color-well)]" : "bg-[color:var(--color-well)] group-hover:bg-[color:var(--color-panel-strong)] group-focus-within:bg-[color:var(--color-panel-strong)]"
                                 }`}
