@@ -2,6 +2,7 @@ import {
   BarChart3,
   CalendarDays,
   CalendarRange,
+  Gift,
   HandCoins,
   Images,
   Settings2,
@@ -29,7 +30,7 @@ export type NavigationTile = {
 };
 
 /**
- * Single source of truth for the ten destinations. Bottom tabs, the desktop
+ * Single source of truth for every destination. Bottom tabs, the desktop
  * rail and the More sheet derive from this list; there is no hamburger drawer.
  */
 export const DESTINATION_TILES: NavigationTile[] = [
@@ -84,6 +85,16 @@ export const DESTINATION_TILES: NavigationTile[] = [
     title: "Events",
     description: "Workflow, fees and results",
     icon: CalendarRange,
+    group: "More",
+    more: true,
+  },
+  {
+    key: "birthdays",
+    href: "/birthdays",
+    label: "Birthdays",
+    title: "Birthdays",
+    description: "Student wishes and upcoming events",
+    icon: Gift,
     group: "More",
     more: true,
   },

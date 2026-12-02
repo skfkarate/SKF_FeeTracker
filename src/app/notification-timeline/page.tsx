@@ -30,23 +30,20 @@ import {
 import { useFeeTrackAuth } from "@/lib/client-auth";
 import { getCurrentFeeYear } from "@/lib/fee-year";
 import { POSTER_EVENTS } from "@/lib/reminder-calendar";
-import { formatINR, formatIndianNumber } from "@/lib/money";
+import { formatIndianNumber } from "@/lib/money";
+import {
+  buildBirthdayItems,
+  buildEventItems,
+  buildPosterItems,
+  daysUntil,
+  formatDate,
+  formatMonth,
+  startOfToday,
+  type TimelineItem,
+  type TimelineKind,
+} from "@/lib/timeline";
 
-type TimelineKind = "event" | "birthday" | "poster";
 type TimelineFilter = "upcoming" | "all" | TimelineKind;
-
-type TimelineItem = {
-  id: string;
-  kind: TimelineKind;
-  title: string;
-  date: Date;
-  dateKey: string;
-  category: string;
-  meta: string;
-  detail: string;
-  status: string;
-  href?: string;
-};
 
 const FILTERS: Array<{ value: TimelineFilter; label: string }> = [
   { value: "upcoming", label: "Upcoming" },
@@ -55,70 +52,6 @@ const FILTERS: Array<{ value: TimelineFilter; label: string }> = [
   { value: "birthday", label: "Birthdays" },
   { value: "poster", label: "Poster Days" },
 ];
-
-function dateKey(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function startOfToday() {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
-}
-
-function daysUntil(date: Date) {
-  return Math.round((date.getTime() - startOfToday().getTime()) / 86_400_000);
-}
-
-function makeDate(year: number, month: number, day: number) {
-  const date = new Date(year, month, day);
-  if (date.getFullYear() !== year || date.getMonth() !== month || date.getDate() !== day) return null;
-  return date;
-}
-
-function parseEventDate(value?: string | null) {
-  if (!value) return null;
-  const date = new Date(`${String(value).slice(0, 10)}T00:00:00`);
-  return Number.isFinite(date.getTime()) ? date : null;
-}
-
-function formatDate(date: Date) {
-  return date.toLocaleDateString("en-IN", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-  });
-}
-
-function formatMonth(date: Date) {
-  return date.toLocaleDateString("en-IN", {
-    month: "long",
-    year: "numeric",
-  });
-}
-
-function eventTypeLabel(value?: string | null) {
-  const text = String(value || "event").replace(/[-_]+/g, " ").trim();
-  return text
-    .split(" ")
-    .filter(Boolean)
-    .map((word) => `${word.charAt(0).toUpperCase()}${word.slice(1)}`)
-    .join(" ") || "Event";
-}
-
-function branchLabel(value?: string | null) {
-  const branch = String(value || "").trim();
-  const normalized = branch.toLowerCase();
-  if (!branch || ["overall", "all", "all branch", "all branches", "both"].includes(normalized)) return "All Branch";
-  if (["m p sports club", "mp sports club", "mpsc"].includes(normalized)) return "MPSC";
-  return branch;
-}
-
-function studentName(student: Student) {
-  return String(student.name || student.id || "SKF Athlete").trim();
-}
 
 function stylesForKind(kind: TimelineKind) {
   if (kind === "event") {
@@ -148,76 +81,6 @@ function stylesForKind(kind: TimelineKind) {
     badge: "border-[color:var(--color-accent-border)] bg-[color:var(--color-well)] text-[color:var(--color-text)]",
     status: "text-[color:var(--color-text)]",
   };
-}
-
-function buildEventItems(events: EventCollectionItem[]): TimelineItem[] {
-  return events
-    .flatMap((item): TimelineItem[] => {
-      const date = parseEventDate(item.event.date);
-      if (!date) return [];
-      const resultsText = item.event.isResultsPublished
-        ? "Results published"
-        : item.event.results?.length
-          ? `${item.event.results.length} result entries saved`
-          : "Results pending";
-
-      return [{
-        id: `event:${item.event.id}`,
-        kind: "event" as const,
-        title: item.event.name,
-        date,
-        dateKey: dateKey(date),
-        category: eventTypeLabel(item.event.type),
-        meta: `${branchLabel(item.event.hostingBranch)} • ${item.event.status || "upcoming"}`,
-        detail: `${item.event.participants.length} assigned • ${resultsText} • Pending ${formatINR(item.collection.pending)}`,
-        status: item.event.isPublished ? "Published" : "Draft",
-        href: "/events",
-      }];
-    });
-}
-
-function buildPosterItems(year: number): TimelineItem[] {
-  return POSTER_EVENTS
-    .flatMap((event): TimelineItem[] => {
-      const date = makeDate(year, event.month, event.day);
-      if (!date) return [];
-      return [{
-        id: `poster:${event.id}:${year}`,
-        kind: "poster" as const,
-        title: event.name,
-        date,
-        dateKey: dateKey(date),
-        category: event.category,
-        meta: event.category,
-        detail: event.notes,
-        status: daysUntil(date) === 0 ? "Today" : daysUntil(date) === 1 ? "Tomorrow" : "Scheduled",
-      }];
-    });
-}
-
-function buildBirthdayItems(year: number, branch: "MPSC" | "Herohalli", students: Student[]): TimelineItem[] {
-  return students
-    .filter((student) => String(student.status || "").toLowerCase() !== "discontinued")
-    .flatMap((student): TimelineItem[] => {
-      if (!student.dateOfBirth) return [];
-      const birthDate = new Date(student.dateOfBirth);
-      if (!Number.isFinite(birthDate.getTime())) return [];
-      const date = makeDate(year, birthDate.getMonth(), birthDate.getDate());
-      if (!date) return [];
-
-      return [{
-        id: `birthday:${branch}:${student.id}:${year}`,
-        kind: "birthday" as const,
-        title: studentName(student),
-        date,
-        dateKey: dateKey(date),
-        category: "Birthday",
-        meta: `${branch} • ${student.id}`,
-        detail: student.phone ? `Parent contact ${student.phone}` : "Birthday wish reminder",
-        status: daysUntil(date) === 0 ? "Today" : daysUntil(date) === 1 ? "Tomorrow" : "Scheduled",
-        href: `/students/${branch}`,
-      }];
-    });
 }
 
 function notificationCapability() {
