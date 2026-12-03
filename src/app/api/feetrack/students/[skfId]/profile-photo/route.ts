@@ -59,7 +59,7 @@ export async function POST(
     const incoming = await request.formData();
     const photo = incoming.get("photo");
     const outgoing = new FormData();
-    outgoing.set("staff", JSON.stringify(staff));
+    outgoing.set("staffToken", staff.sessionToken || "");
     outgoing.set("skfId", skfId);
 
     if (photo) {

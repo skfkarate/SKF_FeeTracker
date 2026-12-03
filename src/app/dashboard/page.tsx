@@ -15,12 +15,28 @@ import AccountMenu from "@/components/common/AccountMenu";
 import NotificationBell from "@/components/common/NotificationBell";
 import { PageTransition } from "@/components/common/PageTransition";
 import { SkeletonDashboard } from "@/components/common/Skeleton";
+import OperationsSection from "@/components/dashboard/OperationsSection";
+import {
+  buildActionQueue,
+  countBlackBeltAttention,
+  countOrdersNeedingAction,
+  upcomingEvents,
+} from "@/components/dashboard/operations";
 import LedgerRow from "@/components/ui/LedgerRow";
 import MeterRing from "@/components/ui/MeterRing";
 import PageShell from "@/components/ui/PageShell";
 import StatTile from "@/components/ui/StatTile";
 import StatusPill from "@/components/ui/StatusPill";
-import { getDashboardStats, type DashboardStats } from "@/lib/api";
+import {
+  getAdmissionDashboard,
+  getBBCandidates,
+  getDashboardStats,
+  getEventCollections,
+  getPaymentVerifications,
+  getShopOrders,
+  type DashboardStats,
+  type EventCollectionItem,
+} from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
 import { getDisplayName } from "@/lib/display-name";
 import { normalizeFeeYear } from "@/lib/fee-year";
@@ -33,6 +49,17 @@ type BranchSummary = DashboardStats & {
 };
 
 const DASHBOARD_RETRY_DELAY_MS = 5000;
+
+type OperationsState = {
+  loading: boolean;
+  year: number;
+  eventItems: EventCollectionItem[] | null;
+  eventPendingAmount: number | null;
+  paymentProofs: number | null;
+  admissions: number | null;
+  orders: number | null;
+  blackBeltAttention: number | null;
+};
 
 const num = formatIndianNumber;
 
@@ -75,6 +102,17 @@ function DashboardContent() {
     activeStudents: 0,
     branches: [],
   });
+  const [operations, setOperations] = useState<OperationsState>({
+    loading: true,
+    year: selectedYear,
+    eventItems: null,
+    eventPendingAmount: null,
+    paymentProofs: null,
+    admissions: null,
+    orders: null,
+    blackBeltAttention: null,
+  });
+  const [operationsReloadKey, setOperationsReloadKey] = useState(0);
 
   useEffect(() => {
     if (checking || !user) return;
@@ -126,6 +164,54 @@ function DashboardContent() {
       if (retryTimeoutId) window.clearTimeout(retryTimeoutId);
     };
   }, [checking, selectedMonth, selectedYear, user]);
+
+  /**
+   * Operational queues are sourced only from real backend responses.
+   *
+   * Deliberately omitted because no aggregate backend state exists:
+   * - Recent administrative activity: there is no admin activity-feed API.
+   * - Certificates awaiting issuance: getEventCertificates is per event, so a
+   *   dashboard total would require one request per event.
+   * - Eligibility reviews: only per-event fee preview/sync responses expose
+   *   `needsReview`, and syncing is a write action that must not run here.
+   */
+  useEffect(() => {
+    if (checking || !user) return;
+    let active = true;
+
+    const loadOperations = async () => {
+      const results = await Promise.allSettled([
+        getEventCollections("Overall", selectedYear),
+        getPaymentVerifications("Overall"),
+        getAdmissionDashboard("pending"),
+        getShopOrders(),
+        getBBCandidates(),
+      ]);
+      if (!active) return;
+
+      const [eventResult, proofResult, admissionResult, orderResult, blackBeltResult] = results;
+      setOperations({
+        loading: false,
+        year: selectedYear,
+        eventItems: eventResult.status === "fulfilled" ? eventResult.value.events || [] : null,
+        eventPendingAmount: eventResult.status === "fulfilled"
+          ? Number(eventResult.value.totals?.pending ?? 0)
+          : null,
+        paymentProofs: proofResult.status === "fulfilled" ? proofResult.value.length : null,
+        admissions: admissionResult.status === "fulfilled" ? admissionResult.value.applications.length : null,
+        orders: orderResult.status === "fulfilled" ? countOrdersNeedingAction(orderResult.value) : null,
+        blackBeltAttention: blackBeltResult.status === "fulfilled"
+          ? countBlackBeltAttention(blackBeltResult.value)
+          : null,
+      });
+    };
+
+    void loadOperations();
+
+    return () => {
+      active = false;
+    };
+  }, [checking, selectedYear, user, operationsReloadKey]);
 
   if (checking || !user) {
     return <SkeletonDashboard />;
@@ -234,6 +320,34 @@ function DashboardContent() {
             })}
           </div>
         </section>
+
+        <OperationsSection
+          loading={operations.loading || operations.year !== selectedYear}
+          eventsAvailable={operations.eventItems !== null}
+          tournaments={operations.eventItems ? upcomingEvents(operations.eventItems, "tournament") : []}
+          examinations={operations.eventItems ? upcomingEvents(operations.eventItems, "examination") : []}
+          queue={buildActionQueue({
+            eventItems: operations.eventItems,
+            eventPendingAmount: operations.eventPendingAmount,
+            paymentProofs: operations.paymentProofs,
+            admissions: operations.admissions,
+            orders: operations.orders,
+            blackBeltAttention: operations.blackBeltAttention,
+          })}
+          queueIncomplete={[
+            operations.eventItems,
+            operations.eventPendingAmount,
+            operations.paymentProofs,
+            operations.admissions,
+            operations.orders,
+            operations.blackBeltAttention,
+          ].some((value) => value === null)}
+          year={selectedYear}
+          onRefresh={() => {
+            setOperations((current) => ({ ...current, loading: true }));
+            setOperationsReloadKey((key) => key + 1);
+          }}
+        />
       </PageShell>
     </PageTransition>
   );

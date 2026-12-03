@@ -19,6 +19,7 @@ import SegmentedTabs, { type SegmentOption } from "@/components/ui/SegmentedTabs
 import Sheet from "@/components/ui/Sheet";
 import StatTile from "@/components/ui/StatTile";
 import StatusPill, { type LedgerStatus } from "@/components/ui/StatusPill";
+import { BELT_REGISTRY } from "@/lib/belt-registry";
 import { useFeeTrackAuth } from "@/lib/client-auth";
 import { formatINR } from "@/lib/money";
 import {
@@ -542,8 +543,8 @@ function ApprovalsTab({
                 ) : null}
                 <Field label="Belt">
                   <select name="belt" defaultValue="white">
-                    {["white", "yellow", "orange", "green", "blue", "brown", "black"].map((belt) => (
-                      <option key={belt} value={belt}>{belt}</option>
+                    {BELT_REGISTRY.map((belt) => (
+                      <option key={belt.key} value={belt.key}>{belt.label}</option>
                     ))}
                   </select>
                 </Field>

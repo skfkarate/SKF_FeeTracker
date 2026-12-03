@@ -2445,6 +2445,7 @@ export interface EventResultRecord {
   daysAttended?: number | string;
   specialAward?: string;
   award?: string;
+  recognitionType?: "outstanding-performance" | "technical" | "sportsmanship" | "";
   notes?: string;
 }
 

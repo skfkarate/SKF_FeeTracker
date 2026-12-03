@@ -50,7 +50,7 @@ export async function POST(
     const { id } = await params;
     const incoming = await request.formData();
     const outgoing = new FormData();
-    outgoing.set("staff", JSON.stringify(staff));
+    outgoing.set("staffToken", staff.sessionToken || "");
 
     for (const [key, value] of incoming.entries()) {
       outgoing.set(key, value);

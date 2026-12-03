@@ -34,7 +34,7 @@ export async function POST(request: Request) {
       password,
     });
     const staff = data.staff;
-    if (!staff?.id || !staff.role) {
+    if (!staff?.id || !staff.role || !staff.sessionToken) {
       return Response.json(
         { success: false, error: "Invalid FeeTrack credentials." },
         { status: 401 },
@@ -56,12 +56,12 @@ export async function POST(request: Request) {
       role: staff.role,
     });
   } catch (error) {
+    const message = error instanceof Error ? error.message : "Login failed.";
+    const configurationError =
+      /FEETRACK_SESSION_SECRET|FEETRACK_STAFF_TOKEN_SECRET|not configured/i.test(message);
     return Response.json(
-      {
-        success: false,
-        error: error instanceof Error ? error.message : "Login failed.",
-      },
-      { status: 401 },
+      { success: false, error: message },
+      { status: configurationError ? 503 : 401 },
     );
   }
 }

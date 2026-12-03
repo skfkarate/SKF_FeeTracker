@@ -15,7 +15,7 @@ export async function POST(request: Request) {
     if (!staff) return Response.json({ success: false, error: "FeeTrack session expired. Please sign in again." }, { status: 401 });
     const incoming = await request.formData();
     const outgoing = new FormData();
-    outgoing.set("staff", JSON.stringify(staff));
+    outgoing.set("staffToken", staff.sessionToken || "");
     for (const [key, value] of incoming.entries()) outgoing.set(key, value);
     const response = await fetch(karateBackendUrl("/api/integrations/feetrack/practice-photos/upload"), {
       method: "POST", headers: { "x-feetrack-api-key": apiKey }, cache: "no-store", body: outgoing, signal: AbortSignal.timeout(25_000),
