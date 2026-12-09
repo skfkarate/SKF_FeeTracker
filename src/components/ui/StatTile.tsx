@@ -38,13 +38,15 @@ export default function StatTile({
 
   return (
     <div className={cx("hud-panel flex min-w-[0px] flex-col p-[20px]", className)}>
-      <div className="flex min-w-[0px] items-center gap-[8px] eyebrow text-[color:var(--color-text-faint)]">
+      <div className="flex min-w-[0px] items-start gap-[8px] eyebrow text-[color:var(--color-text-dim)]">
         {icon ? (
-          <span style={iconStyle} className="flex shrink-0 items-center">
+          <span style={iconStyle} className="mt-[1px] flex shrink-0 items-center">
             {icon}
           </span>
         ) : null}
-        <span className="truncate">{label}</span>
+        {/* Labels wrap instead of truncating. At 360 px a truncated
+            "Qualification" or "Current month" removes the meaning of the tile. */}
+        <span className="min-w-0 break-words leading-tight">{label}</span>
       </div>
       <p
         style={valueStyle}
@@ -58,7 +60,9 @@ export default function StatTile({
       >
         {value}
       </p>
-      {hint ? <p className="mt-[8px] text-xs leading-relaxed text-[color:var(--color-text-faint)]">{hint}</p> : null}
+      {/* Secondary text uses the dim token rather than the faintest one so it
+          remains readable on the black base. */}
+      {hint ? <p className="mt-[8px] text-xs leading-relaxed text-[color:var(--color-text-dim)]">{hint}</p> : null}
     </div>
   );
 }

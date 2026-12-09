@@ -46,16 +46,19 @@ export default function HudBar({
         ) : null}
 
         <div className="min-w-[0px] flex-1">
+          <p className="hidden text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--color-text-faint)] sm:block">
+            SKF FeeTrack
+          </p>
           <h1
             title={title}
-            className="font-display text-[clamp(16px,4.5vw,24px)] leading-[1.15] whitespace-normal break-words text-[color:var(--color-text)] sm:text-[28px] sm:leading-[34px]"
+            className="font-display text-[clamp(18px,4.8vw,28px)] leading-[1.12] whitespace-normal break-words text-[color:var(--color-text)]"
           >
             {title}
           </h1>
-          <div className="mt-[4px] flex min-w-[0px] items-center gap-[8px]">
+          <div className="mt-[6px] flex min-w-[0px] flex-wrap items-center gap-[8px]">
             {monthLabel ? (
-              <span className="truncate font-mono text-[10px] uppercase leading-[16px] tracking-[0.16em] text-[color:var(--color-text-faint)]">
-                {monthLabel}
+              <span className="inline-flex min-w-0 items-center rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[10px] py-[5px] font-mono text-[10px] uppercase leading-[16px] tracking-[0.12em] text-[color:var(--color-text-dim)]">
+                <span className="truncate">{monthLabel}</span>
               </span>
             ) : null}
             {branchLabel ? (
@@ -63,14 +66,15 @@ export default function HudBar({
                 <button
                   type="button"
                   onClick={onBranchClick}
-                  className="tap-target inline-flex shrink-0 items-center gap-[6px] rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] text-[12px] leading-[16px] text-[color:var(--color-text)] transition-colors hover:border-[color:var(--color-accent-border)]"
+                  className="tap-target inline-flex shrink-0 items-center gap-[6px] rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-panel)] px-[12px] text-[12px] leading-[16px] text-[color:var(--color-text)] transition-colors hover:border-[color:var(--color-accent-border)] hover:bg-[color:var(--glass-hover)]"
+                  aria-label={`Change branch. Current: ${branchLabel}`}
                 >
-                  {branchLabel}
+                  <span className="max-w-[160px] truncate">{branchLabel}</span>
                   <ChevronDown className="h-[12px] w-[12px]" aria-hidden="true" />
                 </button>
               ) : (
-                <span className="inline-flex shrink-0 items-center rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] py-[6px] text-[12px] leading-[16px] text-[color:var(--color-text-dim)]">
-                  {branchLabel}
+                <span className="inline-flex shrink-0 items-center rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-panel)] px-[12px] py-[6px] text-[12px] leading-[16px] text-[color:var(--color-text-dim)]">
+                  <span className="max-w-[160px] truncate">{branchLabel}</span>
                 </span>
               )
             ) : null}

@@ -33,7 +33,7 @@ export async function GET(request: Request) {
     }
 
     const backendUrl = karateBackendUrl("/api/integrations/feetrack/practice-photos/preview");
-    backendUrl.search = new URLSearchParams({ path, staff: JSON.stringify(staff) }).toString();
+    backendUrl.search = new URLSearchParams({ path, staffToken: staff.sessionToken || "" }).toString();
 
     const upstream = await fetch(backendUrl, {
       headers: { "x-feetrack-api-key": apiKey },

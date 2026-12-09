@@ -67,7 +67,7 @@ export default function LoginPage() {
       <div className="w-full max-w-[340px] z-10">
 
         {/* Header */}
-        <div className="mb-[40px] flex flex-col items-center text-center animate-fade-in">
+        <div className="mb-[32px] flex flex-col items-center text-center animate-fade-in">
           <div className="select-none">
             <div className="font-display bg-gradient-to-r from-[var(--accent-text)] to-[var(--accent-2)] bg-clip-text text-[64px] leading-[62px] font-bold tracking-[-0.05em] text-transparent">
               SKF
@@ -77,16 +77,19 @@ export default function LoginPage() {
             </div>
             <div className="mx-auto mt-[20px] h-px w-[88px] bg-gradient-to-r from-transparent via-[var(--accent-text)] to-transparent" />
           </div>
-          <h1 className="font-display mt-[20px] text-[20px] leading-[26px] font-semibold text-[color:var(--color-text)]">
-            FeeTrack Treasury
+          <p className="page-kicker mt-[24px]">Operations workspace</p>
+          <h1 className="font-display mt-[10px] text-[24px] leading-[30px] font-semibold text-[color:var(--color-text)]">
+            FeeTrack sign in
           </h1>
-          <p className="mt-[4px] text-sm text-[color:var(--color-text-dim)]">Sign in to manage operations</p>
+          <p className="mt-[8px] max-w-[30ch] text-sm leading-6 text-[color:var(--color-text-dim)]">
+            Sign in to manage students, fees, events, examinations and approvals.
+          </p>
         </div>
 
         {/* Login Form */}
-        <form onSubmit={handleLogin} className="space-y-[16px] animate-slide-up delay-100">
+        <form onSubmit={handleLogin} className="section-card space-y-[16px] p-[20px] animate-slide-up delay-100 sm:p-[24px]">
           <div>
-            <label htmlFor="feetrack-username" className="block text-xs font-medium text-[color:var(--color-text-dim)] mb-[8px] uppercase tracking-widest text-center">
+            <label htmlFor="feetrack-username" className="field-label">
               Username
             </label>
             <input
@@ -94,16 +97,17 @@ export default function LoginPage() {
               type="text"
               value={username}
               onChange={(e) => { setUsername(e.target.value); setError(""); }}
-              placeholder=""
-              className="input-minimal text-center font-sans text-lg"
+              placeholder="Enter your username"
+              className="input-minimal font-sans"
               style={{ fontSize: 16 }}
               autoCapitalize="none"
               autoComplete="username"
+              spellCheck={false}
               autoFocus
             />
           </div>
           <div>
-            <label htmlFor="feetrack-password" className="block text-xs font-medium text-[color:var(--color-text-dim)] mb-[8px] uppercase tracking-widest text-center">
+            <label htmlFor="feetrack-password" className="field-label">
               Password
             </label>
             <input
@@ -111,33 +115,34 @@ export default function LoginPage() {
               type="password"
               value={password}
               onChange={(e) => { setPassword(e.target.value); setError(""); }}
-              placeholder=""
-              className="input-minimal text-center font-sans text-lg"
+              placeholder="Enter your password"
+              className="input-minimal font-sans"
               style={{ fontSize: 16 }}
               autoComplete="current-password"
             />
           </div>
 
           {error && (
-            <div className="pt-[8px]">
-              <p className="text-[color:var(--color-text-dim)] text-xs text-center">{error}</p>
+            <div className="inline-notice inline-notice--error" role="alert" aria-live="polite">
+              <p>{error}</p>
             </div>
           )}
 
-          <div className="pt-[16px]">
+          <div className="pt-[8px]">
             <button
               type="submit"
               disabled={loading || !username.trim() || !password}
               className="btn-primary w-full flex items-center justify-center gap-[8px]"
             >
-              {loading ? <Loader2 className="w-[16px] h-[16px] animate-spin" /> : "Access Treasury"}
+              {loading ? <Loader2 className="w-[16px] h-[16px] animate-spin" /> : "Sign in"}
             </button>
+            <p className="field-hint text-center">Use your assigned SKF FeeTrack account.</p>
           </div>
         </form>
 
-        <div className="mt-[48px] text-center animate-fade-in delay-300">
-          <p className="text-[12px] uppercase tracking-widest text-[color:var(--color-text-faint)]">
-            Internal Secure System
+        <div className="mt-[24px] text-center animate-fade-in delay-300">
+          <p className="text-[12px] leading-6 text-[color:var(--color-text-faint)]">
+            Authorized staff access only. Activity is handled through the secure SKF operations system.
           </p>
         </div>
 

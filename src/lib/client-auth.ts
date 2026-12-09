@@ -11,6 +11,21 @@ type SessionResponse = {
   authenticated?: boolean;
   user?: string;
   role?: string;
+  branchScope?: string;
+  capabilities?: {
+    canEditStudentProfile?: boolean;
+    canReadStudentFinance?: boolean;
+  };
+};
+
+export type FeeTrackSession = {
+  user: string;
+  role: string;
+  branchScope: string;
+  capabilities: {
+    canEditStudentProfile: boolean;
+    canReadStudentFinance: boolean;
+  };
 };
 
 function canUseStorage() {
@@ -44,7 +59,7 @@ export function getStoredFeeTrackUser() {
   return storedUser;
 }
 
-export async function fetchFeeTrackSession() {
+export async function fetchFeeTrackSession(): Promise<FeeTrackSession | null> {
   try {
     const response = await fetch("/api/feetrack/auth/session", {
       cache: "no-store",
@@ -65,6 +80,11 @@ export async function fetchFeeTrackSession() {
     return {
       user: String(data.user).toLowerCase(),
       role: data.role || "",
+      branchScope: data.branchScope || "all",
+      capabilities: {
+        canEditStudentProfile: data.capabilities?.canEditStudentProfile === true,
+        canReadStudentFinance: data.capabilities?.canReadStudentFinance !== false,
+      },
     };
   } catch {
     clearFeeTrackSessionStorage();
@@ -75,6 +95,12 @@ export async function fetchFeeTrackSession() {
 export function useFeeTrackAuth() {
   const router = useRouter();
   const [user, setUser] = useState<string | null>(() => getStoredFeeTrackUser());
+  const [role, setRole] = useState<string>("");
+  const [branchScope, setBranchScope] = useState<string>("all");
+  const [capabilities, setCapabilities] = useState<FeeTrackSession["capabilities"]>({
+    canEditStudentProfile: false,
+    canReadStudentFinance: true,
+  });
   const [checking, setChecking] = useState(true);
 
   useEffect(() => {
@@ -92,6 +118,9 @@ export function useFeeTrackAuth() {
       }
 
       setUser(session.user);
+      setRole(session.role);
+      setBranchScope(session.branchScope);
+      setCapabilities(session.capabilities);
       setChecking(false);
     }
 
@@ -102,5 +131,5 @@ export function useFeeTrackAuth() {
     };
   }, [router]);
 
-  return { user, checking };
+  return { user, role, branchScope, capabilities, checking };
 }

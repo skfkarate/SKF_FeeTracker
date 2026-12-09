@@ -46,6 +46,17 @@ import Sheet from "@/components/ui/Sheet";
 import StatTile from "@/components/ui/StatTile";
 import StatusPill, { type LedgerStatus } from "@/components/ui/StatusPill";
 import {
+  KYU_EXAM_BELTS,
+  beltLabel,
+  nextBeltKey,
+  requiresBlackBeltProgramme,
+  resolveBelt,
+} from "@/lib/belt-registry";
+import {
+  beltExamFeeDescription,
+  beltExamSyncConfirmation,
+} from "@/lib/exam-policy";
+import {
   addEventDeposit,
   addEventExpense,
   assignEventStudent,
@@ -123,17 +134,6 @@ const EVENT_STATUSES = [
   { value: "upcoming", label: "Upcoming" },
   { value: "ongoing", label: "Ongoing" },
   { value: "completed", label: "Completed" },
-];
-
-const BELTS = ["white", "yellow", "orange", "green", "blue", "brown", "black"];
-const BELT_OPTIONS = [
-  { value: "white", label: "White Belt" },
-  { value: "yellow", label: "Yellow Belt" },
-  { value: "orange", label: "Orange Belt" },
-  { value: "green", label: "Green Belt" },
-  { value: "blue", label: "Blue Belt" },
-  { value: "brown", label: "Brown Belt" },
-  { value: "black", label: "Black Belt" },
 ];
 
 const UNIFIED_BELT_PRICES = {
@@ -271,16 +271,8 @@ function isTournament(type?: string) {
   return String(type || "").toLowerCase() === "tournament";
 }
 
-function normalizeBeltValue(value?: string | null) {
-  const normalized = String(value || "").toLowerCase();
-  return BELTS.find((belt) => normalized.includes(belt)) || "";
-}
-
 function nextBeltValue(value?: string | null) {
-  const current = normalizeBeltValue(value);
-  const index = BELTS.indexOf(current);
-  if (index < 0) return "";
-  return BELTS[Math.min(index + 1, BELTS.length - 1)] || "";
+  return nextBeltKey(value);
 }
 
 function defaultConfig(event: EventCollectionItem, feeYear = getCurrentFeeYear()): EventFeeConfig {
@@ -366,7 +358,17 @@ function defaultResult(participant: EventCollectionItem["event"]["participants"]
   }
 
   if (isBeltEvent(type)) {
-    const nextBelt = nextBeltValue(participant.belt);
+    const resolvedCurrent = resolveBelt(participant.belt);
+    const blackBeltPath = requiresBlackBeltProgramme(participant.belt);
+    const nextBelt = blackBeltPath ? "" : nextBeltValue(participant.belt);
+    const registrationNote =
+      resolvedCurrent.state === "ambiguous"
+        ? `Current belt "${resolvedCurrent.raw}" is ambiguous. Resolve it to a specific grade before recording a promotion.`
+        : resolvedCurrent.state === "unknown" && participant.belt
+          ? `Current belt "${participant.belt}" is not in the canonical registry. Resolve it before recording a promotion.`
+          : blackBeltPath
+            ? "Brown I promotion is handled only through the authorized Black Belt programme."
+            : "";
     return {
       ...base,
       result: "pass",
@@ -375,6 +377,7 @@ function defaultResult(participant: EventCollectionItem["event"]["participants"]
       examiner: "",
       grade: "",
       score: "",
+      notes: registrationNote,
     };
   }
 
@@ -822,7 +825,7 @@ export default function EventCollectionsPage() {
     setConfirmState({
       open: true,
       title: "Sync Eligible Students",
-      message: "Sync eligible students for this belt examination using the event date, branch, active billing status, six-month rule, break history, and black-belt exclusion?",
+      message: beltExamSyncConfirmation(),
       onConfirm: async () => {
         setAssignmentBusyId("__belt_exam_sync__");
         setError("");
@@ -1884,7 +1887,7 @@ function FeesStep(props: {
 
         {isBeltFee && (
           <div className="rounded-xl border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[12px] text-xs leading-5 text-[color:var(--color-text)]">
-            Grading fees are collected per student and settled as a batch. The total expected collection minus total event expenses becomes the grading savings. Savings are tracked per event and settle to the branch ledger. Eligible students must be active, have completed 5+ months by the exam date, and have no billing break. Belt examination payments do not generate receipts.
+            {beltExamFeeDescription()}
           </div>
         )}
 
@@ -2073,9 +2076,9 @@ function ResultsStep({
             <div className="mb-[16px] flex flex-col gap-[8px] md:flex-row md:items-start md:justify-between">
               <div className="min-w-[0px]">
                 <p className="truncate text-sm font-semibold text-[color:var(--color-text)]">{result.athleteName || result.skfId}</p>
-                <p className="text-[10px] uppercase tracking-wider text-[color:var(--color-text-dim)]">{result.skfId} • {result.branchName || "SKF"} • {result.belt || "Belt not set"}</p>
+                <p className="text-[10px] uppercase tracking-wider text-[color:var(--color-text-dim)]">{result.skfId} • {result.branchName || "SKF"} • {result.belt ? beltLabel(result.belt) : "Belt not set"}</p>
               </div>
-              <button type="button" onClick={() => updateResult(index, { specialAward: "Best Performer", award: "Best Performer" })} className="rounded-lg border border-[color:var(--color-accent-border)] bg-[color:var(--color-well)] px-[12px] py-[8px] text-xs text-[color:var(--color-text)] hover:bg-[color:var(--color-well)]">
+              <button type="button" onClick={() => updateResult(index, { specialAward: "Best Performer", award: "Best Performer", recognitionType: "outstanding-performance" })} className="rounded-lg border border-[color:var(--color-accent-border)] bg-[color:var(--color-well)] px-[12px] py-[8px] text-xs text-[color:var(--color-text)] hover:bg-[color:var(--color-well)]">
                 Mark Best Performer
               </button>
             </div>
@@ -2132,7 +2135,7 @@ function ResultsStep({
                 <Field label="Going to belt">
                   <select value={String(result.beltAwarded || "")} onChange={(e) => updateResult(index, { beltAwarded: e.target.value, promotion: e.target.value })} className={baseInputClass()}>
                     <option value="">Select promoted belt</option>
-                    {BELT_OPTIONS.map((belt) => <option key={belt.value} value={belt.value}>{belt.label}</option>)}
+                    {KYU_EXAM_BELTS.map((belt) => <option key={belt.key} value={belt.key}>{belt.label}</option>)}
                   </select>
                 </Field>
                 <Field label="Promotion">
@@ -2167,9 +2170,21 @@ function ResultsStep({
               </div>
             )}
 
-            <div className="mt-[12px] grid grid-cols-1 gap-[12px] md:grid-cols-2">
+            <div className="mt-[12px] grid grid-cols-1 gap-[12px] md:grid-cols-3">
               <Field label="Recognition">
                 <input value={String(result.specialAward || "")} onChange={(e) => updateResult(index, { specialAward: e.target.value, award: e.target.value })} placeholder="Best Performer, Outstanding Work..." className={baseInputClass()} />
+              </Field>
+              <Field label="Recognition type">
+                <select
+                  value={String(result.recognitionType || "")}
+                  onChange={(e) => updateResult(index, { recognitionType: e.target.value as EventResultRecord["recognitionType"] })}
+                  className={baseInputClass()}
+                >
+                  <option value="">Not classified</option>
+                  <option value="outstanding-performance">Outstanding performance</option>
+                  <option value="technical">Technical excellence</option>
+                  <option value="sportsmanship">Sportsmanship</option>
+                </select>
               </Field>
               <Field label="Notes">
                 <input value={String(result.notes || "")} onChange={(e) => updateResult(index, { notes: e.target.value })} className={baseInputClass()} />

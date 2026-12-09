@@ -6,6 +6,12 @@ export type FeeTrackStaff = {
   name: string;
   role: string;
   branchScope?: string;
+  /**
+   * Backend-issued, signed identity token. The FeeTrack cookie is only a local
+   * cache of this token; SKF-Karate re-verifies it and reloads the staff
+   * account on every backend request.
+   */
+  sessionToken?: string;
 };
 
 export const FEETRACK_SESSION_COOKIE = "skf_feetrack_session";
@@ -29,9 +35,12 @@ function fromBase64url(input: string) {
 }
 
 function sessionSecret() {
-  const secret = process.env.FEETRACK_SESSION_SECRET || process.env.FEETRACK_API_KEY;
+  // The local session cookie is signed with its own secret. Reusing the
+  // integration API key would couple unrelated rotations and let a leaked API
+  // key forge local sessions, so a missing secret fails closed.
+  const secret = process.env.FEETRACK_SESSION_SECRET;
   if (!secret) {
-    throw new Error("FEETRACK_SESSION_SECRET or FEETRACK_API_KEY is required.");
+    throw new Error("FEETRACK_SESSION_SECRET is required to sign FeeTrack sessions.");
   }
   return secret;
 }
@@ -58,7 +67,14 @@ export function readFeeTrackSession(value?: string | null): FeeTrackStaff | null
   const [payload, signature] = value.split(".");
   if (!payload || !signature) return null;
 
-  const expected = sign(payload);
+  let expected: string;
+  try {
+    expected = sign(payload);
+  } catch {
+    // Missing signing configuration fails closed instead of throwing on every
+    // request; no session is trusted until the deployment is configured.
+    return null;
+  }
   const actualBuffer = Buffer.from(signature);
   const expectedBuffer = Buffer.from(expected);
   if (
@@ -70,7 +86,9 @@ export function readFeeTrackSession(value?: string | null): FeeTrackStaff | null
 
   try {
     const parsed = JSON.parse(fromBase64url(payload).toString("utf8")) as SessionPayload;
-    if (!parsed.staff?.id || !parsed.staff.role || parsed.exp < Date.now()) return null;
+    if (!parsed.staff?.id || !parsed.staff.role || !parsed.staff.sessionToken || parsed.exp < Date.now()) {
+      return null;
+    }
     return parsed.staff;
   } catch {
     return null;

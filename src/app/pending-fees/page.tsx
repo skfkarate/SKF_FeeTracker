@@ -13,6 +13,7 @@ import {
   Phone,
   RefreshCw,
   Search,
+  UserRound,
 } from "lucide-react";
 
 import { EmptyState } from "@/components/common/EmptyState";
@@ -541,6 +542,13 @@ function PendingFeesContent() {
               >
                 <ArrowRight className="h-[16px] w-[16px]" />
                 Profile
+              </Link>
+              <Link
+                href={`/student-workspace/${encodeURIComponent(previewStudent.id)}`}
+                className="tap-target inline-flex items-center gap-[8px] rounded-[var(--radius-row)] border border-[color:var(--color-accent-border)] bg-[color:var(--color-glass-strong)] px-[12px] text-xs font-semibold text-[color:var(--accent-text)]"
+              >
+                <UserRound className="h-[16px] w-[16px]" />
+                Workspace
               </Link>
             </div>
 

@@ -23,7 +23,11 @@ export async function GET(
     if (!response.ok) {
       return Response.json(
         { success: false, error: `Profile photo unavailable (${response.status}).` },
-        { status: response.status },
+        {
+          status: response.status,
+          // Never let a hidden/inactive athlete's 404 become cacheable.
+          headers: { "Cache-Control": "no-store" },
+        },
       );
     }
 
@@ -31,8 +35,11 @@ export async function GET(
     return new Response(body, {
       status: 200,
       headers: {
-        "Cache-Control": "public, max-age=3600",
+        // Forward the backend's public/private cache decision instead of
+        // overriding it with a longer TTL that could outlive a visibility change.
+        "Cache-Control": response.headers.get("Cache-Control") || "public, max-age=60, must-revalidate",
         "Content-Type": response.headers.get("Content-Type") || "image/png",
+        "X-Content-Type-Options": "nosniff",
       },
     });
   } catch (error) {
@@ -41,7 +48,7 @@ export async function GET(
         success: false,
         error: error instanceof Error ? error.message : "Profile photo unavailable.",
       },
-      { status: 500 },
+      { status: 500, headers: { "Cache-Control": "no-store" } },
     );
   }
 }

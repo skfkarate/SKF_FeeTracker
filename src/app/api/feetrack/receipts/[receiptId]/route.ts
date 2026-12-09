@@ -33,7 +33,7 @@ export async function GET(
     const response = await fetch(backendReceiptUrl(receiptId), {
       headers: {
         "x-feetrack-api-key": process.env.FEETRACK_API_KEY || "",
-        "x-feetrack-staff": Buffer.from(JSON.stringify(staff)).toString("base64url"),
+        "x-feetrack-staff-token": staff.sessionToken || "",
       },
       cache: "no-store",
     });

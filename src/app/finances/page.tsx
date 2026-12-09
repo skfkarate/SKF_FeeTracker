@@ -89,12 +89,14 @@ function ledgerStatus(status: FinanceLedgerRow["status"]): LedgerStatus {
 }
 
 function toneClass(tone: "green" | "amber" | "blue" | "red" | "purple" | "white") {
+  // Keep the semantic colour so Paid/Pending/Expense/Income are visually
+  // distinguishable instead of collapsing to one dim tone.
   const map = {
-    green: "text-[color:var(--color-text-dim)]",
-    amber: "text-[color:var(--color-text-dim)]",
-    blue: "text-[color:var(--color-text-dim)]",
-    red: "text-[color:var(--color-text-dim)]",
-    purple: "text-[color:var(--color-text-dim)]",
+    green: "text-[color:var(--status-paid-text)]",
+    amber: "text-[color:var(--status-pending-text)]",
+    blue: "text-[color:var(--status-partial-text)]",
+    red: "text-[color:var(--status-overdue-text)]",
+    purple: "text-[color:var(--accent-text)]",
     white: "text-[color:var(--color-text)]",
   };
   return map[tone];
@@ -123,17 +125,19 @@ function MetricCard({
       onClick={onClick}
       aria-pressed={Boolean(active)}
       className={`tap-target min-h-[44px] glass-card p-[16px] text-left relative overflow-hidden transition-all ${
-        active ? "border-[color:var(--color-hairline)] bg-[color:var(--color-accent-dim)]" : "hover:border-[color:var(--color-hairline)]"
+        active
+          ? "border-[color:var(--color-accent-border)] bg-[color:var(--color-accent-dim)]"
+          : "hover:border-[color:var(--color-hairline)]"
       }`}
     >
       <Icon className={`absolute right-[12px] top-[12px] w-[40px] h-[40px] opacity-10 ${toneClass(tone)}`} />
-      <p className="text-xs uppercase tracking-wider text-[var(--text-muted)] mb-[4px]">
+      <p className="text-xs uppercase tracking-wider text-[color:var(--color-text-dim)] mb-[4px]">
         {label}
       </p>
-      <p className={`font-sans text-xl ${toneClass(tone)}`}>
+      <p className={`numeric text-xl ${toneClass(tone)}`}>
         {value}
       </p>
-      <p className="text-[10px] text-[var(--text-muted)] mt-[4px]">{note}</p>
+      <p className="text-[10px] text-[color:var(--color-text-dim)] mt-[4px]">{note}</p>
     </button>
   );
 }

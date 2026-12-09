@@ -134,6 +134,11 @@
   --color-accent-dim: rgba(255, 255, 255, 0.06);
   --color-accent-border: var(--border-strong);
   --color-glass-hover: var(--glass-hover);
+  --color-glass: var(--surface-glass);
+  --color-glass-strong: var(--glass-strong);
+  --color-danger: var(--status-overdue-solid);
+  --color-danger-dim: var(--status-overdue-fill);
+  --color-danger-border: var(--status-overdue-outline);
   --color-paid: var(--status-paid-solid);
   --color-paid-dim: var(--status-paid-fill);
   --color-paid-border: var(--status-paid-outline);
@@ -334,6 +339,25 @@ textarea {
   transition: border-color var(--motion-mid) var(--ease-out-circ), background var(--motion-mid) var(--ease-out-circ), box-shadow var(--motion-mid) var(--ease-out-circ);
 }
 
+/* Historical alias used by several pages (finances, referrals). Keep it
+   visually identical to card-panel/hud-panel so a missing class definition
+   cannot silently strip the surface from those screens. */
+.glass-card {
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
+  transition:
+    border-color var(--motion-mid) var(--ease-out-circ),
+    background var(--motion-mid) var(--ease-out-circ),
+    box-shadow var(--motion-mid) var(--ease-out-circ);
+}
+
+.glass-card:hover {
+  border-color: var(--border-strong);
+  background: #141414;
+}
+
 .card-panel:hover {
   border-color: var(--border-strong);
   background: #141414;
@@ -525,10 +549,14 @@ textarea {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-input);
   color: var(--text-primary);
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   padding: 0.75rem 1rem;
   outline: none;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.input-minimal:hover:not(:focus):not(:disabled) {
+  border-color: rgba(255,255,255,0.18);
 }
 
 .input-minimal:focus {
@@ -540,6 +568,44 @@ textarea {
   color: var(--text-tertiary);
 }
 
+.input-minimal:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+select.input-minimal {
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-muted) 50%), linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
+  background-position: calc(100% - 18px) calc(50% - 2px), calc(100% - 12px) calc(50% - 2px);
+  background-size: 6px 6px, 6px 6px;
+  background-repeat: no-repeat;
+  padding-right: 2.5rem;
+}
+
+.field-label {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 0.5rem;
+}
+
+.field-hint {
+  margin-top: 0.4rem;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.field-error {
+  margin-top: 0.4rem;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: #fca5a5;
+}
+
 .btn-primary,
 .btn-ghost {
   min-height: 44px;
@@ -547,7 +613,7 @@ textarea {
   font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
-  transition: opacity 0.2s ease, border-color 0.2s ease, background 0.2s ease, color 0.2s ease, transform 0.2s var(--ease-out-circ);
+  transition: opacity 0.2s ease, border-color 0.2s ease, background 0.2s ease, color 0.2s ease, transform 0.2s var(--ease-out-circ), box-shadow 0.2s ease;
 }
 
 .btn-primary {
@@ -586,6 +652,144 @@ textarea {
   border-color: var(--border-strong);
   background: rgba(255, 255, 255, 0.07);
   color: var(--text-primary);
+}
+
+.btn-ghost:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.page-kicker {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.page-title {
+  font-family: var(--font-space), sans-serif;
+  font-size: clamp(1.5rem, 1.2rem + 1vw, 2.1rem);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+
+.page-subtitle {
+  margin-top: 0.5rem;
+  max-width: 62ch;
+  font-size: 0.92rem;
+  line-height: 1.7;
+  color: var(--text-secondary);
+}
+
+.section-card {
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
+}
+
+.section-card__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.1rem 1.25rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.section-card__title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.section-card__meta {
+  margin-top: 0.25rem;
+  font-size: 0.78rem;
+  line-height: 1.6;
+  color: var(--text-muted);
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.data-table {
+  width: 100%;
+  min-width: 680px;
+  border-collapse: collapse;
+}
+
+.data-table th,
+.data-table td {
+  padding: 0.9rem 1rem;
+  text-align: left;
+  vertical-align: middle;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+
+.data-table th {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  background: rgba(255,255,255,0.02);
+  white-space: nowrap;
+}
+
+.data-table tbody tr:hover td {
+  background: rgba(255,255,255,0.02);
+}
+
+.data-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.toolbar > * {
+  min-width: 0;
+}
+
+.inline-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255,255,255,0.03);
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+  line-height: 1.6;
+}
+
+.inline-notice--error {
+  border-color: rgba(239,68,68,0.22);
+  background: rgba(239,68,68,0.08);
+  color: #fecaca;
+}
+
+.inline-notice--warning {
+  border-color: rgba(245,158,11,0.22);
+  background: rgba(245,158,11,0.08);
+  color: #fde68a;
+}
+
+.inline-notice--success {
+  border-color: rgba(16,185,129,0.22);
+  background: rgba(16,185,129,0.08);
+  color: #bbf7d0;
 }
 
 /* Payment status badges only */

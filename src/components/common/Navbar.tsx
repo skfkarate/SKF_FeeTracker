@@ -28,30 +28,36 @@ export default function Navbar({
             <Link
               href="/dashboard"
               aria-label="Back to dashboard"
-              className="tap-target grid shrink-0 place-items-center rounded-full text-[color:var(--text-secondary)] transition-colors hover:bg-[color:var(--glass-hover)] hover:text-[color:var(--text-primary)]"
+              className="tap-target grid shrink-0 place-items-center rounded-full border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] text-[color:var(--text-secondary)] transition-colors hover:border-[color:var(--color-accent-border)] hover:text-[color:var(--text-primary)]"
             >
               <ArrowLeft className="h-[16px] w-[16px]" aria-hidden="true" />
             </Link>
           ) : (
-            <Link href="/dashboard" className="flex min-h-[44px] items-center gap-[12px]" aria-label="SKF dashboard">
+            <Link href="/dashboard" className="flex min-h-[44px] min-w-0 items-center gap-[12px]" aria-label="SKF FeeTrack dashboard">
               <Image
                 src="/logo.png"
                 alt="SKF"
-                width={24}
-                height={24}
+                width={28}
+                height={28}
                 priority
-                className="rounded-full grayscale opacity-80 transition-all hover:grayscale-0 hover:opacity-100"
+                className="rounded-full border border-[color:var(--color-hairline)] opacity-90"
               />
-              <span className="font-display text-sm font-semibold tracking-[0.12em] text-[color:var(--text-secondary)]">
-                SKF<span className="text-[color:var(--text-tertiary)]">.</span>
+              <span className="min-w-0">
+                <span className="font-display block text-[13px] font-semibold tracking-[0.14em] text-[color:var(--text-primary)]">
+                  SKF <span className="text-[color:var(--text-muted)]">FEETRACK</span>
+                </span>
+                <span className="hidden text-[11px] text-[color:var(--text-muted)] sm:block">Operations workspace</span>
               </span>
             </Link>
           )}
 
           {title ? (
             <>
-              <div className="hidden h-[16px] w-px bg-[color:var(--color-hairline-strong)] sm:block" aria-hidden="true" />
-              <h1 className="hidden truncate text-sm font-medium text-[color:var(--color-text-dim)] sm:block">{title}</h1>
+              <div className="hidden h-[20px] w-px bg-[color:var(--color-hairline-strong)] sm:block" aria-hidden="true" />
+              <div className="min-w-0 hidden sm:block">
+                <p className="truncate text-[11px] font-semibold uppercase tracking-[0.12em] text-[color:var(--text-muted)]">Current page</p>
+                <h1 className="truncate text-sm font-medium text-[color:var(--color-text)]">{title}</h1>
+              </div>
             </>
           ) : null}
         </div>

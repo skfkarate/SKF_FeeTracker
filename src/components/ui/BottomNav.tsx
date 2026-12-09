@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { MoreHorizontal } from "lucide-react";
 
 import { cx } from "@/lib/cx";
-import { MORE_TILES, PRIMARY_TILES } from "@/lib/navigation";
+import { DESTINATION_GROUPS, MORE_TILES, PRIMARY_TILES } from "@/lib/navigation";
 import type { NavigationTile } from "@/lib/navigation";
 import Sheet from "./Sheet";
 
@@ -15,14 +15,19 @@ function isActivePath(pathname: string | null, paths: string[]) {
   return paths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
 }
 
+function isActiveTile(pathname: string | null, tile: NavigationTile) {
+  // An empty match list opts a shared route out of active highlighting.
+  return isActivePath(pathname, tile.match ?? [tile.href]);
+}
+
 export default function BottomNav() {
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
-  const moreActive = MORE_TILES.some((item) => isActivePath(pathname, [item.href]));
+  const moreActive = MORE_TILES.some((item) => isActiveTile(pathname, item));
 
   const renderPrimary = (tab: NavigationTile, compact: boolean) => {
     const Icon = tab.icon;
-    const active = isActivePath(pathname, tab.match || [tab.href]);
+    const active = isActiveTile(pathname, tab);
     return (
       <Link
         key={tab.key}
@@ -74,7 +79,7 @@ export default function BottomNav() {
         aria-label="Primary navigation"
         className="safe-bottom fixed inset-x-[0px] bottom-[0px] z-40 border-t border-[color:var(--color-hairline)] bg-[color:var(--header-bg)] backdrop-blur-xl md:hidden"
       >
-        <div className="mx-auto grid max-w-3xl grid-cols-5">
+        <div className="mx-auto grid max-w-3xl grid-cols-5 px-[8px]">
           {PRIMARY_TILES.map((tab) => renderPrimary(tab, false))}
           {renderMore(false)}
         </div>
@@ -89,32 +94,44 @@ export default function BottomNav() {
       </nav>
 
       <Sheet open={moreOpen} title="More destinations" onClose={() => setMoreOpen(false)}>
-        <div className="grid gap-[8px]">
-          {MORE_TILES.map((item) => {
-            const Icon = item.icon;
-            const active = isActivePath(pathname, [item.href]);
+        <div className="space-y-[16px]">
+          {DESTINATION_GROUPS.map((group) => {
+            const tiles = group.tiles.filter((tile) => tile.more);
+            if (!tiles.length) return null;
+
             return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setMoreOpen(false)}
-                className={cx(
-                  "hud-row flex min-h-[64px] items-center gap-[12px] px-[16px] text-left transition-colors hover:bg-[color:var(--glass-hover)]",
-                  active && "border-[color:var(--border-strong)] bg-[color:var(--glass-hover)]",
-                )}
-              >
-                <Icon
-                  className={cx(
-                    "h-[20px] w-[20px] shrink-0",
-                    active ? "text-[color:var(--text-primary)]" : "text-[color:var(--text-secondary)]",
-                  )}
-                  aria-hidden="true"
-                />
-                <span className="min-w-[0px] flex-1">
-                  <span className="block truncate text-sm font-semibold text-[color:var(--text-primary)]">{item.label}</span>
-                  <span className="mt-[2px] block truncate text-xs text-[color:var(--text-muted)]">{item.description}</span>
-                </span>
-              </Link>
+              <section key={group.title} aria-label={group.title}>
+                <p className="eyebrow mb-[8px] px-[4px] text-[color:var(--color-text-faint)]">{group.title}</p>
+                <div className="grid gap-[8px]">
+                  {tiles.map((item) => {
+                    const Icon = item.icon;
+                    const active = isActiveTile(pathname, item);
+                    return (
+                      <Link
+                        key={item.key}
+                        href={item.href}
+                        onClick={() => setMoreOpen(false)}
+                        className={cx(
+                          "hud-row flex min-h-[64px] items-center gap-[12px] px-[16px] text-left transition-colors hover:bg-[color:var(--glass-hover)]",
+                          active && "border-[color:var(--border-strong)] bg-[color:var(--glass-hover)]",
+                        )}
+                      >
+                        <Icon
+                          className={cx(
+                            "h-[20px] w-[20px] shrink-0",
+                            active ? "text-[color:var(--text-primary)]" : "text-[color:var(--text-secondary)]",
+                          )}
+                          aria-hidden="true"
+                        />
+                        <span className="min-w-[0px] flex-1">
+                          <span className="block truncate text-sm font-semibold text-[color:var(--text-primary)]">{item.label}</span>
+                          <span className="mt-[2px] block truncate text-xs text-[color:var(--text-muted)]">{item.description}</span>
+                        </span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </section>
             );
           })}
         </div>

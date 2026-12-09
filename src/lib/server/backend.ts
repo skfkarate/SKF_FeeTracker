@@ -114,6 +114,13 @@ export async function callKarateBackend<T>(
     (heavyActions.has(payload.action) ? HEAVY_BACKEND_TIMEOUT_MS : BACKEND_TIMEOUT_MS);
   let response: Response;
 
+  // Never forward the caller's staff object: it is only a local cache. Send the
+  // backend-issued signed token so SKF-Karate can verify identity itself.
+  const { staff, ...rest } = payload;
+  const outgoing = staff?.sessionToken
+    ? { ...rest, staffToken: staff.sessionToken }
+    : rest;
+
   try {
     response = await fetch(url, {
       method: "POST",
@@ -123,7 +130,7 @@ export async function callKarateBackend<T>(
       },
       cache: "no-store",
       signal: AbortSignal.timeout(timeoutMs),
-      body: JSON.stringify(payload),
+      body: JSON.stringify(outgoing),
     });
   } catch (error) {
     const name = error instanceof Error ? error.name : "";
@@ -140,7 +147,10 @@ export async function callKarateBackend<T>(
 
   const data = await response.json().catch(() => null);
   if (!response.ok || !data?.success) {
-    if (response.status === 404) {
+    // A 404 with a structured rejection body is a domain answer ("student not
+    // found"), not a misconfigured backend URL. Only an unstructured 404 means
+    // the integration endpoint itself is missing.
+    if (response.status === 404 && data?.success !== false) {
       throw new Error(
         `FeeTrack backend endpoint was not found at ${url.origin}. Set FEETRACK_BACKEND_URL to the SKF-Karate app, not the FeeTrack app.`,
       );
