@@ -1,22 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   ArrowRight,
   BarChart3,
   Calculator,
-  CheckCircle2,
-  Clock,
   Gift,
   Package,
   PiggyBank,
   RefreshCw,
-  Shirt,
-  Ticket,
   Wallet,
   Plus,
+  Search,
+  HandCoins,
 } from "lucide-react";
 
 import {
@@ -25,21 +24,19 @@ import {
   getFinanceCommandCenter,
 } from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
-import { normalizeFeeStatus } from "@/lib/fee-status";
-import { getCurrentFeeYear } from "@/lib/fee-year";
+import { isPendingMonthStatus, normalizeFeeStatus } from "@/lib/fee-status";
+import { normalizeFeeMonth, normalizeFeeYear } from "@/lib/fee-year";
+import { feeRosterBranch, feeRosterHref, isGlobalBranchScope } from "@/lib/fee-roster-link";
+import { canWriteFinance } from "@/lib/navigation";
 
-import GlobalSearch from "@/components/common/GlobalSearch";
 import FeeYearSelector from "@/components/common/FeeYearSelector";
 import MonthSelector from "@/components/common/MonthSelector";
-import AccountMenu from "@/components/common/AccountMenu";
 import NotificationBell from "@/components/common/NotificationBell";
 import LedgerRow from "@/components/ui/LedgerRow";
-import MeterRing from "@/components/ui/MeterRing";
 import PageShell from "@/components/ui/PageShell";
 import SegmentedTabs, { type SegmentOption } from "@/components/ui/SegmentedTabs";
-import StatTile from "@/components/ui/StatTile";
 import StatusPill, { type LedgerStatus } from "@/components/ui/StatusPill";
-import { formatINR, formatIndianNumber } from "@/lib/money";
+import { formatINR } from "@/lib/money";
 import { AddExtraIncomeModal } from "./AddExtraIncomeModal";
 
 type MoneySection = "overview" | "ledger" | "fund";
@@ -57,8 +54,8 @@ const BRANCH_TABS: SegmentOption<string>[] = BRANCHES.map((branch) => ({
 
 const MONEY_SECTIONS: SegmentOption<MoneySection>[] = [
   { value: "overview", label: "Overview" },
-  { value: "ledger", label: "Ledger" },
-  { value: "fund", label: "Fund" },
+  { value: "ledger", label: "Monthly ledger" },
+  { value: "fund", label: "Accounts & fund" },
 ];
 
 const MONTHS = [
@@ -77,15 +74,15 @@ const MONTHS = [
 ];
 
 const currency = formatINR;
-const num = formatIndianNumber;
 
 function ledgerStatus(status: FinanceLedgerRow["status"]): LedgerStatus {
   const value = normalizeFeeStatus(status);
   if (value === "paid" || value === "settled") return "paid";
   if (value === "credit") return "credit";
-  if (value === "due" || value === "pending") return "due";
+  if (value === "due" || isPendingMonthStatus(value)) return "due";
   if (value === "partial") return "partial";
-  return "overdue";
+  if (value === "overdue") return "overdue";
+  return "neutral";
 }
 
 function toneClass(tone: "green" | "amber" | "blue" | "red" | "purple" | "white") {
@@ -143,7 +140,7 @@ function MetricCard({
 }
 
 function rowMatchesFormula(row: FinanceLedgerRow, formulaKey: string) {
-  if (formulaKey === "all") return row.type !== "pending";
+  if (formulaKey === "all") return true;
   if (formulaKey === "expected") return true;
   if (formulaKey === "monthlyFeeCash") {
     return row.formulaKey === "monthlyFeeCash" || row.formulaKey === "creditsApplied";
@@ -165,22 +162,37 @@ function rowMatchesFormula(row: FinanceLedgerRow, formulaKey: string) {
 }
 
 export default function FinancesPage() {
-  const { user, checking } = useFeeTrackAuth();
-  const [feeYear, setFeeYear] = useState(getCurrentFeeYear());
-  const [branch, setBranch] = useState("Overall");
-  const [month, setMonth] = useState(() => new Date().getMonth());
+  return (
+    <Suspense fallback={<PageShell hud={{ title: "Finance" }}><p role="status">Loading finance…</p></PageShell>}>
+      <FinanceWorkspace />
+    </Suspense>
+  );
+}
+
+function FinanceWorkspace() {
+  const params = useSearchParams();
+  const { user, role, branchScope, checking } = useFeeTrackAuth();
+  const canRecord = canWriteFinance(role);
+  const [feeYear, setFeeYear] = useState(() => normalizeFeeYear(params.get("year")));
+  const [branchFilter, setBranch] = useState<string>(() => feeRosterBranch(params.get("branch") ?? "") ?? "Overall");
+  const scoped = !isGlobalBranchScope(branchScope);
+  const branch = scoped ? feeRosterBranch(branchScope) || branchScope : branchFilter;
+  const [month, setMonth] = useState(() => normalizeFeeMonth(params.get("month")));
   const [data, setData] = useState<FinanceCommandCenterData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [activeFormula, setActiveFormula] = useState("all");
   const [showAddIncome, setShowAddIncome] = useState(false);
-  const [section, setSection] = useState<MoneySection>("overview");
+  const [section, setSection] = useState<MoneySection>(() => params.get("section") === "payments" ? "ledger" : "overview");
+  const [ledgerQuery, setLedgerQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState(() => params.get("section") === "payments" ? "due" : "");
+  const [ledgerLimit, setLedgerLimit] = useState(30);
   const requestRef = useRef({ key: "", token: 0 });
 
   const loadData = useCallback(
     async (forceRefresh = false) => {
       if (!user || checking) return;
-      const key = `${feeYear}-${month}`;
+      const key = `${branch}-${feeYear}-${month}`;
       const token = requestRef.current.token + 1;
       requestRef.current = { key, token };
       const isCurrentRequest = () =>
@@ -223,8 +235,13 @@ export default function FinancesPage() {
 
   const filteredLedger = useMemo(() => {
     if (!data) return [];
-    return data.ledgerRows.filter((row) => rowMatchesFormula(row, activeFormula));
-  }, [activeFormula, data]);
+    const term = ledgerQuery.trim().toLowerCase();
+    return data.ledgerRows.filter((row) =>
+      rowMatchesFormula(row, activeFormula) &&
+      (!statusFilter || ledgerStatus(row.status) === statusFilter) &&
+      (!term || [row.label, row.studentId, row.studentName, row.receiptId].some((value) => value?.toLowerCase().includes(term))),
+    );
+  }, [activeFormula, data, ledgerQuery, statusFilter]);
 
   const maxFlow = useMemo(() => {
     if (!data) return 1;
@@ -238,70 +255,40 @@ export default function FinancesPage() {
 
   return (
     <>
-      <PageShell
-        hud={{
-          title: "Finance",
-          monthLabel: month === null ? `Season ${feeYear}` : `${MONTHS[month]} ${feeYear}`,
-          branchLabel: branch === "Overall" ? "All branches" : branch,
-          backHref: "/dashboard",
-          actions: <GlobalSearch />,
-          bell: <NotificationBell />,
-          account: <AccountMenu />,
-        }}
-      >
-        <div className="mb-[16px] flex flex-wrap items-center justify-between gap-[12px]">
-          <div className="flex min-w-[0px] flex-1 flex-wrap items-center gap-[8px]">
-            <FeeYearSelector
-              year={feeYear}
-              onChange={(nextYear) => {
-                setFeeYear(nextYear);
-                setActiveFormula("all");
-              }}
-              compact
-              className="w-[128px]"
-            />
-            <MonthSelector
-              compact
-              selectedMonth={month}
-              year={feeYear}
-              showYear={false}
-              onPeriodChange={(nextMonth, nextYear) => {
-                setActiveFormula("all");
-                setMonth(nextMonth);
-                setFeeYear(nextYear);
-              }}
-              className="min-w-[180px] flex-1 sm:max-w-[240px]"
-            />
+      <PageShell hud={{ title: "Finance", bell: <NotificationBell /> }}>
+        <header className="workspace-head">
+          <div>
+            <h1 className="ws-title">Finance</h1>
+            <p className="ws-sub">{MONTHS[month]} {feeYear} · {branch === "Overall" ? "All branches" : branch === "MPSC" ? "MP Sports" : branch}</p>
           </div>
-          <button
-            type="button"
-            onClick={() => loadData(true)}
-            disabled={loading}
-            className="tap-target inline-flex min-w-[44px] items-center justify-center gap-[8px] rounded-full border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] text-xs font-semibold text-[color:var(--color-text)] transition-colors hover:text-[color:var(--color-text)] disabled:cursor-not-allowed disabled:opacity-50"
-            aria-label="Refresh finance data"
-            aria-busy={loading}
-          >
-            <RefreshCw className={`h-[16px] w-[16px] ${loading ? "animate-spin" : ""}`} />
-            Refresh
+          {canRecord && (
+            <button type="button" className="btn-primary inline-flex items-center gap-[8px]" onClick={() => {
+              setActiveFormula("all"); setLedgerQuery(""); setStatusFilter("due"); setLedgerLimit(30); setSection("ledger");
+            }}>
+              <HandCoins size={16} aria-hidden="true" /> Record payment
+            </button>
+          )}
+        </header>
+        <div className="mb-[16px] flex flex-wrap items-center gap-[8px]">
+          <FeeYearSelector year={feeYear} onChange={setFeeYear} compact className="w-[128px]" />
+          <MonthSelector compact selectedMonth={month} year={feeYear} showYear={false}
+            onPeriodChange={(nextMonth, nextYear) => { setMonth(nextMonth); setFeeYear(nextYear); }}
+            className="min-w-[144px] max-w-[240px] flex-1"
+          />
+          {!scoped && (
+            <select aria-label="Finance branch" className="input-minimal !w-auto min-h-[44px]" value={branch} onChange={(event) => {
+              setActiveFormula("all"); setLedgerLimit(30); setBranch(event.target.value);
+            }}>
+              {BRANCH_TABS.map(({value, label}) => <option key={value} value={value}>{value === "Overall" ? "All branches" : label}</option>)}
+            </select>
+          )}
+          <button type="button" onClick={() => void loadData(true)} disabled={loading} className="shell-icon-button" aria-label="Refresh finance data">
+            <RefreshCw size={16} className={loading ? "animate-spin" : undefined} aria-hidden="true" />
           </button>
         </div>
-        <SegmentedTabs
-          options={BRANCH_TABS}
-          value={branch}
-          onChange={(nextBranch) => {
-            setActiveFormula("all");
-            setBranch(nextBranch);
-          }}
-          ariaLabel="Finance branch"
-          className="mb-[12px]"
-        />
-        <SegmentedTabs
-          options={MONEY_SECTIONS}
-          value={section}
-          onChange={setSection}
-          ariaLabel="Money section"
-          className="mb-[24px]"
-        />
+        <SegmentedTabs options={MONEY_SECTIONS} value={section} onChange={(view) => {
+          setSection(view); setActiveFormula("all"); setStatusFilter(""); setLedgerQuery(""); setLedgerLimit(30);
+        }} ariaLabel="Finance section" className="mb-[24px]" />
 
         {loading && (
           <div className="text-center py-[64px]">
@@ -321,123 +308,63 @@ export default function FinancesPage() {
 
         {!loading && !error && data && (
           <div className="space-y-[24px]">
-            {section === "overview" ? (
-            <section className="hud-panel p-[20px] sm:p-[24px]">
-              <div className="flex items-center justify-between gap-[16px]">
-                <div>
-                  <p className="eyebrow text-[color:var(--color-text-dim)]">{data.branch} · {data.periodLabel}</p>
-                  <p className={`numeric mt-[12px] text-[40px] leading-none ${data.summary.availableBalance < 0 ? "text-[color:var(--color-text-dim)]" : "text-[color:var(--color-text)]"}`}>
-                    {formatINR(data.summary.availableBalance)}
-                  </p>
-                  <p className="mt-[12px] max-w-xl text-xs text-[color:var(--color-text-dim)]">{data.formulas.availableBalance}</p>
+            {section === "overview" && (
+              <>
+                <div className="summary-strip">
+                  {[
+                    { label: "Collected", value: currency(data.summary.collected), note: `${data.summary.paidStudents} students paid`, formula: "monthlyFeeCash" },
+                    { label: "Outstanding", value: currency(data.summary.pending), note: `${data.summary.pendingStudents} awaiting payment`, formula: "pending" },
+                    { label: "Expected", value: currency(data.summary.expected), note: `${data.summary.activeStudents} fee-active students`, formula: "expected" },
+                    { label: "Collection rate", value: `${data.summary.collectionRate}%`, note: "Paid students ÷ fee-active students", formula: "all" },
+                  ].map((metric) => (
+                    <button key={metric.label} type="button" className="metric text-left hover:!bg-[color:var(--surface-raised)]"
+                      onClick={() => { setActiveFormula(metric.formula); setStatusFilter(""); setLedgerQuery(""); setSection("ledger"); }}>
+                      <span className="metric-label">{metric.label}</span>
+                      <span className="metric-value">{metric.value}</span>
+                      <span className="metric-note">{metric.note}</span>
+                    </button>
+                  ))}
                 </div>
-                <MeterRing
-                  value={data.summary.collectionRate}
-                  caption="collection rate"
-                  tone="action"
-                />
-              </div>
-
-              <div className="mt-[20px] grid grid-cols-2 gap-[12px] lg:grid-cols-4">
-                <StatTile label="Income" value={formatINR(data.summary.grossIncome)} tone="neutral" />
-                <StatTile
-                  label="Expenses"
-                  value={formatINR(-(data.summary.developmentExpenses + data.summary.eventExpenses + (data.summary.customRemovals || 0)))}
-                  tone="neutral"
-                />
-                <StatTile
-                  label="Net"
-                  value={formatINR(data.summary.grossIncome - data.summary.developmentExpenses - data.summary.eventExpenses - (data.summary.customRemovals || 0))}
-                  tone="neutral"
-                />
-                <StatTile label="Active students" value={num(data.summary.activeStudents)} />
-              </div>
-            </section>
-            ) : null}
-
-            {section === "overview" && data.warnings.length > 0 && (
-              <section className="space-y-[8px]">
                 {data.warnings.map((warning) => (
-                  <div
-                    key={warning.message}
-                    className={`glass-card p-[12px] flex items-start gap-[12px] ${
-                      warning.level === "danger"
-                        ? "text-[color:var(--color-text)]"
-                        : "text-[color:var(--color-text)]"
-                    }`}
-                    style={{
-                      borderColor:
-                        warning.level === "danger"
-                          ? "var(--color-hairline-strong)"
-                          : "var(--color-hairline-strong)",
-                    }}
-                  >
-                    <AlertTriangle className="w-[16px] h-[16px] mt-[2px] flex-shrink-0" />
-                    <p className="text-sm">{warning.message}</p>
-                  </div>
+                  <p key={warning.message} className={`inline-notice ${warning.level === "danger" ? "inline-notice--error" : "inline-notice--warning"}`}>
+                    <AlertTriangle size={16} className="shrink-0" aria-hidden="true" /> {warning.message}
+                  </p>
                 ))}
-              </section>
+                <section className="surface-card" aria-labelledby="finance-summary">
+                  <div className="surface-head">
+                    <div><h2 id="finance-summary" className="surface-title">Cash position</h2><p className="surface-meta">{data.formulas.availableBalance}</p></div>
+                    <span className="numeric shrink-0 text-[clamp(1rem,3.2vw,1.5rem)]">{currency(data.summary.availableBalance)}</span>
+                  </div>
+                  {[...data.incomeBreakdown, ...data.expenseBreakdown].map((item) => (
+                    <button key={item.key} type="button" className="list-row w-full text-left" onClick={() => {
+                      setActiveFormula(item.key); setStatusFilter(""); setLedgerQuery(""); setSection("ledger");
+                    }}>
+                      <span className="list-row-title flex-1">{item.label}</span>
+                      <span className="numeric text-right">{currency(item.amount)}</span>
+                      <ArrowRight size={15} aria-hidden="true" />
+                    </button>
+                  ))}
+                </section>
+                <div className="flex flex-wrap gap-[8px]">
+                  <Link href={`/pending-fees?branch=${encodeURIComponent(branch)}&month=${month}&year=${feeYear}`} className="btn-ghost">Overdue fees &amp; reminders</Link>
+                  <button type="button" className="btn-ghost" onClick={() => window.dispatchEvent(new Event("skf-open-notifications"))}>Payment proofs</button>
+                </div>
+              </>
             )}
 
-            {section === "overview" ? (
-            <section className="hud-panel p-[24px]">
-              <div className="flex items-center gap-[8px] mb-[24px]">
-                <BarChart3 className="w-[20px] h-[20px] text-[color:var(--color-text-dim)]" />
-                <h2 className="text-[15px] font-semibold text-[color:var(--color-text)]">Fee Position</h2>
-              </div>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-[12px]">
-                <MetricCard
-                  label="Expected"
-                  value={currency(data.summary.expected)}
-                  note={`${data.summary.activeStudents} fee-active students`}
-                  icon={BarChart3}
-                  tone="blue"
-                  active={activeFormula === "expected"}
-                  onClick={() => setActiveFormula("expected")}
-                />
-                <MetricCard
-                  label="Collected"
-                  value={currency(data.summary.collected)}
-                  note={`${data.summary.paidStudents} students paid`}
-                  icon={CheckCircle2}
-                  tone="green"
-                  active={activeFormula === "monthlyFeeCash"}
-                  onClick={() => setActiveFormula("monthlyFeeCash")}
-                />
-                <MetricCard
-                  label="Pending"
-                  value={currency(data.summary.pending)}
-                  note={`${data.summary.pendingStudents} students pending`}
-                  icon={Clock}
-                  tone="amber"
-                  active={activeFormula === "pending"}
-                  onClick={() => setActiveFormula("pending")}
-                />
-                <MetricCard
-                  label="Collection"
-                  value={`${data.summary.collectionRate}%`}
-                  note="Paid students / active students"
-                  icon={Calculator}
-                  tone="white"
-                  onClick={() => setActiveFormula("all")}
-                />
-              </div>
-            </section>
-            ) : null}
-
-            {section === "ledger" ? (
+            {section === "fund" ? (
             <section className="hud-panel p-[24px]">
               <div className="flex items-center justify-between mb-[24px]">
                 <div className="flex items-center gap-[8px]">
                   <Calculator className="w-[20px] h-[20px] text-[color:var(--color-text-dim)]" />
-                  <h2 className="text-[15px] font-semibold text-[color:var(--color-text)]">Calculation</h2>
+                  <h2 className="text-[15px] font-semibold text-[color:var(--color-text)]">Account breakdown</h2>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setActiveFormula("all")}
-                  className="text-xs text-[color:var(--color-text-dim)] hover:text-[color:var(--color-text)] transition-colors border border-[color:var(--color-hairline)] px-[12px] py-[6px] rounded-md"
+                  onClick={() => { setActiveFormula("all"); setStatusFilter(""); setLedgerQuery(""); setSection("ledger"); }}
+                  className="btn-ghost"
                 >
-                  Show all ledger rows
+                  Open ledger
                 </button>
               </div>
 
@@ -454,7 +381,7 @@ export default function FinancesPage() {
                       amount={formatINR(signedAmount)}
                       trailing={<StatusPill status={signedAmount < 0 ? "overdue" : "credit"} label={signedAmount < 0 ? "Out" : "In"} />}
                       className={activeFormula === item.key ? "bg-[color:var(--color-well)]" : undefined}
-                      onClick={() => setActiveFormula(item.key)}
+                      onClick={() => { setActiveFormula(item.key); setStatusFilter(""); setLedgerQuery(""); setSection("ledger"); }}
                     />
                   );
                 })}
@@ -474,7 +401,7 @@ export default function FinancesPage() {
               <div className="flex items-center justify-between mb-[24px]">
                 <div className="flex items-center gap-[8px]">
                   <Wallet className="w-[20px] h-[20px] text-[color:var(--color-text-dim)]" />
-                  <h2 className="text-[15px] font-semibold text-[color:var(--color-text)]">Fund & Tools</h2>
+                  <h2 className="text-[15px] font-semibold text-[color:var(--color-text)]">Funds & reporting</h2>
                 </div>
                 <Link
                   href="/development"
@@ -482,6 +409,11 @@ export default function FinancesPage() {
                 >
                   Expense report <ArrowRight className="w-[12px] h-[12px]" />
                 </Link>
+              </div>
+              <div className="mb-[16px] flex flex-wrap gap-[8px]">
+                {canRecord && <button type="button" className="btn-ghost inline-flex gap-[8px]" onClick={() => setShowAddIncome(true)}><Plus size={15} aria-hidden="true" /> Add income</button>}
+                <Link href="/custom" className="btn-ghost">Year ledger</Link>
+                <Link href="/referrals" className="btn-ghost">Referral credits</Link>
               </div>
               <div className="grid grid-cols-2 md:grid-cols-5 gap-[12px]">
                 <MetricCard
@@ -491,7 +423,7 @@ export default function FinancesPage() {
                   icon={Wallet}
                   tone={data.summary.grossIncome < 0 ? "red" : "green"}
                   active={activeFormula === "grossIncome"}
-                  onClick={() => setActiveFormula("grossIncome")}
+                  onClick={() => { setActiveFormula("grossIncome"); setStatusFilter(""); setLedgerQuery(""); setSection("ledger"); }}
                 />
                 <MetricCard
                   label="Credits"
@@ -500,7 +432,7 @@ export default function FinancesPage() {
                   icon={Gift}
                   tone="purple"
                   active={activeFormula === "creditsApplied"}
-                  onClick={() => setActiveFormula("creditsApplied")}
+                  onClick={() => { setActiveFormula("creditsApplied"); setStatusFilter(""); setLedgerQuery(""); setSection("ledger"); }}
                 />
                 <MetricCard
                   label="Expenses"
@@ -509,7 +441,7 @@ export default function FinancesPage() {
                   icon={Package}
                   tone="red"
                   active={activeFormula === "developmentExpenses"}
-                  onClick={() => setActiveFormula("developmentExpenses")}
+                  onClick={() => { setActiveFormula("developmentExpenses"); setStatusFilter(""); setLedgerQuery(""); setSection("ledger"); }}
                 />
                 <MetricCard
                   label="Event Spend"
@@ -518,7 +450,7 @@ export default function FinancesPage() {
                   icon={Package}
                   tone="red"
                   active={activeFormula === "eventExpenses"}
-                  onClick={() => setActiveFormula("eventExpenses")}
+                  onClick={() => { setActiveFormula("eventExpenses"); setStatusFilter(""); setLedgerQuery(""); setSection("ledger"); }}
                 />
                 {(data.summary.customRemovals || 0) > 0 && (
                   <MetricCard
@@ -528,7 +460,7 @@ export default function FinancesPage() {
                     icon={Package}
                     tone="red"
                     active={activeFormula === "customRemovals"}
-                    onClick={() => setActiveFormula("customRemovals")}
+                    onClick={() => { setActiveFormula("customRemovals"); setStatusFilter(""); setLedgerQuery(""); setSection("ledger"); }}
                   />
                 )}
                 <MetricCard
@@ -537,82 +469,8 @@ export default function FinancesPage() {
                   note="30% monthly fee cash less expenses"
                   icon={PiggyBank}
                   tone="blue"
-                  onClick={() => setActiveFormula("all")}
+                  onClick={() => { setActiveFormula("all"); setStatusFilter(""); setLedgerQuery(""); setSection("ledger"); }}
                 />
-              </div>
-            </section>
-            ) : null}
-
-            {section === "overview" ? (
-            <section className="hud-panel p-[24px]">
-              <div className="flex items-center justify-between mb-[24px]">
-                <div className="flex items-center gap-[8px]">
-                  <Ticket className="w-[20px] h-[20px] text-[color:var(--color-text-dim)]" />
-                  <h2 className="text-[15px] font-semibold text-[color:var(--color-text)]">Income Sources</h2>
-                </div>
-                <button
-                  onClick={() => setShowAddIncome(true)}
-                  className="text-xs text-[color:var(--color-text-dim)] hover:text-[color:var(--color-text)] transition-colors flex items-center gap-[4px] border border-[color:var(--color-accent-border)] px-[12px] py-[6px] rounded-md bg-[color:var(--color-well)]"
-                >
-                  <Plus className="w-[12px] h-[12px]" /> Add Income
-                </button>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-[12px]">
-                <div className="bg-[color:var(--color-well)] border border-[color:var(--color-hairline)] rounded-xl p-[20px]">
-                  <Ticket className="w-[20px] h-[20px] text-[color:var(--color-text-dim)] mb-[12px]" />
-                  <p className="text-xs text-[color:var(--color-text-dim)] uppercase tracking-wider mb-[4px]">
-                    Admission
-                  </p>
-                  <p className="font-sans text-2xl text-[color:var(--color-text-dim)]">
-                    {currency(data.summary.admissionCollected)}
-                  </p>
-                </div>
-                <div className="bg-[color:var(--color-well)] border border-[color:var(--color-hairline)] rounded-xl p-[20px]">
-                  <Shirt className="w-[20px] h-[20px] text-[color:var(--color-text-dim)] mb-[12px]" />
-                  <p className="text-xs text-[color:var(--color-text-dim)] uppercase tracking-wider mb-[4px]">
-                    Dress Profit
-                  </p>
-                  <p
-                    className={`font-sans text-2xl ${
-                      data.summary.dressProfit < 0 ? "text-[color:var(--color-text-dim)]" : "text-[color:var(--color-text-dim)]"
-                    }`}
-                  >
-                    {currency(data.summary.dressProfit)}
-                  </p>
-                </div>
-                <div className="bg-[color:var(--color-well)] border border-[color:var(--color-hairline)] rounded-xl p-[20px]">
-                  <Wallet className="w-[20px] h-[20px] text-[color:var(--color-text-dim)] mb-[12px]" />
-                  <p className="text-xs text-[color:var(--color-text-dim)] uppercase tracking-wider mb-[4px]">
-                    Extra Income
-                  </p>
-                  <p className="font-sans text-2xl text-[color:var(--color-text-dim)]">
-                    {currency(data.summary.extraIncome)}
-                  </p>
-                </div>
-                <Link
-                  href="/events"
-                  className="bg-[color:var(--color-well)] border border-[color:var(--color-hairline)] rounded-xl p-[20px] hover:border-[color:var(--color-hairline-strong)] transition-colors"
-                >
-                  <Ticket className="w-[20px] h-[20px] text-[color:var(--color-text-dim)] mb-[12px]" />
-                  <p className="text-xs text-[color:var(--color-text-dim)] uppercase tracking-wider mb-[4px]">
-                    Event Income
-                  </p>
-                  <p className="font-sans text-2xl text-[color:var(--color-text-dim)]">
-                    {currency(data.summary.eventIncome)}
-                  </p>
-                </Link>
-                <Link
-                  href="/referrals"
-                  className="bg-[color:var(--color-well)] border border-[color:var(--color-hairline)] rounded-xl p-[20px] hover:border-[color:var(--color-accent-border)] transition-colors"
-                >
-                  <Gift className="w-[20px] h-[20px] text-[color:var(--color-text-dim)] mb-[12px]" />
-                  <p className="text-xs text-[color:var(--color-text-dim)] uppercase tracking-wider mb-[4px]">
-                    Referral Credits
-                  </p>
-                  <p className="font-sans text-2xl text-[color:var(--color-text-dim)]">
-                    {currency(data.summary.creditsApplied)}
-                  </p>
-                </Link>
               </div>
             </section>
             ) : null}
@@ -666,45 +524,70 @@ export default function FinancesPage() {
             </section>
             ) : null}
 
-            {section === "ledger" ? (
-            <section className="hud-panel p-[24px]">
-              <div className="flex items-center justify-between mb-[24px]">
-                <div className="flex items-center gap-[8px]">
-                  <Package className="w-[20px] h-[20px] text-[color:var(--color-text-dim)]" />
-                  <h2 className="text-[15px] font-semibold text-[color:var(--color-text)]">Ledger Rows</h2>
+            {section === "ledger" && (
+              <section className="surface-card" aria-labelledby="finance-ledger">
+                <div className="surface-head flex-wrap">
+                  <div>
+                    <h2 id="finance-ledger" className="surface-title">Monthly ledger</h2>
+                    <p className="surface-meta" aria-live="polite">{filteredLedger.length.toLocaleString("en-IN")} records</p>
+                  </div>
+                  {activeFormula !== "all" && <button type="button" className="btn-ghost" onClick={() => { setActiveFormula("all"); setStatusFilter(""); setLedgerQuery(""); setSection("ledger"); }}>Show all entries</button>}
                 </div>
-                <div className="px-[12px] py-[4px] bg-[color:var(--color-well)] border border-[color:var(--color-hairline)] rounded-full">
-                  <p className="text-[10px] text-[color:var(--color-text-dim)] uppercase tracking-wider">
-                    {filteredLedger.length} Records
-                  </p>
+                <div className="flex flex-wrap gap-[8px] border-b border-[color:var(--border)] p-[16px]">
+                  <div className="relative min-w-[160px] flex-1">
+                    <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-[12px] top-[14px] text-[color:var(--text-secondary)]" />
+                    <input type="search" aria-label="Search ledger" placeholder="Student, SKF ID or receipt" className="input-minimal min-h-[44px] !pl-[36px]"
+                      value={ledgerQuery} onChange={(event) => { setLedgerQuery(event.target.value); setLedgerLimit(30); }} />
+                  </div>
+                  <select aria-label="Payment status" className="input-minimal !w-auto min-h-[44px]" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setLedgerLimit(30); }}>
+                    <option value="">All statuses</option><option value="paid">Paid</option><option value="due">Pending</option>
+                    <option value="partial">Partial</option><option value="overdue">Overdue</option><option value="credit">Credit</option>
+                  </select>
                 </div>
-              </div>
-              <div className="divide-y divide-[color:var(--color-hairline)]">
                 {filteredLedger.length === 0 ? (
-                  <p className="py-[32px] text-center text-sm text-[color:var(--color-text-dim)]">
-                    No rows match this calculation.
-                  </p>
+                  <p className="p-[24px] text-sm text-[color:var(--text-secondary)]">No entries match these filters.</p>
                 ) : (
-                  filteredLedger.map((row, index) => {
-                    const status = ledgerStatus(row.status);
-                    return (
-                      <LedgerRow
-                        key={`${row.type}-${row.id}-${row.label}`}
-                        index={index}
-                        status={status}
-                        title={row.label}
-                        subtitle={`${row.date || `${MONTHS[row.month]} ${row.year}`} · ${row.status === "due" ? "pending" : row.status}`}
-                        idLabel={`${row.branch}${row.receiptId ? ` · ${row.receiptId}` : ""}`}
-                        amount={formatINR(row.amount)}
-                        amountLabel={row.type}
-                        trailing={<StatusPill status={status} />}
-                      />
-                    );
-                  })
+                  <ul className="divide-y divide-[color:var(--border)]">
+                    {filteredLedger.slice(0, ledgerLimit).map((row) => {
+                      const status = ledgerStatus(row.status);
+                      const href = row.studentId ? feeRosterHref(row.branch, row.month, row.year, row.studentId) : null;
+                      const monthly = ["monthly", "monthly_fee"].includes(row.category.toLowerCase());
+                      const recordable = canRecord && href && monthly && (status === "due" || status === "overdue" || status === "partial");
+                      return (
+                        <li key={`${row.type}-${row.id}-${row.label}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-[12px] gap-y-[8px] px-[16px] py-[12px] sm:grid-cols-[minmax(0,1fr)_minmax(90px,0.4fr)_minmax(100px,0.4fr)_minmax(85px,0.3fr)]">
+                          <div className="min-w-0">
+                            {row.studentId ? (
+                              <Link className="break-words text-sm font-semibold hover:underline" href={`/student-workspace/${encodeURIComponent(row.studentId)}?section=finance`}>
+                                {row.studentName || row.label}
+                              </Link>
+                            ) : <p className="break-words text-sm font-semibold">{row.label}</p>}
+                            <p className="surface-meta break-words">{[row.studentId, row.branch, row.category].filter(Boolean).join(" · ")}</p>
+                          </div>
+                          <div className="row-start-2 sm:row-auto"><StatusPill status={status} /></div>
+                          <p className="numeric col-start-2 row-start-1 text-right text-sm sm:col-start-3">{currency(row.amount)}</p>
+                          <div className="justify-self-end">
+                            {row.receiptId && <Link className="text-link min-h-[32px] underline" href={`/api/feetrack/receipts/${encodeURIComponent(row.receiptId)}`}>Receipt</Link>}
+                            {recordable && <Link className="text-link min-h-[32px] underline" href={href}>Record</Link>}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
                 )}
-              </div>
-            </section>
-            ) : null}
+                {filteredLedger.length > ledgerLimit && <button type="button" className="btn-ghost m-[16px]" onClick={() => setLedgerLimit((limit) => limit + 30)}>Show more entries</button>}
+                {canRecord && (
+                  <details className="border-t border-[color:var(--border)] p-[16px]">
+                    <summary className="cursor-pointer font-semibold">Record from a branch fee roster</summary>
+                    <div className="mt-[8px] flex flex-wrap gap-[8px]">
+                      {BRANCH_TABS.filter((item) => item.value !== "Overall" && (!scoped || item.value === branch)).map((item) => {
+                        const href = feeRosterHref(item.value, month, feeYear);
+                        return href ? <Link key={item.value} className="btn-ghost" href={href}>{item.label}</Link> : null;
+                      })}
+                    </div>
+                  </details>
+                )}
+              </section>
+            )}
           </div>
         )}
       </PageShell>

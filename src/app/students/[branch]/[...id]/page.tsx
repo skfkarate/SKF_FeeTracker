@@ -11,14 +11,13 @@ import {
   IndianRupee,
   Pencil,
   Save,
-  X,
   RotateCcw,
 } from "lucide-react";
-import GlobalSearch from "@/components/common/GlobalSearch";
 import NotificationBell from "@/components/common/NotificationBell";
 import PageShell from "@/components/ui/PageShell";
-import AccountMenu from "@/components/common/AccountMenu";
+import Sheet from "@/components/ui/Sheet";
 import { editMonthlyFee, getStudents, Student } from "@/lib/api";
+import { canWriteFinance } from "@/lib/navigation";
 import { useFeeTrackAuth } from "@/lib/client-auth";
 import { normalizeFeeYear } from "@/lib/fee-year";
 import { isPaidMonthStatus, isPendingMonthStatus } from "@/lib/fee-status";
@@ -60,7 +59,7 @@ function StudentProfileContent({
 }: {
   params: Promise<{ branch: string; id: string[] }>;
 }) {
-  const { user, checking } = useFeeTrackAuth();
+  const { user, role, checking } = useFeeTrackAuth();
   const { toast } = useToast();
   const searchParams = useSearchParams();
   const [student, setStudent] = useState<Student | null>(null);
@@ -123,7 +122,7 @@ function StudentProfileContent({
   }, [user, checking, branch, studentId, month, year]);
 
   const openFeeEditor = () => {
-    if (!student || !hasValidPeriod) return;
+    if (!student || !hasValidPeriod || !canWriteFinance(role)) return;
     setFeeAmount(String(student.fee ?? 0));
     setFeeReason("");
     setFeeError("");
@@ -131,7 +130,7 @@ function StudentProfileContent({
   };
 
   const saveFee = async () => {
-    if (!student || savingFee) return;
+    if (!student || savingFee || !canWriteFinance(role)) return;
     if (!hasValidPeriod) {
       setFeeError("Choose a fee month and year from the fee list before editing.");
       return;
@@ -179,9 +178,7 @@ function StudentProfileContent({
         hud={{
           title: "Student Profile",
           backHref: `/students/${branch}`,
-          actions: <GlobalSearch />,
           bell: <NotificationBell />,
-          account: <AccountMenu />,
         }}
       >
         <div className="flex justify-center items-center h-[256px]">
@@ -195,6 +192,7 @@ function StudentProfileContent({
   const feeLocked =
     !student ||
     !hasValidPeriod ||
+    !canWriteFinance(role) ||
     isPaidMonthStatus(student.monthStatus) ||
     isPendingMonthStatus(student.monthStatus) ||
     status === "discontinued";
@@ -205,9 +203,7 @@ function StudentProfileContent({
         title: "Student Profile",
         monthLabel: `${MONTH_NAMES[month]} ${year}`,
         backHref: `/students/${branch}?month=${month}&year=${year}`,
-        actions: <GlobalSearch />,
         bell: <NotificationBell />,
-        account: <AccountMenu />,
       }}
     >
       {loading ? (
@@ -254,9 +250,9 @@ function StudentProfileContent({
               </div>
               <div>
                 <div className="flex items-center gap-[12px] mb-[4px]">
-                  <h2 className="text-3xl font-semibold text-[color:var(--color-text)] font-sans tracking-tight">
+                  <h1 className="ws-title break-words">
                     {student.name}
-                  </h2>
+                  </h1>
                   <span className={`text-[10px] uppercase tracking-widest px-[10px] py-[4px] rounded-md border ${
                     status === "active"
                       ? "bg-[color:var(--color-well)] text-[color:var(--color-text-dim)] border-[color:var(--color-accent-border)]"
@@ -355,100 +351,36 @@ function StudentProfileContent({
         </div>
       )}
 
-      {feeEditorOpen && student && (
-        <div
-          className="fixed inset-[0px] z-[100] flex items-center justify-center bg-[color:var(--color-well)] p-[16px] backdrop-blur-sm"
-          onClick={() => !savingFee && setFeeEditorOpen(false)}
-        >
-          <div
-            className="glass-modal card-panel"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="edit-monthly-fee-title"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="mb-[20px] flex items-start justify-between gap-[12px]">
-              <div>
-                <h2 id="edit-monthly-fee-title" className="text-lg font-semibold text-[color:var(--color-text)]">
-                  Edit monthly fee
-                </h2>
-                <p className="mt-[4px] text-xs text-[color:var(--color-text-dim)]">
-                  {student.name} · {MONTH_NAMES[month]} {year}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setFeeEditorOpen(false)}
-                disabled={savingFee}
-                className="tap-target inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full transition-colors hover:bg-[color:var(--color-well)] disabled:opacity-50"
-                aria-label="Close monthly fee editor"
-              >
-                <X className="w-[20px] h-[20px] text-[color:var(--color-text-dim)]" />
-              </button>
-            </div>
-
-            <div className="space-y-[16px]">
-              <div>
-                <label htmlFor="monthly-fee-amount" className="mb-[8px] block text-xs font-medium uppercase tracking-wider text-[color:var(--color-text-dim)]">
-                  Fee amount (₹)
-                </label>
-                <input
-                  id="monthly-fee-amount"
-                  type="number"
-                  min="1"
-                  step="1"
-                  inputMode="numeric"
-                  value={feeAmount}
-                  onChange={(event) => setFeeAmount(event.target.value)}
-                  className="input-minimal"
-                  autoFocus
-                />
-              </div>
-              <div>
-                <label htmlFor="monthly-fee-reason" className="mb-[8px] block text-xs font-medium uppercase tracking-wider text-[color:var(--color-text-dim)]">
-                  Reason (optional)
-                </label>
-                <textarea
-                  id="monthly-fee-reason"
-                  rows={3}
-                  value={feeReason}
-                  onChange={(event) => setFeeReason(event.target.value)}
-                  className="input-minimal resize-none py-[10px]"
-                  placeholder="e.g. Corrected as per updated fee structure"
-                />
-              </div>
-              {feeError && (
-                <p className="text-xs text-[color:var(--color-text)]" role="alert">
-                  {feeError}
-                </p>
-              )}
-              <div className="flex flex-col gap-[8px] sm:flex-row sm:justify-end">
-                <button
-                  type="button"
-                  onClick={() => setFeeEditorOpen(false)}
-                  disabled={savingFee}
-                  className="btn-ghost min-h-[44px]"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={saveFee}
-                  disabled={savingFee}
-                  className="btn-primary inline-flex min-h-[44px] items-center justify-center gap-[8px]"
-                >
-                  {savingFee ? (
-                    <div className="spinner !h-[16px] !w-[16px]" />
-                  ) : (
-                    <Save className="h-[16px] w-[16px]" />
-                  )}
-                  Save fee
-                </button>
-              </div>
-            </div>
+      <Sheet
+        open={feeEditorOpen && Boolean(student)}
+        title="Edit monthly fee"
+        onClose={() => { if (!savingFee) setFeeEditorOpen(false); }}
+        footer={(
+          <div className="flex flex-wrap justify-end gap-[8px]">
+            <button type="button" onClick={() => setFeeEditorOpen(false)} disabled={savingFee} className="btn-ghost">Cancel</button>
+            <button type="submit" form="monthly-fee-form" disabled={savingFee} className="btn-primary inline-flex items-center gap-[8px]">
+              <Save size={16} aria-hidden="true" /> {savingFee ? "Saving…" : "Save fee"}
+            </button>
           </div>
-        </div>
-      )}
+        )}
+      >
+        <form id="monthly-fee-form" className="grid gap-[16px]" onSubmit={(event) => { event.preventDefault(); void saveFee(); }}>
+          <div>
+            <p className="text-sm font-semibold">{student?.name} · {MONTH_NAMES[month]} {year}</p>
+            <p className="surface-meta">Applies to this month only. The recurring monthly fee stays the same.</p>
+          </div>
+          <div>
+            <label htmlFor="monthly-fee-amount" className="field-label">Fee amount (₹)</label>
+            <input id="monthly-fee-amount" type="number" min="1" step="1" inputMode="numeric" required
+              value={feeAmount} onChange={(event) => setFeeAmount(event.target.value)} className="input-minimal" />
+          </div>
+          <div>
+            <label htmlFor="monthly-fee-reason" className="field-label">Reason (optional)</label>
+            <textarea id="monthly-fee-reason" rows={3} value={feeReason} onChange={(event) => setFeeReason(event.target.value)} className="input-minimal resize-y" />
+          </div>
+          {feeError && <p className="inline-notice inline-notice--error" role="alert">{feeError}</p>}
+        </form>
+      </Sheet>
     </PageShell>
   );
 }

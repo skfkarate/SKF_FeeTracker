@@ -13,9 +13,7 @@ import {
   Trophy,
 } from "lucide-react";
 
-import AccountMenu from "@/components/common/AccountMenu";
 import FeeYearSelector from "@/components/common/FeeYearSelector";
-import GlobalSearch from "@/components/common/GlobalSearch";
 import NotificationBell from "@/components/common/NotificationBell";
 import PageShell from "@/components/ui/PageShell";
 import {
@@ -168,9 +166,7 @@ export default function BirthdaysPage() {
         title: "Birthdays",
         monthLabel: `Season ${year}`,
         backHref: "/dashboard",
-        actions: <GlobalSearch />,
         bell: <NotificationBell />,
-        account: <AccountMenu />,
       }}
     >
       <header className="mb-[24px] flex flex-col gap-[20px] lg:flex-row lg:items-end lg:justify-between">

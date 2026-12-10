@@ -16,10 +16,8 @@ import {
 } from "lucide-react";
 
 import { EmptyState } from "@/components/common/EmptyState";
-import GlobalSearch from "@/components/common/GlobalSearch";
 import NotificationBell from "@/components/common/NotificationBell";
 import PageShell from "@/components/ui/PageShell";
-import AccountMenu from "@/components/common/AccountMenu";
 import { useFeeTrackAuth } from "@/lib/client-auth";
 import { getStudents, Student, uploadStudentProfilePhoto } from "@/lib/api";
 import { avatarTintStyle, initials, hasDisplayPhoto, normalizeProfilePhotoUrl } from "@/lib/profile-photo";
@@ -238,9 +236,7 @@ export default function ProfilePhotosPage() {
       hud={{
         title: "Profile Photos",
         backHref: "/dashboard",
-        actions: <GlobalSearch />,
         bell: <NotificationBell />,
-        account: <AccountMenu />,
       }}
     >
         <header className="mb-[32px] animate-fade-in">

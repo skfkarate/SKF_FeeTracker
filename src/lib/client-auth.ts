@@ -59,7 +59,14 @@ export function getStoredFeeTrackUser() {
   return storedUser;
 }
 
-export async function fetchFeeTrackSession(): Promise<FeeTrackSession | null> {
+let sessionRequest: Promise<FeeTrackSession | null> | null = null;
+
+export function fetchFeeTrackSession(): Promise<FeeTrackSession | null> {
+  sessionRequest ??= readSession().finally(() => { sessionRequest = null; });
+  return sessionRequest;
+}
+
+async function readSession(): Promise<FeeTrackSession | null> {
   try {
     const response = await fetch("/api/feetrack/auth/session", {
       cache: "no-store",

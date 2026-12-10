@@ -23,11 +23,9 @@ import {
   X,
 } from "lucide-react";
 
-import GlobalSearch from "@/components/common/GlobalSearch";
 import FeeYearSelector from "@/components/common/FeeYearSelector";
 import NotificationBell from "@/components/common/NotificationBell";
 import PageShell from "@/components/ui/PageShell";
-import AccountMenu from "@/components/common/AccountMenu";
 import { getStudents, type Student } from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
 import { normalizeFeeStatus } from "@/lib/fee-status";
@@ -330,9 +328,7 @@ export default function MessagesPage() {
         title: "Messages",
         monthLabel: selectedMonthLabel,
         backHref: "/dashboard",
-        actions: <GlobalSearch />,
         bell: <NotificationBell />,
-        account: <AccountMenu />,
       }}
     >
         <header className="mb-[32px] flex flex-col gap-[20px] md:flex-row md:items-end md:justify-between">

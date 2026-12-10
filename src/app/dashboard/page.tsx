@@ -20,8 +20,6 @@ import {
   Wallet,
 } from "lucide-react";
 
-import GlobalSearch from "@/components/common/GlobalSearch";
-import AccountMenu from "@/components/common/AccountMenu";
 import NotificationBell from "@/components/common/NotificationBell";
 import { PageTransition } from "@/components/common/PageTransition";
 import { SkeletonDashboard } from "@/components/common/Skeleton";
@@ -46,7 +44,8 @@ import {
   type EventCollectionItem,
 } from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
-import { getDisplayName } from "@/lib/display-name";
+import { canCreateEvents, canWriteFinance } from "@/lib/navigation";
+import { feeRosterBranch, isGlobalBranchScope } from "@/lib/fee-roster-link";
 import { normalizeFeeYear } from "@/lib/fee-year";
 import { formatINR, formatIndianNumber } from "@/lib/money";
 
@@ -71,15 +70,9 @@ type OperationsState = {
 
 const num = formatIndianNumber;
 
-function greeting() {
-  const hour = new Date().getHours();
-  if (hour < 12) return "Good morning";
-  if (hour < 17) return "Good afternoon";
-  return "Good evening";
-}
-
 function longDate() {
   return new Date().toLocaleDateString("en-IN", {
+    timeZone: "Asia/Kolkata",
     weekday: "long",
     day: "numeric",
     month: "long",
@@ -117,7 +110,10 @@ function DashboardContent() {
     Number.isInteger(parsedMonth) && parsedMonth >= 0 && parsedMonth <= 11
       ? parsedMonth
       : new Date().getMonth();
-  const { user, checking } = useFeeTrackAuth();
+  const { user, role, branchScope, checking } = useFeeTrackAuth();
+  const [branchFilter, setBranchFilter] = useState("Overall");
+  const globalScope = isGlobalBranchScope(branchScope);
+  const branch = globalScope ? branchFilter : feeRosterBranch(branchScope) ?? branchScope;
   const [dashboardError, setDashboardError] = useState("");
   const [stats, setStats] = useState<{
     loaded: boolean;
@@ -159,27 +155,29 @@ function DashboardContent() {
         retryTimeoutId = undefined;
       }
       try {
-        const [mp, hero] = await Promise.all([
-          getDashboardStats("MPSC", selectedMonth, false, selectedYear),
-          getDashboardStats("Herohalli", selectedMonth, false, selectedYear),
-        ]);
+        const allowedBranches = ([
+          { branch: "MPSC", label: "MP Sports Club" },
+          { branch: "Herohalli", label: "Herohalli" },
+        ] as const).filter((entry) => branch === "Overall" || entry.branch === branch);
+        if (!allowedBranches.length) throw new Error("No fee roster is available for this branch.");
+        const branches = await Promise.all(allowedBranches.map(async (entry) => ({
+          ...entry,
+          ...await getDashboardStats(entry.branch, selectedMonth, false, selectedYear),
+          href: studentHref(entry.branch, selectedYear, selectedMonth),
+        })));
         if (!active) return;
-        const totalCollected = mp.totalCollected + hero.totalCollected;
-        const totalPendingAmt = mp.pendingAmount + hero.pendingAmount;
-        const expected = totalCollected + totalPendingAmt;
-        const rate = expected > 0 ? Math.round((totalCollected / expected) * 100) : 0;
+        const totalCollected = branches.reduce((sum, entry) => sum + entry.totalCollected, 0);
+        const pendingAmount = branches.reduce((sum, entry) => sum + entry.pendingAmount, 0);
+        const expected = totalCollected + pendingAmount;
         setDashboardError("");
         setStats({
           loaded: true,
-          rate,
-          pendingStudents: mp.pendingCount + hero.pendingCount,
-          pendingAmount: totalPendingAmt,
+          rate: expected > 0 ? Math.round((totalCollected / expected) * 100) : 0,
+          pendingStudents: branches.reduce((sum, entry) => sum + entry.pendingCount, 0),
+          activeStudents: branches.reduce((sum, entry) => sum + entry.activeStudents, 0),
           totalCollected,
-          activeStudents: mp.activeStudents + hero.activeStudents,
-          branches: [
-            { ...mp, branch: "MPSC", label: "MP Sports Club", href: studentHref("MPSC", selectedYear, selectedMonth) },
-            { ...hero, branch: "Herohalli", label: "Herohalli", href: studentHref("Herohalli", selectedYear, selectedMonth) },
-          ],
+          pendingAmount,
+          branches,
         });
       } catch (error) {
         if (!active) return;
@@ -194,15 +192,15 @@ function DashboardContent() {
       active = false;
       if (retryTimeoutId) window.clearTimeout(retryTimeoutId);
     };
-  }, [checking, selectedMonth, selectedYear, user]);
+  }, [branch, checking, selectedMonth, selectedYear, user]);
 
   useEffect(() => {
     if (checking || !user) return;
     let active = true;
     const loadOperations = async () => {
       const results = await Promise.allSettled([
-        getEventCollections("Overall", selectedYear),
-        getPaymentVerifications("Overall"),
+        getEventCollections(branch, selectedYear),
+        getPaymentVerifications(branch),
         getAdmissionDashboard("pending"),
         getShopOrders(),
         getBBCandidates(),
@@ -227,7 +225,7 @@ function DashboardContent() {
     return () => {
       active = false;
     };
-  }, [checking, selectedYear, user, operationsReloadKey]);
+  }, [branch, checking, selectedYear, user, operationsReloadKey]);
 
   if (checking || !user) {
     return <SkeletonDashboard />;
@@ -237,15 +235,7 @@ function DashboardContent() {
     month: "short",
     year: "numeric",
   });
-  const branches = (stats.branches.length
-    ? stats.branches
-    : ([
-        { branch: "MPSC", label: "MP Sports Club", href: studentHref("MPSC", selectedYear, selectedMonth), totalCollected: 0, pendingAmount: 0, paidCount: 0, pendingCount: 0, activeStudents: 0 },
-        { branch: "Herohalli", label: "Herohalli", href: studentHref("Herohalli", selectedYear, selectedMonth), totalCollected: 0, pendingAmount: 0, paidCount: 0, pendingCount: 0, activeStudents: 0 },
-      ] as BranchSummary[])
-  )
-    .slice()
-    .sort((a, b) => b.pendingAmount - a.pendingAmount);
+  const branches = [...stats.branches].sort((a, b) => b.pendingAmount - a.pendingAmount);
 
   const tournaments = operations.eventItems
     ? upcomingEvents(operations.eventItems, "tournament")
@@ -269,57 +259,39 @@ function DashboardContent() {
     operations.orders,
     operations.blackBeltAttention,
   ].some((value) => value === null);
-  const attentionCount = queue.length + (stats.pendingAmount > 0 ? 1 : 0);
+  const paymentHref = `/finances?section=payments&month=${selectedMonth}&year=${selectedYear}&branch=${encodeURIComponent(branch)}`;
+  const canRecord = canWriteFinance(role);
+  const canCreate = canCreateEvents(role);
 
   return (
     <PageTransition>
       <PageShell
         hud={{
           title: "Today",
-          monthLabel,
-          actions: <GlobalSearch />,
           bell: <NotificationBell />,
-          account: <AccountMenu />,
         }}
       >
-        {/* Command header */}
-        <header className="workspace-head">
-          <div className="min-w-[0px]">
-            <div className="ws-eyebrow">
-              <CalendarDays className="h-[12px] w-[12px]" aria-hidden="true" />
-              {longDate()}
-            </div>
-            <h2 className="ws-title">
-              {greeting()}, {getDisplayName(user)}.
-            </h2>
-            <p className="ws-sub">
-              {dashboardError
-                ? "Live fee totals are reconnecting — operational queues below stay available."
-                : `Academy-wide view of ${branches.map((branch) => branch.label).join(" and ")}.`}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-[8px]">
-            <Link href="/pending-fees" className="btn-primary tap-target inline-flex items-center gap-[7px]">
-              <HandCoins className="h-[15px] w-[15px]" aria-hidden="true" />
-              Record payment
-            </Link>
-            <Link href="/admissions" className="btn-ghost tap-target inline-flex items-center gap-[7px]">
-              <UserPlus className="h-[15px] w-[15px]" aria-hidden="true" />
-              Add student
-            </Link>
-            <Link href="/events?create=tournament" className="btn-ghost tap-target inline-flex items-center gap-[7px]">
-              <Trophy className="h-[15px] w-[15px]" aria-hidden="true" />
-              New tournament
-            </Link>
-            <Link href="/events?create=examination" className="btn-ghost tap-target inline-flex items-center gap-[7px]">
-              <GraduationCap className="h-[15px] w-[15px]" aria-hidden="true" />
-              New belt exam
-            </Link>
+        <div className="today-intro">
+        <header className="today-heading">
+          <div className="min-w-0">
+            <p className="mb-[8px] text-sm text-[color:var(--text-secondary)]">{longDate()}</p>
+            <h1 className="ws-title">Today</h1>
+            <p className="ws-sub">Academy operations · {monthLabel}</p>
+            {globalScope && (
+              <select aria-label="Dashboard branch" className="input-minimal mt-[8px] !w-auto min-h-[44px]" value={branchFilter}
+                onChange={(event) => {
+                  setStats((current) => ({ ...current, loaded: false, branches: [] }));
+                  setOperations((current) => ({ ...current, loading: true, eventItems: null }));
+                  setBranchFilter(event.target.value);
+                }}>
+                <option value="Overall">All branches</option><option value="Herohalli">Herohalli</option><option value="MPSC">MP Sports Club</option>
+              </select>
+            )}
           </div>
         </header>
 
         {dashboardError ? (
-          <div className="inline-notice inline-notice--warning mb-[14px]" role="alert">
+          <div className="inline-notice inline-notice--warning today-notice" role="alert">
             <AlertCircle className="mt-[1px] h-[15px] w-[15px] flex-shrink-0" aria-hidden="true" />
             <div className="min-w-[0px]">
               <p className="font-semibold">Fee totals are waiting for the SKF-Karate backend.</p>
@@ -328,51 +300,66 @@ function DashboardContent() {
           </div>
         ) : null}
 
-        {/* Needs your attention */}
-        <section className="surface-card overflow-hidden" aria-label="Needs your attention">
-          <div className="grid gap-0 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
-            <div className="border-b border-[color:var(--color-hairline)] p-[18px] lg:border-b-0 lg:border-r">
-              <div className="flex items-center justify-between gap-[8px]">
-                <p className="ws-eyebrow !text-[color:var(--color-text-faint)]">Needs your attention</p>
-                <span className="chip chip-brand">{attentionCount} open</span>
+        {/* Metric strip */}
+        <div className="summary-strip today-summary">
+          <div className="metric">
+            <span className="metric-label"><Wallet className="h-[13px] w-[13px]" aria-hidden="true" /> Collected</span>
+            <span className="metric-value">{stats.loaded ? formatINR(stats.totalCollected) : "—"}</span>
+            <span className="metric-note">{stats.loaded ? `${num(stats.activeStudents)} students on the fee roster` : "Awaiting data"}</span>
+          </div>
+          <div className="metric">
+            <span className="metric-label"><AlertCircle className="h-[13px] w-[13px]" aria-hidden="true" /> Outstanding</span>
+            <span className="metric-value !text-[color:var(--status-pending-text)]">{stats.loaded ? formatINR(stats.pendingAmount) : "—"}</span>
+            <span className="metric-note">{stats.loaded ? `${num(stats.pendingStudents)} pending` : "Awaiting data"}</span>
+          </div>
+          <div className="metric">
+            <span className="metric-label"><Users className="h-[13px] w-[13px]" aria-hidden="true" /> Students</span>
+            <span className="metric-value">{stats.loaded ? num(stats.activeStudents) : "—"}</span>
+            <span className="metric-note">Fee-active students</span>
+          </div>
+          <div className="metric">
+            <span className="metric-label"><CheckCircle2 className="h-[13px] w-[13px]" aria-hidden="true" /> Collection rate</span>
+            <span className="metric-value">{stats.loaded ? `${stats.rate}%` : "—"}</span>
+            <span className="metric-note">{monthLabel} · collected ÷ expected</span>
+          </div>
+        </div>
+
+        {canRecord && (
+          <Link href={paymentHref} className="btn-primary today-payment">
+            <HandCoins size={16} aria-hidden="true" /> Record payment
+          </Link>
+        )}
+        </div>
+        <div className="grid gap-[16px] lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <section className="surface-card min-w-0" aria-label="Needs your attention">
+            <div className="surface-head items-center">
+              <div>
+                <h2 className="surface-title">Needs your attention</h2>
+                <p className="surface-meta">Collections and operational reviews</p>
               </div>
-              <p className="metric-value mt-[12px] !text-[color:var(--status-pending-text)]">
-                {stats.loaded ? formatINR(stats.pendingAmount) : "—"}
-              </p>
-              <p className="mt-[6px] text-[12px] leading-[1.5] text-[color:var(--color-text-muted)]">
-                {stats.loaded
-                  ? `${num(stats.pendingStudents)} student${stats.pendingStudents === 1 ? "" : "s"} still pending for ${monthLabel}.`
-                  : "Calculating current-month collections…"}
-              </p>
-              <div className="mt-[14px] flex items-center gap-[10px]">
-                <div className="h-[5px] flex-1 overflow-hidden rounded-full bg-[color:var(--chart-track)]" aria-hidden="true">
-                  <div
-                    className="h-full rounded-full bg-[linear-gradient(90deg,#e9eaee,#a6abb4)] transition-[width] duration-500"
-                    style={{ width: `${Math.max(0, Math.min(100, stats.rate))}%` }}
-                  />
-                </div>
-                <span className="font-mono text-[11px] text-[color:var(--color-text-dim)]">{stats.loaded ? `${stats.rate}%` : "—"}</span>
-              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setOperations((current) => ({ ...current, loading: true }));
+                  setOperationsReloadKey((key) => key + 1);
+                }}
+                disabled={operations.loading}
+                aria-label="Refresh operational queues"
+                className="shell-icon-button"
+              >
+                <RefreshCw className={operations.loading ? "animate-spin" : undefined} size={15} aria-hidden="true" />
+              </button>
             </div>
-
-            <div className="min-w-[0px]">
-              <div className="flex items-center justify-between gap-[8px] border-b border-[color:var(--color-hairline)] px-[18px] py-[12px]">
-                <p className="surface-title">Review queue</p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOperations((current) => ({ ...current, loading: true }));
-                    setOperationsReloadKey((key) => key + 1);
-                  }}
-                  disabled={operations.loading}
-                  aria-label="Refresh operational queues"
-                  className="tap-target inline-flex items-center gap-[5px] text-[11px] font-semibold text-[color:var(--color-text-muted)] transition-colors hover:text-[color:var(--color-text)] disabled:opacity-50"
-                >
-                  <RefreshCw className={`h-[12px] w-[12px] ${operations.loading ? "animate-spin" : ""}`} aria-hidden="true" />
-                  Refresh
-                </button>
-              </div>
-
+            {stats.loaded && stats.pendingStudents > 0 && (
+              <Link href={`/pending-fees?month=${selectedMonth}&year=${selectedYear}&branch=${encodeURIComponent(branch)}`} className="list-row">
+                <span className="min-w-0 flex-1">
+                  <span className="list-row-title block">Monthly fees outstanding</span>
+                  <span className="list-row-sub block">{num(stats.pendingStudents)} students awaiting payment</span>
+                </span>
+                <span className="numeric text-sm text-[color:var(--status-pending-text)]">{formatINR(stats.pendingAmount)}</span>
+                <ArrowUpRight size={15} aria-hidden="true" />
+              </Link>
+            )}
               {operations.loading ? (
                 <div className="flex items-center gap-[9px] px-[18px] py-[22px] text-[12.5px] text-[color:var(--color-text-muted)]">
                   <Loader2 className="h-[15px] w-[15px] animate-spin" aria-hidden="true" />
@@ -382,7 +369,10 @@ function DashboardContent() {
                 <ul>
                   {queue.map((item) => (
                     <li key={item.key}>
-                      <button type="button" onClick={() => router.push(item.href)} className="list-row w-full text-left">
+                      <button type="button" onClick={() => {
+                        if (item.key === "payments") window.dispatchEvent(new Event("skf-open-notifications"));
+                        else router.push(item.href);
+                      }} className="list-row w-full text-left">
                         <span className="min-w-[0px] flex-1">
                           <span className="block text-[13px] font-semibold text-[color:var(--color-text)]">{item.label}</span>
                           <span className="block text-[11px] text-[color:var(--color-text-muted)]">{item.detail}</span>
@@ -411,35 +401,16 @@ function DashboardContent() {
                   )}
                 </div>
               )}
-            </div>
-          </div>
-        </section>
-
-        {/* Metric strip */}
-        <div className="mt-[12px] grid grid-cols-2 gap-[10px] lg:grid-cols-4">
-          <div className="metric">
-            <span className="metric-label"><Wallet className="h-[13px] w-[13px]" aria-hidden="true" /> Collected</span>
-            <span className="metric-value">{stats.loaded ? formatINR(stats.totalCollected) : "—"}</span>
-            <span className="metric-note">{stats.loaded ? `${num(stats.activeStudents)} fee-active students` : "Awaiting data"}</span>
-          </div>
-          <div className="metric">
-            <span className="metric-label"><AlertCircle className="h-[13px] w-[13px]" aria-hidden="true" /> Outstanding</span>
-            <span className="metric-value !text-[color:var(--status-pending-text)]">{stats.loaded ? formatINR(stats.pendingAmount) : "—"}</span>
-            <span className="metric-note">{stats.loaded ? `${num(stats.pendingStudents)} pending` : "Awaiting data"}</span>
-          </div>
-          <div className="metric">
-            <span className="metric-label"><Users className="h-[13px] w-[13px]" aria-hidden="true" /> Students</span>
-            <span className="metric-value">{stats.loaded ? num(stats.activeStudents) : "—"}</span>
-            <span className="metric-note">Across both dojos</span>
-          </div>
-          <div className="metric">
-            <span className="metric-label"><CheckCircle2 className="h-[13px] w-[13px]" aria-hidden="true" /> Collection rate</span>
-            <span className="metric-value">{stats.loaded ? `${stats.rate}%` : "—"}</span>
-            <span className="metric-note">{monthLabel} · paid ÷ expected</span>
-          </div>
+          </section>
+          <section className="surface-card self-start" aria-label="Quick actions">
+            <div className="surface-head"><h2 className="surface-title">Quick actions</h2></div>
+            {canCreate && <Link href="/admissions" className="list-row"><UserPlus size={16} aria-hidden="true" /><span className="list-row-title flex-1">Add student</span><ArrowRight size={15} aria-hidden="true" /></Link>}
+            <Link href={canCreate ? "/events?create=event" : "/events"} className="list-row"><CalendarDays size={16} aria-hidden="true" /><span className="list-row-title flex-1">{canCreate ? "Create event" : "Browse events"}</span><ArrowRight size={15} aria-hidden="true" /></Link>
+            <Link href="/birthdays" className="list-row"><Cake size={16} aria-hidden="true" /><span className="list-row-title flex-1">Birthdays</span><ArrowRight size={15} aria-hidden="true" /></Link>
+          </section>
         </div>
 
-        <div className="mt-[12px] grid gap-[12px] lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
+        <div className="mt-[16px] grid gap-[16px] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           {/* Branch snapshot */}
           <section className="surface-card" aria-label="Branch snapshot">
             <div className="surface-head">
@@ -450,6 +421,7 @@ function DashboardContent() {
               <span className="chip">{monthLabel}</span>
             </div>
             <div className="divide-y divide-[color:var(--color-hairline)]">
+              {!branches.length && <p className="p-[16px] text-sm text-[color:var(--text-secondary)]">Branch totals unavailable.</p>}
               {branches.map((branch) => {
                 const expected = branch.totalCollected + branch.pendingAmount;
                 const rate = expected > 0 ? Math.round((branch.totalCollected / expected) * 100) : 0;
@@ -471,7 +443,7 @@ function DashboardContent() {
                       <div className="h-[4px] flex-1 overflow-hidden rounded-full bg-[color:var(--chart-track)]" aria-hidden="true">
                         <div className="h-full rounded-full bg-[color:var(--status-paid-solid)]" style={{ width: `${rate}%` }} />
                       </div>
-                      <span className="font-mono text-[10.5px] text-[color:var(--color-text-muted)]">{rate}%</span>
+                      <span className="numeric text-xs text-[color:var(--color-text-muted)]">{stats.loaded ? `${rate}%` : "—"}</span>
                     </div>
                   </Link>
                 );
@@ -519,29 +491,6 @@ function DashboardContent() {
           </section>
         </div>
 
-        {/* Footer shortcuts */}
-        <div className="mt-[12px] grid gap-[10px] sm:grid-cols-2">
-          <Link href="/birthdays" className="surface-card flex items-center gap-[11px] p-[14px] transition-colors hover:border-[color:var(--color-accent-border)]">
-            <span className="grid h-[36px] w-[36px] shrink-0 place-items-center rounded-[9px] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)]">
-              <Cake className="h-[16px] w-[16px]" aria-hidden="true" />
-            </span>
-            <span className="min-w-[0px] flex-1">
-              <span className="block text-[13px] font-semibold text-[color:var(--color-text)]">Birthdays</span>
-              <span className="block text-[11px] text-[color:var(--color-text-muted)]">Today, this week and the year ahead</span>
-            </span>
-            <ArrowRight className="h-[14px] w-[14px] text-[color:var(--color-text-faint)]" aria-hidden="true" />
-          </Link>
-          <Link href="/performance" className="surface-card flex items-center gap-[11px] p-[14px] transition-colors hover:border-[color:var(--color-accent-border)]">
-            <span className="grid h-[36px] w-[36px] shrink-0 place-items-center rounded-[9px] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)]">
-              <Trophy className="h-[16px] w-[16px]" aria-hidden="true" />
-            </span>
-            <span className="min-w-[0px] flex-1">
-              <span className="block text-[13px] font-semibold text-[color:var(--color-text)]">Performance</span>
-              <span className="block text-[11px] text-[color:var(--color-text-muted)]">Rankings, recognition and sporting credits</span>
-            </span>
-            <ArrowRight className="h-[14px] w-[14px] text-[color:var(--color-text-faint)]" aria-hidden="true" />
-          </Link>
-        </div>
       </PageShell>
     </PageTransition>
   );

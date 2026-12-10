@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ArrowRight,
   CalendarRange,
   CornerDownLeft,
   Loader2,
@@ -51,21 +50,25 @@ export default function CommandPalette({
   open,
   onClose,
   role,
+  branchScope,
 }: {
   open: boolean;
   onClose: () => void;
   role?: string | null;
+  branchScope: string;
 }) {
   const router = useRouter();
   const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
-  const [students, setStudents] = useState<StudentDirectoryItem[] | null>(null);
-  const [events, setEvents] = useState<Array<{ id: string; name: string; date: string; type: string }> | null>(null);
-  const [loadingStudents, setLoadingStudents] = useState(false);
-  const [loadingEvents, setLoadingEvents] = useState(false);
-  const [error, setError] = useState("");
+  const [studentSearch, setStudentSearch] = useState<{ term: string; scope: string; items: StudentDirectoryItem[]; error?: string } | null>(null);
+  const [eventSearch, setEventSearch] = useState<{ scope: string; items: Array<{ id: string; name: string; date: string; type: string }>; failed?: boolean } | null>(null);
+  const term = query.trim().toLowerCase();
+  const searchEnabled = open && Boolean(role) && term.length >= 2;
+  const students = studentSearch?.term === term && studentSearch.scope === branchScope ? studentSearch : null;
+  const events = eventSearch?.scope === branchScope ? eventSearch : null;
+  const loading = searchEnabled && (!students || !events);
 
   useModalFocus({
     open,
@@ -76,54 +79,41 @@ export default function CommandPalette({
   });
 
   useEffect(() => {
-    if (!open) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setQuery("");
+    if (!open) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setQuery("");
+      setSelected(0);
+    }
+  }, [open]);
 
+  useEffect(() => {
+    if (!searchEnabled) return;
     let active = true;
     const timer = window.setTimeout(() => {
-      if (students === null) {
-        setLoadingStudents(true);
-        searchStudents({ page: 1, pageSize: 60 })
-          .then((page) => {
-            if (active) setStudents(page.items);
-          })
-          .catch((err) => {
-            if (active) setError(err instanceof Error ? err.message : "Student search is unavailable.");
-          })
-          .finally(() => {
-            if (active) setLoadingStudents(false);
-          });
-      }
+      // The backend applies the authenticated staff scope to both queries.
+      void searchStudents({ query: term, pageSize: 6 })
+        .then(({ items }) => {
+          if (active) setStudentSearch({ term, scope: branchScope, items });
+        })
+        .catch(() => {
+          if (active) setStudentSearch({ term, scope: branchScope, items: [], error: "Student search is unavailable. Try searching again." });
+        });
+    }, 220);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [branchScope, searchEnabled, term]);
 
-      if (events === null) {
-        setLoadingEvents(true);
-        getEventCollections("Overall", getCurrentFeeYear())
-          .then((data) => {
-            if (!active) return;
-            setEvents(
-              (data?.events ?? []).map((item) => ({
-                id: item.event.id,
-                name: item.event.name,
-                date: item.event.date,
-                type: item.event.type,
-              })),
-            );
-          })
-          .catch(() => {
-            if (active) setEvents([]);
-          })
-          .finally(() => {
-            if (active) setLoadingEvents(false);
-          });
-      }
-    }, 80);
-
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, [open, students, events]);
+  useEffect(() => {
+    if (!searchEnabled || events) return;
+    let active = true;
+    void getEventCollections("Overall", getCurrentFeeYear())
+      .then(({ events }) => {
+        if (active) setEventSearch({ scope: branchScope, items: events.map(({ event }) => event) });
+      })
+      .catch(() => {
+        if (active) setEventSearch({ scope: branchScope, items: [], failed: true });
+      });
+    return () => { active = false; };
+  }, [branchScope, events, searchEnabled]);
 
   const destinations = useMemo<Destination[]>(
     () =>
@@ -139,7 +129,6 @@ export default function CommandPalette({
   );
 
   const results = useMemo<Result[]>(() => {
-    const term = query.trim().toLowerCase();
     const destinationMatches = destinations
       .filter(
         (item) =>
@@ -148,14 +137,8 @@ export default function CommandPalette({
       )
       .slice(0, term ? 5 : 8);
 
-    const studentMatches: StudentResult[] = term
-      ? (students ?? [])
-          .filter((student) =>
-            `${student.name} ${student.skfId} ${student.branch} ${student.belt}`
-              .toLowerCase()
-              .includes(term),
-          )
-          .slice(0, 6)
+    const studentMatches: StudentResult[] = term.length >= 2
+      ? (students?.items ?? [])
           .map((student) => ({
             id: `student-${student.skfId}`,
             kind: "student",
@@ -167,29 +150,37 @@ export default function CommandPalette({
       : [];
 
     const eventMatches: EventResult[] = term
-      ? (events ?? [])
+      ? (events?.items ?? [])
           .filter((event) => `${event.name} ${event.type} ${event.date}`.toLowerCase().includes(term))
           .slice(0, 4)
           .map((event) => {
             const isExam = /grading|belt|exam/i.test(event.type);
+            const isTournament = event.type.toLowerCase() === "tournament";
+            const id = encodeURIComponent(event.id);
             return {
               id: `event-${event.id}`,
               kind: "event",
               label: event.name,
-              description: `${isExam ? "Examination" : "Tournament"} · ${event.date}`,
-              href: `${isExam ? "/examinations" : "/tournaments"}/${encodeURIComponent(event.id)}`,
+              description: `${isExam ? "Examination" : isTournament ? "Tournament" : "Event"} · ${event.date}`,
+              href: isExam ? `/examinations/${id}` : isTournament ? `/tournaments/${id}` : `/events?event=${id}`,
               type: event.type,
             };
           })
       : [];
 
     return [...destinationMatches, ...studentMatches, ...eventMatches];
-  }, [destinations, events, query, students]);
+  }, [destinations, events, term, students]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSelected((current) => (current >= results.length ? 0 : current));
   }, [results.length]);
+
+  useEffect(() => {
+    if (open && results[selected]) {
+      document.getElementById(`command-${results[selected].id}`)?.scrollIntoView({ block: "nearest" });
+    }
+  }, [open, results, selected]);
 
   function go(result: Result | undefined) {
     if (!result) return;
@@ -204,7 +195,7 @@ export default function CommandPalette({
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
       setSelected((current) => (results.length ? (current - 1 + results.length) % results.length : 0));
-    } else if (event.key === "Enter") {
+    } else if (event.key === "Enter" && event.target === inputRef.current) {
       event.preventDefault();
       go(results[selected]);
     }
@@ -227,12 +218,17 @@ export default function CommandPalette({
           <input
             ref={inputRef}
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => { setQuery(event.target.value); setSelected(0); }}
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={results.length > 0}
+            aria-controls={results.length ? "command-results" : undefined}
+            aria-activedescendant={results[selected] ? `command-${results[selected].id}` : undefined}
             placeholder="Search students, events or destinations…"
             aria-label="Search students, events or destinations"
             className="min-w-0 flex-1 bg-transparent py-4 text-sm text-[color:var(--color-text)] placeholder:text-[color:var(--color-text-faint)] focus:outline-none"
           />
-          {loadingStudents || loadingEvents ? (
+          {loading ? (
             <Loader2 className="h-4 w-4 animate-spin text-[color:var(--color-text-faint)]" aria-hidden="true" />
           ) : null}
           <button
@@ -246,25 +242,24 @@ export default function CommandPalette({
         </div>
 
         <div className="max-h-[min(62vh,520px)] overflow-y-auto p-2">
-          {error ? (
-            <p className="px-4 py-5 text-xs leading-5 text-[color:var(--color-text-dim)]">{error}</p>
-          ) : null}
+          {students?.error && <p role="status" className="px-4 py-2 text-sm text-[color:var(--text-secondary)]">{students.error}</p>}
+          {events?.failed && <p role="status" className="px-4 py-2 text-sm text-[color:var(--text-secondary)]">Events could not be loaded.</p>}
 
           {results.length === 0 ? (
             <div className="px-4 py-10 text-center">
-              <p className="text-sm font-semibold text-[color:var(--color-text)]">No matches</p>
+              <p className="text-sm font-semibold text-[color:var(--color-text)]">{loading ? "Searching…" : "No matches"}</p>
               <p className="mt-1 text-xs text-[color:var(--color-text-muted)]">
                 Try a student name, SKF ID, event name or workspace.
               </p>
             </div>
           ) : (
-            <div role="listbox" aria-label="Search results">
+            <div id="command-results" role="listbox" aria-label="Search results">
               {(["destination", "student", "event"] as const).map((kind) => {
                 const group = results.filter((result) => result.kind === kind);
                 if (!group.length) return null;
                 return (
-                  <div key={kind}>
-                    <p className="command-group-label">
+                  <div key={kind} role="group" aria-label={kind === "destination" ? "Destinations" : kind === "student" ? "Students" : "Events"}>
+                    <p className="command-group-label" aria-hidden="true">
                       {kind === "destination" ? "Go to" : kind === "student" ? "Students" : "Events"}
                     </p>
                     {group.map((result) => {
@@ -273,7 +268,9 @@ export default function CommandPalette({
                       return (
                         <button
                           key={result.id}
+                          id={`command-${result.id}`}
                           type="button"
+                          tabIndex={-1}
                           role="option"
                           aria-selected={index === selected}
                           data-selected={index === selected}
@@ -308,18 +305,6 @@ export default function CommandPalette({
             </div>
           )}
 
-          {students === null && !loadingStudents && !error ? (
-            <div className="flex items-center justify-between gap-2 border-t border-[color:var(--color-hairline)] px-4 py-3">
-              <span className="text-[11px] text-[color:var(--color-text-muted)]">Student index not loaded</span>
-              <button
-                type="button"
-                onClick={() => setStudents(null)}
-                className="text-link"
-              >
-                Retry <ArrowRight className="h-3 w-3" aria-hidden="true" />
-              </button>
-            </div>
-          ) : null}
         </div>
 
         <div className="flex items-center justify-between gap-3 border-t border-[color:var(--color-hairline)] px-4 py-2.5">

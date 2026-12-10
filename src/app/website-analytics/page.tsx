@@ -22,7 +22,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import AccountMenu from "@/components/common/AccountMenu";
 import LedgerRow from "@/components/ui/LedgerRow";
 import MeterRing from "@/components/ui/MeterRing";
 import PageShell from "@/components/ui/PageShell";
@@ -766,7 +765,6 @@ export default function WebsiteAnalyticsPage() {
       hud={{
         title: "Insights",
         backHref: "/dashboard",
-        actions: <AccountMenu />,
       }}
     >
       <header className="mb-[20px] flex flex-col gap-[16px] lg:flex-row lg:items-end lg:justify-between">

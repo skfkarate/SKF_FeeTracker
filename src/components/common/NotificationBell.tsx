@@ -613,6 +613,13 @@ export default function NotificationBell() {
   const [user] = useState<string | null>(() => getStoredFeeTrackUser());
   const mounted = useSyncExternalStore(subscribeToMount, () => true, () => false);
   const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    const showNotifications = () => setOpen(true);
+    window.addEventListener("skf-open-notifications", showNotifications);
+    return () => window.removeEventListener("skf-open-notifications", showNotifications);
+  }, []);
+
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");

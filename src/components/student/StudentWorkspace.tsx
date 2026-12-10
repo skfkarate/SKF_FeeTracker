@@ -1,23 +1,22 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Award,
   BadgeCheck,
-  CalendarDays,
   ChevronRight,
   FileText,
   GraduationCap,
   IndianRupee,
+  HandCoins,
   Loader2,
   Pencil,
   ReceiptText,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
   Trophy,
-  User,
 } from "lucide-react";
 
 import SegmentedTabs from "@/components/ui/SegmentedTabs";
@@ -28,6 +27,9 @@ import StudentAvatar from "@/components/ui/StudentAvatar";
 import ContributionBreakdown from "@/components/ranking/ContributionBreakdown";
 import { formatINR } from "@/lib/money";
 import { formatPoints } from "@/lib/ranking-admin-helpers";
+import { beltKey, beltLabel } from "@/lib/belt-registry";
+import { canWriteFinance, normalizeRole } from "@/lib/navigation";
+import { feeRosterHref } from "@/lib/fee-roster-link";
 import { buildStudentProfilePatch } from "@/lib/student-profile-edit";
 import {
   fetchLegacyDiagnostics,
@@ -134,12 +136,16 @@ function EmptyLine({ children }: { children: React.ReactNode }) {
 
 export default function StudentWorkspace({
   skfId,
+  initialSection = "overview",
+  role = "",
   canEditProfile = false,
 }: {
   skfId: string;
+  initialSection?: Section;
+  role?: string;
   canEditProfile?: boolean;
 }) {
-  const [section, setSection] = useState<Section>("overview");
+  const [section, setSection] = useState<Section>(initialSection);
 
   // The current student id is tracked outside state so an in-flight response
   // from a previously selected student cannot overwrite the current record.
@@ -172,6 +178,7 @@ export default function StudentWorkspace({
   const [rankingError, setRankingError] = useState("");
 
   const [editing, setEditing] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [draft, setDraft] = useState({
     name: "",
     parentName: "",
@@ -298,7 +305,7 @@ export default function StudentWorkspace({
 
   useEffect(() => {
     const id = skfId.trim();
-    if (!id) return;
+    if (!id || normalizeRole(role) !== "admin") return;
     let active = true;
     void Promise.allSettled([fetchLegacyDiagnostics(id), fetchShadowAthletePreview(id)]).then(
       ([legacyResult, shadowResult]) => {
@@ -320,7 +327,7 @@ export default function StudentWorkspace({
     return () => {
       active = false;
     };
-  }, [skfId]);
+  }, [role, skfId]);
 
   function openEditor() {
     if (!profile) return;
@@ -335,6 +342,7 @@ export default function StudentWorkspace({
     setDraft(nextDraft);
     setInitialDraft(nextDraft);
     setSaveError("");
+    setConfirmDiscard(false);
     setEditing(true);
   }
 
@@ -343,8 +351,27 @@ export default function StudentWorkspace({
     [draft, initialDraft],
   );
 
+  useEffect(() => {
+    if (!editing || !dirty) return;
+    function warnBeforeLeaving(event: BeforeUnloadEvent) {
+      event.preventDefault();
+    }
+    window.addEventListener("beforeunload", warnBeforeLeaving);
+    return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
+  }, [dirty, editing]);
+
+  function closeEditor() {
+    if (saving) return;
+    if (dirty) setConfirmDiscard(true);
+    else setEditing(false);
+  }
+
   async function saveProfile() {
-    if (!profile || !dirty) return;
+    if (!profile || !dirty || saving || confirmDiscard) return;
+    if (!draft.name.trim()) {
+      setSaveError("Student name is required.");
+      return;
+    }
     setSaving(true);
     setSaveError("");
     setSaveSuccess("");
@@ -403,7 +430,6 @@ export default function StudentWorkspace({
   const qualificationBelt = sporting?.qualification.awardedBelt || profile.belt;
   const currentMonth = finance?.summary.currentMonth ?? null;
   const currentMonthApplicable = finance?.summary.currentMonthApplicable ?? true;
-  const documentCount = (documents?.receipts.length ?? 0) + (documents?.certificates.length ?? 0);
   const outstandingLabel = finance
     ? finance.summary.outstandingCount > 0
       ? `${money(finance.summary.outstandingPayableTotal)} due`
@@ -414,11 +440,15 @@ export default function StudentWorkspace({
   const monthlyRows = finance?.monthly ?? [];
   const eventRows = finance?.events ?? [];
 
+  const paymentHref = canWriteFinance(role)
+    ? feeRosterHref(profile.branch, new Date().getMonth(), thisYear, profile.skfId)
+    : null;
+
   return (
     <div className="space-y-[18px]">
       {/* Persistent identity header */}
-      <header className="hud-panel space-y-[14px] p-[16px] sm:p-[20px]">
-        <div className="flex items-start gap-[14px]">
+      <header className="surface-card space-y-[16px] p-[16px] sm:p-[24px]">
+        <div className="flex flex-wrap items-center gap-[16px]">
           <StudentAvatar
             name={profile.name}
             photoUrl={profile.photoPath}
@@ -426,7 +456,7 @@ export default function StudentWorkspace({
             initialClassName="text-xl"
           />
           <div className="min-w-0 flex-1">
-            <h1 className="break-words font-display text-xl leading-tight text-[color:var(--color-text)] sm:text-2xl">
+            <h1 className="ws-title break-words">
               {profile.name || profile.skfId}
             </h1>
             <p className="mt-[4px] break-words text-sm text-[color:var(--color-text-dim)]">
@@ -435,27 +465,24 @@ export default function StudentWorkspace({
             </p>
             <div className="mt-[8px] flex flex-wrap items-center gap-[6px]">
               {statusPill(profile.status)}
-              <span className="rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] px-[9px] py-[3px] text-xs text-[color:var(--color-text-dim)]">
-                {titleize(qualificationBelt) || "Belt not recorded"}
+              <span className="inline-flex items-center gap-[6px] text-sm text-[color:var(--text-secondary)]">
+                {qualificationBelt && <span className="belt-marker" data-belt={beltKey(qualificationBelt)} aria-hidden="true" />}
+                {beltLabel(qualificationBelt) || "Belt unrecorded"}
               </span>
-              {profile.joinDate ? (
-                <span className="rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] px-[9px] py-[3px] text-xs text-[color:var(--color-text-dim)]">
-                  Joined {formatDate(profile.joinDate)}
-                </span>
-              ) : null}
             </div>
           </div>
-          {canEditProfile ? (
-            <button
-              type="button"
-              onClick={openEditor}
-              aria-label="Edit profile"
-              className="tap-target inline-flex shrink-0 items-center gap-[6px] rounded-[var(--radius-pill)] border border-[color:var(--color-accent-border)] bg-[color:var(--color-glass-strong)] px-[14px] text-sm font-semibold text-[color:var(--accent-text)]"
-            >
-              <Pencil className="h-[14px] w-[14px]" aria-hidden="true" />
-              <span className="hidden sm:inline">Edit profile</span>
-            </button>
-          ) : null}
+          <div className="flex w-full flex-wrap gap-[8px] sm:w-auto">
+            {canEditProfile && (
+              <button type="button" onClick={openEditor} className="btn-ghost inline-flex items-center gap-[8px]">
+                <Pencil size={15} aria-hidden="true" /> Edit profile
+              </button>
+            )}
+            {paymentHref && (
+              <Link href={paymentHref} className="btn-primary inline-flex items-center gap-[8px]">
+                <HandCoins size={16} aria-hidden="true" /> Record payment
+              </Link>
+            )}
+          </div>
         </div>
         {saveSuccess ? (
           <p className="flex items-center gap-[6px] text-sm text-[color:var(--accent-text)]" role="status">
@@ -471,114 +498,46 @@ export default function StudentWorkspace({
         options={SECTIONS}
       />
 
-      {/* At-a-glance strip is always visible so context never disappears. */}
-      <div className="grid grid-cols-2 gap-[10px] lg:grid-cols-4">
-        <button type="button" onClick={() => setSection("finance")} className="text-left">
-          <StatTile
-            label="Current month"
-            value={
-              !currentMonthApplicable
-                ? "Not applicable"
-                : currentMonth
-                  ? money(currentMonth.amount)
-                  : finance
-                    ? "Not recorded"
-                    : "—"
-            }
-            hint={
-              !currentMonthApplicable
-                ? `No current month in ${currentYear}`
-                : currentMonth
-                  ? `${currentMonth.month} ${currentMonth.year} · ${titleize(currentMonth.status)}`
-                  : finance
-                    ? "No current-month fee row"
-                    : financeError
-                      ? "Financial read failed"
-                      : "Loading finance"
-            }
-            tone={currentMonth && currentMonth.status === "paid" ? "settled" : "action"}
-            icon={<IndianRupee className="h-[14px] w-[14px]" />}
-          />
-        </button>
-        <button type="button" onClick={() => setSection("finance")} className="text-left">
-          <StatTile
-            label="Outstanding"
-            value={outstandingLabel}
-            hint={finance ? `${finance.summary.outstandingCount} payable item(s)` : "Not reported as zero"}
-            tone={finance && finance.summary.outstandingCount > 0 ? "overdue" : "neutral"}
-            icon={<ReceiptText className="h-[14px] w-[14px]" />}
-          />
-        </button>
-        <button type="button" onClick={() => setSection("journey")} className="text-left">
-          <StatTile
-            label="Qualification"
-            value={titleize(qualificationBelt) || "Not recorded"}
-            hint={sporting?.qualification.examDate ? `Awarded ${formatDate(sporting.qualification.examDate)}` : "From grading records"}
-            tone="brand"
-            icon={<GraduationCap className="h-[14px] w-[14px]" />}
-          />
-        </button>
-        <button type="button" onClick={() => setSection("documents")} className="text-left">
-          <StatTile
-            label="Documents"
-            value={documents ? String(documentCount) : "—"}
-            hint={documents ? `${documents.receipts.length} receipt(s) · ${documents.certificates.length} certificate(s)` : "Loading documents"}
-            tone="neutral"
-            icon={<FileText className="h-[14px] w-[14px]" />}
-          />
-        </button>
-      </div>
-
-      {section === "overview" ? (
-        <div className="space-y-[14px]">
-          <section className="hud-panel space-y-[14px] p-[16px] sm:p-[20px]">
-            <SectionHeading
-              icon={<User className="h-[18px] w-[18px]" aria-hidden="true" />}
-              title="Profile"
-              hint="Ordinary contact details only. SKF ID, belt, branch, status, fees and sporting history are controlled by their own authorized workflows."
-            />
-            <dl className="grid grid-cols-1 gap-[12px] sm:grid-cols-2">
+      {section === "overview" && (
+        <div className="grid items-start gap-[16px] lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <section className="surface-card">
+            <div className="surface-head"><h2 className="surface-title">Personal &amp; contact details</h2></div>
+            <dl className="grid gap-[16px] p-[16px] sm:grid-cols-2 sm:p-[24px]">
               {[
-                { label: "Student", value: profile.name || "—" },
-                { label: "SKF ID", value: profile.skfId || "—" },
-                { label: "Parent or guardian", value: profile.parentName || "—" },
-                { label: "Training branch", value: profile.branch || "—" },
-                { label: "Phone", value: profile.phone || "—" },
-                { label: "Email", value: profile.email || "—" },
                 { label: "Date of birth", value: profile.dateOfBirth ? formatDate(profile.dateOfBirth) : "—" },
                 { label: "Gender", value: titleize(profile.gender) || "—" },
-                { label: "Joined", value: profile.joinDate ? formatDate(profile.joinDate) : "—" },
-                { label: "Enrollment status", value: titleize(profile.status) || "—" },
-              ].map((row) => (
-                <div key={row.label} className="min-w-0">
-                  <dt className="text-xs font-semibold uppercase tracking-[0.08em] text-[color:var(--color-text-dim)]">
-                    {row.label}
-                  </dt>
-                  <dd className="mt-[3px] break-words text-sm text-[color:var(--color-text)]">{row.value}</dd>
+                { label: "Parent or guardian", value: profile.parentName || "—" },
+                { label: "Phone", value: profile.phone || "—" },
+                { label: "Email", value: profile.email || "—" },
+              ].map(({ label, value }) => (
+                <div key={label} className="min-w-0">
+                  <dt className="surface-meta">{label}</dt>
+                  <dd className="break-words font-medium">{value}</dd>
                 </div>
               ))}
             </dl>
-            <p className="text-xs leading-relaxed text-[color:var(--color-text-dim)]">
-              Last updated {formatDate(profile.updatedAt)}. A private profile photograph is never exposed through a public storage link.
-            </p>
           </section>
-
-          <section className="hud-panel p-[16px] sm:p-[20px]">
-            <SectionHeading
-              icon={<Sparkles className="h-[18px] w-[18px]" aria-hidden="true" />}
-              title="Journey, points and documents"
-              hint="Qualification, tournament history, the distinct points authorities and issued documents are kept together on the Journey and Documents tabs."
-            />
-            <button
-              type="button"
-              onClick={() => setSection("journey")}
-              className="tap-target mt-[12px] inline-flex items-center gap-[8px] rounded-[var(--radius-pill)] border border-[color:var(--color-accent-border)] bg-[color:var(--color-glass-strong)] px-[14px] text-sm font-semibold text-[color:var(--accent-text)]"
-            >
-              Open Journey <ChevronRight className="h-[15px] w-[15px]" aria-hidden="true" />
-            </button>
-          </section>
+          <div className="grid content-start gap-[16px]">
+            <section className="surface-card">
+              <div className="surface-head"><h2 className="surface-title">Enrollment</h2></div>
+              <dl className="grid gap-[12px] p-[16px]">
+                <div><dt className="surface-meta">Joined</dt><dd>{profile.joinDate ? formatDate(profile.joinDate) : "—"}</dd></div>
+                <div><dt className="surface-meta">Training batch</dt><dd>{profile.batch || "—"}</dd></div>
+              </dl>
+            </section>
+            <section className="surface-card">
+              <div className="surface-head"><h2 className="surface-title">Latest fee status</h2></div>
+              <div className="grid gap-[8px] p-[16px]">
+                <p className="text-sm text-[color:var(--text-secondary)]">
+                  {currentMonthApplicable && currentMonth ? `${currentMonth.month} · ${titleize(currentMonth.status)}` : "Current month unavailable"}
+                </p>
+                <p className="numeric text-xl">{outstandingLabel}</p>
+                <button type="button" className="text-link justify-self-start underline" onClick={() => setSection("finance")}>View finance <ChevronRight size={14} aria-hidden="true" /></button>
+              </div>
+            </section>
+          </div>
         </div>
-      ) : null}
+      )}
 
       {section === "finance" ? (
         <div className="space-y-[14px]">
@@ -586,7 +545,7 @@ export default function StudentWorkspace({
             <SectionHeading
               icon={<IndianRupee className="h-[18px] w-[18px]" aria-hidden="true" />}
               title={`Finance · ${currentYear}`}
-              hint="Read directly from the existing fee ledger. Opening this workspace never creates or changes an obligation."
+              hint="Monthly obligations, event fees and receipts."
             />
             <label className="flex flex-wrap items-center gap-[8px] text-sm text-[color:var(--color-text)]">
               <span className="font-semibold">Year</span>
@@ -603,7 +562,7 @@ export default function StudentWorkspace({
                 ))}
               </select>
               <span className="text-xs text-[color:var(--color-text-dim)]">
-                Selected year only; other years are not implied.
+                {financeYear} fee records
               </span>
             </label>
             {financeLoading ? (
@@ -1068,18 +1027,22 @@ export default function StudentWorkspace({
       <Sheet
         open={editing}
         title="Edit student profile"
-        onClose={() => {
-          if (!saving) setEditing(false);
-        }}
+        onClose={closeEditor}
         footer={(
-          <div className="flex items-center justify-between gap-[8px]">
+          confirmDiscard ? (
+            <div className="flex flex-wrap justify-end gap-[8px]">
+              <button type="button" className="btn-ghost" onClick={() => setConfirmDiscard(false)}>Keep editing</button>
+              <button type="button" className="btn-danger" onClick={() => setEditing(false)}>Discard changes</button>
+            </div>
+          ) : (
+          <div className="flex flex-wrap items-center justify-between gap-[8px]">
             <span className="text-xs text-[color:var(--color-text-dim)]">
               {dirty ? "Unsaved changes" : "No changes yet"}
             </span>
             <div className="flex items-center gap-[8px]">
               <button
                 type="button"
-                onClick={() => setEditing(false)}
+                onClick={closeEditor}
                 disabled={saving}
                 className="tap-target rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] px-[16px] text-sm font-semibold text-[color:var(--color-text)] disabled:opacity-50"
               >
@@ -1089,16 +1052,20 @@ export default function StudentWorkspace({
                 type="button"
                 onClick={() => void saveProfile()}
                 disabled={saving || !dirty}
-                className="tap-target rounded-[var(--radius-pill)] border border-[color:var(--color-accent-border)] bg-[color:var(--color-glass-strong)] px-[16px] text-sm font-semibold text-[color:var(--accent-text)] disabled:opacity-50"
+                className="btn-primary"
               >
                 {saving ? "Saving…" : "Save profile"}
               </button>
             </div>
           </div>
+          )
         )}
       >
+        {confirmDiscard ? (
+          <p className="text-sm" role="alert">Discard the unsaved changes to this profile?</p>
+        ) : (
         <form
-          className="space-y-[14px] pb-[8px]"
+          className="space-y-[16px] pb-[8px]"
           onSubmit={(event) => {
             event.preventDefault();
             void saveProfile();
@@ -1110,43 +1077,18 @@ export default function StudentWorkspace({
             </p>
           ) : null}
 
+          <fieldset className="grid gap-[12px] border-b border-[color:var(--border)] pb-[16px]">
+            <legend className="mb-[8px] font-semibold">Personal information</legend>
           <label className="block space-y-[5px]">
             <span className="text-sm font-semibold text-[color:var(--color-text)]">Student name</span>
             <input
+              aria-label="Student name"
               value={draft.name}
               onChange={(event) => setDraft({ ...draft, name: event.target.value })}
               autoComplete="name"
-              className="tap-target w-full rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[14px] text-sm text-[color:var(--color-text)] outline-none focus:border-[color:var(--color-accent-border)]"
+              className="input-minimal min-h-[44px]"
             />
             <span className="text-xs text-[color:var(--color-text-dim)]">A single-word name is allowed. Initials and Unicode are accepted.</span>
-          </label>
-          <label className="block space-y-[5px]">
-            <span className="text-sm font-semibold text-[color:var(--color-text)]">Parent or guardian</span>
-            <input
-              value={draft.parentName}
-              onChange={(event) => setDraft({ ...draft, parentName: event.target.value })}
-              className="tap-target w-full rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[14px] text-sm text-[color:var(--color-text)] outline-none focus:border-[color:var(--color-accent-border)]"
-            />
-          </label>
-          <label className="block space-y-[5px]">
-            <span className="text-sm font-semibold text-[color:var(--color-text)]">Phone</span>
-            <input
-              value={draft.phone}
-              onChange={(event) => setDraft({ ...draft, phone: event.target.value })}
-              inputMode="tel"
-              autoComplete="tel"
-              className="tap-target w-full rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[14px] text-sm text-[color:var(--color-text)] outline-none focus:border-[color:var(--color-accent-border)]"
-            />
-          </label>
-          <label className="block space-y-[5px]">
-            <span className="text-sm font-semibold text-[color:var(--color-text)]">Email</span>
-            <input
-              value={draft.email}
-              onChange={(event) => setDraft({ ...draft, email: event.target.value })}
-              inputMode="email"
-              autoComplete="email"
-              className="tap-target w-full rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[14px] text-sm text-[color:var(--color-text)] outline-none focus:border-[color:var(--color-accent-border)]"
-            />
           </label>
           <div className="grid grid-cols-1 gap-[12px] sm:grid-cols-2">
             <label className="block space-y-[5px]">
@@ -1156,7 +1098,7 @@ export default function StudentWorkspace({
                 value={draft.dateOfBirth}
                 max={new Date().toISOString().slice(0, 10)}
                 onChange={(event) => setDraft({ ...draft, dateOfBirth: event.target.value })}
-                className="tap-target w-full rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[14px] text-sm text-[color:var(--color-text)] outline-none focus:border-[color:var(--color-accent-border)]"
+                className="input-minimal min-h-[44px]"
               />
               <span className="text-xs text-[color:var(--color-text-dim)]">A real calendar date; future dates are rejected.</span>
             </label>
@@ -1165,7 +1107,7 @@ export default function StudentWorkspace({
               <select
                 value={draft.gender}
                 onChange={(event) => setDraft({ ...draft, gender: event.target.value })}
-                className="tap-target w-full rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[14px] text-sm text-[color:var(--color-text)] outline-none focus:border-[color:var(--color-accent-border)]"
+                className="input-minimal min-h-[44px]"
               >
                 <option value="" disabled>
                   Select gender
@@ -1176,12 +1118,40 @@ export default function StudentWorkspace({
               </select>
             </label>
           </div>
-          <p className="flex items-start gap-[6px] text-xs leading-relaxed text-[color:var(--color-text-dim)]">
-            <CalendarDays className="mt-[1px] h-[13px] w-[13px] shrink-0" aria-hidden="true" />
-            SKF ID, belt, branch, enrollment status, fees and sporting records cannot be changed here. If another administrator
-            changed the same field while you were editing, saving is refused so nothing is silently overwritten.
-          </p>
+          </fieldset>
+          <fieldset className="grid gap-[12px]">
+            <legend className="mb-[8px] font-semibold">Guardian &amp; contact</legend>
+          <label className="block space-y-[5px]">
+            <span className="text-sm font-semibold text-[color:var(--color-text)]">Parent or guardian</span>
+            <input
+              value={draft.parentName}
+              onChange={(event) => setDraft({ ...draft, parentName: event.target.value })}
+              className="input-minimal min-h-[44px]"
+            />
+          </label>
+          <label className="block space-y-[5px]">
+            <span className="text-sm font-semibold text-[color:var(--color-text)]">Phone</span>
+            <input
+              value={draft.phone}
+              onChange={(event) => setDraft({ ...draft, phone: event.target.value })}
+              inputMode="tel"
+              autoComplete="tel"
+              className="input-minimal min-h-[44px]"
+            />
+          </label>
+          <label className="block space-y-[5px]">
+            <span className="text-sm font-semibold text-[color:var(--color-text)]">Email</span>
+            <input
+              value={draft.email}
+              onChange={(event) => setDraft({ ...draft, email: event.target.value })}
+              inputMode="email"
+              autoComplete="email"
+              className="input-minimal min-h-[44px]"
+            />
+          </label>
+          </fieldset>
         </form>
+        )}
       </Sheet>
     </div>
   );

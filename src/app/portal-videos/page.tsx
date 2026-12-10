@@ -22,10 +22,8 @@ import {
   X,
 } from "lucide-react";
 
-import GlobalSearch from "@/components/common/GlobalSearch";
 import NotificationBell from "@/components/common/NotificationBell";
 import PageShell from "@/components/ui/PageShell";
-import AccountMenu from "@/components/common/AccountMenu";
 import {
   deletePortalVideo,
   deletePracticeFolder,
@@ -648,9 +646,7 @@ function PortalVideosLibrary() {
       hud={{
         title: "Portal Videos",
         backHref: "/dashboard",
-        actions: <GlobalSearch />,
         bell: <NotificationBell />,
-        account: <AccountMenu />,
       }}
     >
         <header className="mb-[20px] flex flex-col gap-[16px] md:flex-row md:items-end md:justify-between">

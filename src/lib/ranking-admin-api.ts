@@ -149,16 +149,60 @@ async function getJson(path: string) {
   return { ok: response.ok, status: response.status, data };
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isFiniteNumber(value: unknown) {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+async function getRankingJson(path: string, isValid: (value: unknown) => boolean) {
+  const result = await getJson(path);
+  if (!result.ok || (result.data?.success === true && isValid(result.data.data))) return result;
+  return {
+    ok: false,
+    status: 502,
+    data: { error: "The ranking service returned incomplete data." },
+  };
+}
+
 export async function fetchLegacyDiagnostics(skfId: string) {
-  return getJson(`/api/feetrack/ranking?view=legacy&skfId=${encodeURIComponent(skfId)}`);
+  return getRankingJson(
+    `/api/feetrack/ranking?view=legacy&skfId=${encodeURIComponent(skfId)}`,
+    (value) => isRecord(value) && typeof value.skfId === "string" && isFiniteNumber(value.countedPoints)
+      && Array.isArray(value.breakdown) && value.breakdown.every(isRecord)
+      && Array.isArray(value.entries) && value.entries.every(isRecord),
+  );
 }
 
 export async function fetchShadowRows() {
-  return getJson("/api/feetrack/ranking?view=v3");
+  const result = await getRankingJson(
+    "/api/feetrack/ranking?view=v3",
+    (value) => {
+      if (!isRecord(value) || typeof value.activation !== "string") return false;
+      const comparison = isRecord(value.comparison) ? value.comparison.rows : value.comparison;
+      return Array.isArray(value.rows) && value.rows.every((row) =>
+        isRecord(row) && typeof row.athleteId === "string" && isFiniteNumber(row.shadowTotalPoints)
+          && Array.isArray(row.unresolvedCodes) && row.unresolvedCodes.every((code) => typeof code === "string"),
+      ) && Array.isArray(comparison) && comparison.every((row) =>
+        isRecord(row) && typeof row.athleteId === "string" && isFiniteNumber(row.legacyTotalPoints)
+          && isFiniteNumber(row.shadowRank) && isFiniteNumber(row.rankMovement),
+      );
+    },
+  );
+  if (!result.ok) return result;
+
+  const { comparison, ...preview } = result.data.data;
+  return { ...result, data: { ...result.data, data: { ...preview, comparison: comparison.rows ?? comparison } } };
 }
 
 export async function fetchShadowAthletePreview(skfId: string) {
-  return getJson(`/api/feetrack/ranking?view=v3&skfId=${encodeURIComponent(skfId)}`);
+  return getRankingJson(
+    `/api/feetrack/ranking?view=v3&skfId=${encodeURIComponent(skfId)}`,
+    (value) => isRecord(value) && typeof value.skfId === "string" && isRecord(value.summary)
+      && isFiniteNumber(value.summary.totalPoints) && Array.isArray(value.summary.unresolvedCodes),
+  );
 }
 
 export async function fetchRecognitionNominations(status: RecognitionStatus = "pending", eventId?: string) {

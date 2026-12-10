@@ -54,6 +54,7 @@ import {
 } from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
 import { normalizeFeeMonth, normalizeFeeYear } from "@/lib/fee-year";
+import { canWriteFinance } from "@/lib/navigation";
 import {
   isPaidFeeRecordStatus,
   isPaidStudentPayment,
@@ -68,10 +69,10 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { SearchX } from "lucide-react";
 
 import MonthlyFeeReceipt from "@/components/receipts/MonthlyFeeReceipt";
-import AccountMenu from "@/components/common/AccountMenu";
-import GlobalSearch from "@/components/common/GlobalSearch";
 import PeriodScroller from "@/components/common/PeriodScroller";
 import NotificationBell from "@/components/common/NotificationBell";
+import StatusPill from "@/components/ui/StatusPill";
+import Sheet from "@/components/ui/Sheet";
 import PageShell from "@/components/ui/PageShell";
 import StudentAvatar from "@/components/ui/StudentAvatar";
 import { normalizeProfilePhotoUrl } from "@/lib/profile-photo";
@@ -129,7 +130,7 @@ const isLocalPublicUrl = (value: string) =>
 export default function StudentList({ branch }: { branch: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user, checking } = useFeeTrackAuth();
+  const { user, role, checking } = useFeeTrackAuth();
   const { toast } = useToast();
   // branch is passed as prop, so no state needed for it, but we used it in logic.
   // Actually, let's keep it simple. It's passed as prop.
@@ -137,7 +138,7 @@ export default function StudentList({ branch }: { branch: string }) {
   const [students, setStudents] = useState<Student[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(() => searchParams.get("student") || "");
   const [showPendingOnly, setShowPendingOnly] = useState(false);
   const [showDiscontinued, setShowDiscontinued] = useState(false);
   const [markingPaid, setMarkingPaid] = useState<string | null>(null);
@@ -148,6 +149,7 @@ export default function StudentList({ branch }: { branch: string }) {
     null,
   );
   const [loadingCredits, setLoadingCredits] = useState(false);
+  const creditRequest = useRef(0);
   const [selectedCreditId, setSelectedCreditId] = useState<string | null>(null);
 
   // Receipt Modal
@@ -325,28 +327,37 @@ export default function StudentList({ branch }: { branch: string }) {
     }
   };
 
+  function closePayment() {
+    creditRequest.current += 1;
+    setConfirmStudent(null);
+    setSelectedCreditId(null);
+    setStudentCredits(null);
+    setLoadingCredits(false);
+  }
+
   const handleMarkPaidClick = async (e: React.MouseEvent, student: Student) => {
     e.stopPropagation();
+    if (!canWriteFinance(role)) return;
+    const request = ++creditRequest.current;
     setConfirmStudent(student);
     setStudentCredits(null);
     setSelectedCreditId(null);
     setLoadingCredits(true);
     try {
       const credits = await getStudentAvailableCredits(student.id, branch);
-      setStudentCredits(credits);
-      // Auto-select first credit if available
-      if (credits.credits.length > 0) {
-        setSelectedCreditId(credits.credits[0].id);
+      if (request === creditRequest.current) {
+        setStudentCredits(credits);
+        setSelectedCreditId(credits.credits[0]?.id ?? null);
       }
     } catch {
-      // No credits or error - continue without
+      // Staff can record an ordinary payment when the credits lookup fails.
     } finally {
-      setLoadingCredits(false);
+      if (request === creditRequest.current) setLoadingCredits(false);
     }
   };
 
   const handleConfirmPaid = async () => {
-    if (!confirmStudent) return;
+    if (!confirmStudent || !canWriteFinance(role) || loadingCredits) return;
     const student = confirmStudent;
     const creditId = selectedCreditId;
     setMarkingPaid(student.id);
@@ -834,7 +845,7 @@ export default function StudentList({ branch }: { branch: string }) {
                 >
                   <AlertCircle aria-hidden="true" />
                 </div>
-              ) : (
+              ) : canWriteFinance(role) ? (
                 <button
                   onClick={(e) => handleMarkPaidClick(e, student)}
                   disabled={
@@ -851,6 +862,8 @@ export default function StudentList({ branch }: { branch: string }) {
                     <IndianRupee aria-hidden="true" />
                   )}
                 </button>
+              ) : (
+                <StatusPill status="due" label="Due" />
               )}
             </div>
           </div>
@@ -867,9 +880,7 @@ export default function StudentList({ branch }: { branch: string }) {
           title: branchName,
           monthLabel: `${MONTHS[month]} ${selectedYear}`,
           backHref: "/dashboard",
-          actions: <GlobalSearch />,
           bell: <NotificationBell />,
-          account: <AccountMenu />,
         }}
       >
         <div className="flex justify-center items-center h-[256px]">
@@ -885,9 +896,7 @@ export default function StudentList({ branch }: { branch: string }) {
         title: branchName,
         monthLabel: `${MONTHS[month]} ${selectedYear}`,
         backHref: "/dashboard",
-        actions: <GlobalSearch />,
         bell: <NotificationBell />,
-        account: <AccountMenu />,
       }}
     >
       <div className="mb-[20px] flex flex-col gap-[16px] lg:flex-row lg:items-end lg:justify-between md:mb-[24px]">
@@ -1141,111 +1150,50 @@ export default function StudentList({ branch }: { branch: string }) {
           </div>
         )}
 
-      {/* Confirm Payment Modal (Keep existing logic, just check styles if needed) */}
-      {confirmStudent && (
-        <div className="fixed inset-[0px] bg-[color:var(--color-well)] backdrop-blur-sm flex items-center justify-center z-[100] p-[16px]">
-          <div className="card-panel max-w-sm w-full p-[24px]">
-            <div className="p-[24px]">
-              <h2 className="font-sans text-xl tracking-wider mb-[16px] text-center">
-                CONFIRM PAYMENT
-              </h2>
-              <div className="surface-glass p-[16px] mb-[16px]">
-                <p className="text-[color:var(--color-text-dim)] text-xs mb-[4px]">Student</p>
-                <p className="font-sans text-lg">
-                  {confirmStudent.name}
-                </p>
-                <p className="text-[color:var(--color-text-dim)] text-xs font-mono">
-                  {confirmStudent.id}
-                </p>
-                <div className="mt-[12px] pt-[12px] border-t border-[var(--border)]">
-                  <p className="text-[color:var(--color-text-dim)] text-xs mb-[4px]">{confirmStudent.isExamInstallment ? "Black Belt Exam Installment" : "Original Fee"}</p>
-                  <p className="text-xl font-bold text-[color:var(--color-text)]">
-                    {formatINR(confirmStudent.fee)}
-                  </p>
-                </div>
-
-                {/* Referral Credit Section */}
-                {loadingCredits ? (
-                  <div className="mt-[12px] pt-[12px] border-t border-[var(--border)]">
-                    <p className="text-[color:var(--color-text-dim)] text-sm">
-                      Checking for credits...
-                    </p>
-                  </div>
-                ) : studentCredits && studentCredits.credits.length > 0 ? (
-                  <div className="mt-[12px] pt-[12px] border-t border-[var(--border)]">
-                    <label
-                      htmlFor="apply-referral-credit"
-                      className="mb-[8px] flex items-center gap-[8px] text-sm text-[color:var(--color-text-dim)]"
-                    >
-                      <Gift className="w-[12px] h-[12px]" /> Apply referral credit
-                    </label>
-                    <select
-                      id="apply-referral-credit"
-                      value={selectedCreditId || ""}
-                      onChange={(event) =>
-                        setSelectedCreditId(event.target.value || null)
-                      }
-                      className="input-minimal min-h-[44px] text-sm"
-                    >
-                      <option value="">Don&apos;t apply a credit</option>
-                      {studentCredits.credits.map((credit) => (
-                        <option key={credit.id} value={credit.id}>
-                          {formatINR(credit.amount)} · {credit.reason || "Referral credit"}
-                        </option>
-                      ))}
-                    </select>
-                    {appliedCredit && (
-                      <p className="mt-[8px] text-xs text-[color:var(--color-text-dim)]">
-                        {formatINR(-appliedCreditAmount)} will be applied from this credit.
-                      </p>
-                    )}
-                  </div>
-                ) : null}
-
-                <div className="mt-[12px] pt-[12px] border-t border-[var(--border)]">
-                  <p className="text-[var(--text-muted)] text-xs mb-[4px]">Amount to Collect</p>
-                  <p className="text-2xl font-bold text-[color:var(--color-text-dim)]">
-                    {formatINR(
-                      appliedCredit
-                        ? Math.max(0, confirmStudent.fee - appliedCreditAmount)
-                        : confirmStudent.fee,
-                    )}
-                  </p>
-                </div>
-                <div className="mt-[12px] pt-[12px] border-t border-[var(--border)]">
-                  <p className="text-[var(--text-muted)] text-xs mb-[4px]">Month</p>
-                  <p className="text-[color:var(--color-text)]">{MONTHS[month]} {selectedYear}</p>
-                </div>
-              </div>
-              <p className="text-[var(--text-secondary)] text-center text-sm mb-[16px]">
-                {appliedCredit
-                  ? `Collect ${formatINR(Math.max(0, confirmStudent.fee - appliedCreditAmount))} (${formatINR(appliedCreditAmount)} credit applied)`
-                  : `Collect ${formatINR(confirmStudent.fee)}?`}
-              </p>
-              <div className="flex gap-[12px]">
-                <button
-                  onClick={() => {
-                    setConfirmStudent(null);
-                    setSelectedCreditId(null);
-                    setStudentCredits(null);
-                  }}
-                  className="btn-ghost flex-1 font-sans tracking-wider text-sm"
-                >
-                  CANCEL
-                </button>
-                <button
-                  onClick={handleConfirmPaid}
-                  className="flex-1 py-[12px] bg-[color:var(--color-accent)] text-[color:var(--color-accent-ink)] rounded-lg font-sans tracking-wider text-sm hover:bg-[color:var(--color-accent-strong)] transition-colors"
-                >
-                  ✓ CONFIRM
-                </button>
+      <Sheet
+        open={Boolean(confirmStudent)}
+        title="Record monthly payment"
+        onClose={closePayment}
+        footer={(
+          <div className="flex flex-wrap justify-end gap-[8px]">
+            <button type="button" onClick={closePayment} className="btn-ghost">Cancel</button>
+            <button type="button" onClick={() => void handleConfirmPaid()} disabled={loadingCredits} className="btn-primary">
+              Confirm payment
+            </button>
+          </div>
+        )}
+      >
+        {confirmStudent && (
+          <div className="grid gap-[16px]">
+            <div className="surface-card p-[16px]">
+              <p className="surface-title">{confirmStudent.name}</p>
+              <p className="surface-meta">{confirmStudent.id} · {MONTHS[month]} {selectedYear}</p>
+              <div className="mt-[16px] flex items-center justify-between gap-[12px] border-t border-[color:var(--border)] pt-[12px]">
+                <span className="text-sm text-[color:var(--text-secondary)]">{confirmStudent.isExamInstallment ? "Black belt exam installment" : "Monthly fee"}</span>
+                <span className="numeric">{formatINR(confirmStudent.fee)}</span>
               </div>
             </div>
+            {loadingCredits ? (
+              <p className="surface-meta" role="status">Checking available referral credits…</p>
+            ) : studentCredits && studentCredits.credits.length > 0 ? (
+              <div>
+                <label htmlFor="apply-referral-credit" className="field-label">Apply referral credit</label>
+                <select id="apply-referral-credit" value={selectedCreditId ?? ""} onChange={(event) => setSelectedCreditId(event.target.value || null)} className="input-minimal min-h-[44px]">
+                  <option value="">No credit</option>
+                  {studentCredits.credits.map((credit) => (
+                    <option key={credit.id} value={credit.id}>{formatINR(credit.amount)} · {credit.reason || "Referral credit"}</option>
+                  ))}
+                </select>
+                {appliedCredit && <p className="surface-meta">{formatINR(appliedCreditAmount)} applied from this credit.</p>}
+              </div>
+            ) : null}
+            <div className="flex flex-wrap items-center justify-between gap-[12px] border-t border-[color:var(--border)] pt-[16px]">
+              <p className="text-sm font-semibold">Amount to collect</p>
+              <p className="numeric text-xl">{formatINR(appliedCredit ? Math.max(0, confirmStudent.fee - appliedCreditAmount) : confirmStudent.fee)}</p>
+            </div>
           </div>
-        </div>
-      )}
-
-
+        )}
+      </Sheet>
 
       {/* Belt Exam Approval Modal */}
       {confirmBeltExam && (

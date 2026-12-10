@@ -18,8 +18,6 @@ import {
   Wallet,
 } from "lucide-react";
 
-import GlobalSearch from "@/components/common/GlobalSearch";
-import AccountMenu from "@/components/common/AccountMenu";
 import FeeYearSelector from "@/components/common/FeeYearSelector";
 import NotificationBell from "@/components/common/NotificationBell";
 import { ConfirmModal } from "@/components/common/ConfirmModal";
@@ -533,9 +531,7 @@ export default function CustomPageClient() {
           title: "Custom Operations",
           monthLabel: `Season ${year}`,
           backHref: "/dashboard",
-          actions: <GlobalSearch />,
           bell: <NotificationBell />,
-          account: <AccountMenu />,
         }}
       >
         <div className="mb-[24px] flex flex-wrap items-center justify-between gap-[12px]">

@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Trophy } from "lucide-react";
 
 import PageShell from "@/components/ui/PageShell";
 import ContributionBreakdown from "@/components/ranking/ContributionBreakdown";
 import LedgerPanel from "@/components/ranking/LedgerPanel";
 import RankingAdmin from "@/components/ranking/RankingAdmin";
+import { canAccess } from "@/lib/navigation";
 import { useFeeTrackAuth } from "@/lib/client-auth";
 import {
   fetchShadowAthletePreview,
@@ -25,13 +26,12 @@ type Segment = "shadow" | "contribution" | "ledger" | "policy";
  * activation control on this page.
  */
 export default function RankingsAdminPage() {
-  const { user, checking } = useFeeTrackAuth();
+  const { user, role, checking } = useFeeTrackAuth();
   const [segment, setSegment] = useState<Segment>("shadow");
   const [preview, setPreview] = useState<V3AthletePreview | null>(null);
   const [previewError, setPreviewError] = useState("");
   const [previewLoading, setPreviewLoading] = useState(false);
   const [query, setQuery] = useState("");
-  const [role, setRole] = useState("");
 
   async function load() {
     const skfId = query.trim();
@@ -64,14 +64,6 @@ export default function RankingsAdminPage() {
     }
   }
 
-  useEffect(() => {
-    if (!user) return;
-    fetch("/api/feetrack/auth/session", { cache: "no-store" })
-      .then((response) => response.json())
-      .then((data: { role?: string }) => setRole(String(data.role || "")))
-      .catch(() => setRole(""));
-  }, [user]);
-
   if (checking) {
     return (
       <PageShell hud={{ title: "Rankings" }}>
@@ -82,6 +74,16 @@ export default function RankingsAdminPage() {
 
   if (!user) return null;
 
+  if (!canAccess("manager", role)) {
+    return (
+      <PageShell hud={{ title: "Rankings", backHref: "/performance" }}>
+        <h1 className="ws-title">Academy rankings</h1>
+        <p className="ws-sub mb-[16px]">Legacy achievement points are the active ranking authority.</p>
+        <a href="https://www.skfkarate.org/rankings" className="btn-primary">View published rankings</a>
+      </PageShell>
+    );
+  }
+
   const segments: Array<{ value: Segment; label: string }> = [
     { value: "shadow", label: "Shadow ranking" },
     { value: "contribution", label: "Contribution" },
@@ -90,11 +92,11 @@ export default function RankingsAdminPage() {
   ];
 
   return (
-    <PageShell hud={{ title: "Rankings" }}>
+    <PageShell hud={{ title: "Rankings", backHref: "/performance" }}>
       <div className="space-y-[16px]">
         <div className="flex items-center gap-[10px]">
           <Trophy className="h-[18px] w-[18px] text-[color:var(--accent-text)]" />
-          <h1 className="text-lg font-semibold text-[color:var(--color-text)]">Ranking administration</h1>
+          <h1 className="ws-title">Ranking diagnostics</h1>
         </div>
 
         <div className="flex flex-wrap gap-[6px]">

@@ -136,9 +136,9 @@ export default function RankingAdmin() {
   return (
     <div className="space-y-[16px]">
       <div className="grid grid-cols-2 gap-[10px] sm:grid-cols-4">
-        <StatTile label="Shadow athletes" value={String(rows.length)} />
-        <StatTile label="Review required" value={String(reviewRows)} />
-        <StatTile label="Notable differences" value={String(flagged)} />
+        <StatTile label="Shadow athletes" value={preview ? String(rows.length) : "—"} />
+        <StatTile label="Review required" value={preview ? String(reviewRows) : "—"} />
+        <StatTile label="Notable differences" value={preview ? String(flagged) : "—"} />
         <StatTile
           label="Policy"
           value={preview?.activation === "not_activated" ? "Not activated" : (preview?.policyVersion ?? "—")}
@@ -273,16 +273,15 @@ export default function RankingAdmin() {
                       <td className="py-[8px] text-[color:var(--color-text-faint)]">{row.currentBelt || "—"}</td>
                       <td className="py-[8px] text-[color:var(--color-text)]">{formatPoints(row.shadowTotalPoints)}</td>
                       <td className="py-[8px] text-[color:var(--color-text-faint)]">
-                        {formatPoints(row.legacyAchievementPoints)}
+                        {movement ? formatPoints(movement.legacyTotalPoints) : "—"}
                       </td>
                       <td className="py-[8px] text-[color:var(--color-text-faint)]">
-                        {formatRankMovement(movement?.rankMovement ?? 0)}
+                        {movement ? formatRankMovement(movement.rankMovement) : "—"}
                       </td>
                       <td className="py-[8px]">
-                        <StatusPill
-                          status={flagToStatus(movement?.divergenceFlag ?? "none")}
-                          label={divergenceLabel(movement?.divergenceFlag ?? "none")}
-                        />
+                        {movement ? (
+                          <StatusPill status={flagToStatus(movement.divergenceFlag)} label={divergenceLabel(movement.divergenceFlag)} />
+                        ) : "—"}
                       </td>
                       <td className="py-[8px] text-[color:var(--color-text-faint)]">
                         {row.unresolvedCodes.length > 0

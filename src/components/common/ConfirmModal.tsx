@@ -1,7 +1,6 @@
 "use client";
 
 import { AlertTriangle } from "lucide-react";
-import { useEffect, useRef } from "react";
 
 import Sheet from "@/components/ui/Sheet";
 
@@ -28,14 +27,6 @@ export function ConfirmModal({
   onCancel,
   loading = false,
 }: ConfirmModalProps) {
-  const confirmRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const timer = window.setTimeout(() => confirmRef.current?.focus(), 60);
-    return () => window.clearTimeout(timer);
-  }, [open]);
-
   return (
     <Sheet
       open={open}
@@ -47,11 +38,10 @@ export function ConfirmModal({
             {cancelLabel}
           </button>
           <button
-            ref={confirmRef}
             type="button"
             onClick={onConfirm}
             disabled={loading}
-            className="btn-primary text-sm disabled:cursor-not-allowed disabled:opacity-50"
+            className={`${variant === "danger" ? "btn-danger" : "btn-primary"} text-sm disabled:cursor-not-allowed disabled:opacity-50`}
           >
             {loading ? "Working…" : confirmLabel}
           </button>

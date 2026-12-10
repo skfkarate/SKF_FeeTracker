@@ -1,9 +1,9 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Loader2, RefreshCw, Search, SlidersHorizontal, User } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, RefreshCw, Search, UserPlus } from "lucide-react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import PageShell from "@/components/ui/PageShell";
 import StatusPill from "@/components/ui/StatusPill";
@@ -15,25 +15,19 @@ import {
   type StudentDirectoryBranch,
   type StudentDirectoryPage,
 } from "@/lib/api";
-import { BELT_REGISTRY, resolveBelt } from "@/lib/belt-registry";
+import { BELT_REGISTRY, beltLabel, beltKey } from "@/lib/belt-registry";
+import { canAccess } from "@/lib/navigation";
+import NotificationBell from "@/components/common/NotificationBell";
 
 const PAGE_SIZE = 20;
 
 const STATUS_OPTIONS = [
   { value: "", label: "All statuses" },
   { value: "active", label: "Active" },
+  { value: "break", label: "On break" },
   { value: "inactive", label: "Inactive" },
+  { value: "discontinued", label: "Discontinued" },
 ];
-
-function beltLabel(value: string) {
-  const resolved = resolveBelt(value);
-  if (resolved.state === "verified") return resolved.belt.label;
-  return value
-    .split(/[-_\s]+/)
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
-}
 
 function statusPill(status: string) {
   const key = status.trim().toLowerCase();
@@ -60,9 +54,10 @@ export default function StudentWorkspaceIndexPage() {
 
 function StudentDirectoryContent() {
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
   const initialQuery = searchParams.get("q") || "";
-  const { user, checking } = useFeeTrackAuth();
+  const { user, role, checking } = useFeeTrackAuth();
   const [query, setQuery] = useState(initialQuery);
   const [debouncedQuery, setDebouncedQuery] = useState(initialQuery);
   const [branch, setBranch] = useState(searchParams.get("branch") || "");
@@ -179,8 +174,8 @@ function StudentDirectoryContent() {
     if (status) params.set("status", status);
     if (page > 1) params.set("page", String(page));
     const qs = params.toString();
-    return qs ? `/student-workspace?${qs}` : "/student-workspace";
-  }, [debouncedQuery, branch, belt, status, page]);
+    return qs ? `${pathname}?${qs}` : pathname;
+  }, [pathname, debouncedQuery, branch, belt, status, page]);
 
   if (checking) {
     return (
@@ -193,26 +188,23 @@ function StudentDirectoryContent() {
   if (!user) return null;
 
   return (
-    <PageShell hud={{ title: "Students", monthLabel: "Student directory" }}>
-      <div className="space-y-[18px]">
-        <header className="flex items-start gap-[12px]">
-          <span className="grid h-[44px] w-[44px] shrink-0 place-items-center rounded-full border border-[color:var(--color-accent-border)] bg-[color:var(--color-glass-strong)] text-[color:var(--accent-text)]">
-            <User className="h-[20px] w-[20px]" aria-hidden="true" />
-          </span>
-          <div className="min-w-0">
-            <h1 className="text-xl font-semibold leading-tight text-[color:var(--color-text)]">
-              Student workspace
-            </h1>
-            <p className="mt-[4px] text-sm leading-relaxed text-[color:var(--color-text-dim)]">
-              Find a student by SKF ID, name, branch, verified belt or status. Every result opens the
-              same authoritative record used by fees, gradings and events.
-            </p>
+    <PageShell hud={{ title: "Students", bell: <NotificationBell /> }}>
+      <div className="space-y-[16px]">
+        <header className="workspace-head !mb-[24px]">
+          <div>
+            <h1 className="ws-title">Students</h1>
+            <p className="ws-sub">{loading || error ? "Student directory" : `${total.toLocaleString("en-IN")} ${total === 1 ? "student" : "students"}${hasFilters ? " matching filters" : " in your directory"}`}</p>
           </div>
+          {canAccess("operator", role) && (
+            <Link href="/admissions" className="btn-primary inline-flex items-center gap-[8px]">
+              <UserPlus size={16} aria-hidden="true" /> Add student
+            </Link>
+          )}
         </header>
 
         <section
           aria-label="Student search and filters"
-          className="hud-panel space-y-[12px] p-[16px] sm:p-[20px]"
+          className="space-y-[12px]"
         >
           <div className="relative">
             <Search
@@ -225,22 +217,21 @@ function StudentDirectoryContent() {
               placeholder="SKF ID, first name or surname"
               aria-label="Search students by SKF ID or name"
               autoComplete="off"
-              className="tap-target w-full rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] py-[12px] pl-[40px] pr-[14px] text-sm text-[color:var(--color-text)] outline-none transition-colors placeholder:text-[color:var(--color-text-dim)] focus:border-[color:var(--color-accent-border)]"
+              className="input-minimal min-h-[44px] !pl-[40px]"
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-[10px] sm:grid-cols-3">
-            <label className="block">
-              <span className="mb-[6px] flex items-center gap-[6px] text-xs font-semibold uppercase tracking-[0.08em] text-[color:var(--color-text-dim)]">
-                <SlidersHorizontal className="h-[12px] w-[12px]" aria-hidden="true" /> Branch
-              </span>
+          <div className="grid grid-cols-2 gap-[8px] sm:grid-cols-3">
+            <label className="block min-w-0">
+              <span className="sr-only">Branch</span>
               <select
+                aria-label="Branch"
                 value={branch}
                 onChange={(event) => {
                   setBranch(event.target.value);
                   setPage(1);
                 }}
-                className="tap-target w-full rounded-[var(--radius-card)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] text-sm text-[color:var(--color-text)] outline-none focus:border-[color:var(--color-accent-border)]"
+                className="input-minimal min-h-[44px]"
               >
                 <option value="">All branches in scope</option>
                 {branches.map((entry) => (
@@ -251,17 +242,18 @@ function StudentDirectoryContent() {
               </select>
             </label>
 
-            <label className="block">
-              <span className="mb-[6px] block text-xs font-semibold uppercase tracking-[0.08em] text-[color:var(--color-text-dim)]">
+            <label className="block min-w-0">
+              <span className="sr-only">
                 Verified belt
               </span>
               <select
+                aria-label="Verified belt"
                 value={belt}
                 onChange={(event) => {
                   setBelt(event.target.value);
                   setPage(1);
                 }}
-                className="tap-target w-full rounded-[var(--radius-card)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] text-sm text-[color:var(--color-text)] outline-none focus:border-[color:var(--color-accent-border)]"
+                className="input-minimal min-h-[44px]"
               >
                 <option value="">All belts</option>
                 {beltOptions.map((entry) => (
@@ -272,17 +264,18 @@ function StudentDirectoryContent() {
               </select>
             </label>
 
-            <label className="block">
-              <span className="mb-[6px] block text-xs font-semibold uppercase tracking-[0.08em] text-[color:var(--color-text-dim)]">
+            <label className="block min-w-0">
+              <span className="sr-only">
                 Enrollment status
               </span>
               <select
+                aria-label="Enrollment status"
                 value={status}
                 onChange={(event) => {
                   setStatus(event.target.value);
                   setPage(1);
                 }}
-                className="tap-target w-full rounded-[var(--radius-card)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] text-sm text-[color:var(--color-text)] outline-none focus:border-[color:var(--color-accent-border)]"
+                className="input-minimal min-h-[44px]"
               >
                 {STATUS_OPTIONS.map((entry) => (
                   <option key={entry.value} value={entry.value}>
@@ -346,44 +339,50 @@ function StudentDirectoryContent() {
               : "No students are recorded yet. Add a student through admissions."}
           </p>
         ) : (
-          <ul className="space-y-[8px]">
-            {items.map((student) => (
-              <li key={student.skfId}>
-                <Link
-                  href={`/student-workspace/${encodeURIComponent(student.skfId)}?from=${encodeURIComponent(returnTo)}`}
-                  className="hud-row flex min-h-[64px] items-center gap-[12px] rounded-[var(--radius-card)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[14px] py-[10px] transition-colors hover:border-[color:var(--color-accent-border)] focus-visible:border-[color:var(--color-accent-border)] focus-visible:outline-none"
-                >
-                  <StudentAvatar
-                    name={student.name}
-                    photoUrl={
-                      student.hasPhoto
-                        ? `/api/feetrack/profile-photos/${encodeURIComponent(student.skfId)}`
-                        : null
-                    }
-                    className="h-[42px] w-[42px]"
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-semibold leading-snug text-[color:var(--color-text)]">
-                      {student.name || student.skfId}
+          <section className="surface-card" aria-label="Student results">
+            <div className="directory-columns directory-labels" aria-hidden="true">
+              <span>Student</span><span>SKF ID</span><span>Branch</span><span>Belt</span><span>Status</span><span />
+            </div>
+            <ul className="divide-y divide-[color:var(--border)]">
+              {items.map((student) => (
+                <li key={student.skfId}>
+                  <Link
+                    href={`/student-workspace/${encodeURIComponent(student.skfId)}?from=${encodeURIComponent(returnTo)}`}
+                    className="directory-columns directory-row"
+                  >
+                    <span className="flex min-w-0 items-center gap-[12px]">
+                      <StudentAvatar
+                        name={student.name}
+                        photoUrl={student.hasPhoto ? `/api/feetrack/profile-photos/${encodeURIComponent(student.skfId)}` : null}
+                        className="h-[36px] w-[36px] shrink-0"
+                      />
+                      <span className="min-w-0">
+                        <span className="block break-words text-sm font-semibold">{student.name || student.skfId}</span>
+                        <span className="directory-sub">{student.skfId}{student.branch ? ` · ${student.branch}` : ""}</span>
+                      </span>
                     </span>
-                    <span className="mt-[2px] block truncate text-sm text-[color:var(--color-text-dim)]">
-                      {student.skfId}
-                      {student.branch ? ` · ${student.branch}` : ""}
+                    <span className="directory-id">{student.skfId}</span>
+                    <span className="directory-branch">{student.branch || "—"}</span>
+                    <span className="directory-belt">
+                      {student.belt && <span className="belt-marker" data-belt={beltKey(student.belt)} aria-hidden="true" />}
+                      {beltLabel(student.belt) || "—"}
                     </span>
-                    <span className="mt-[4px] flex flex-wrap items-center gap-[6px]">
-                      {student.belt ? (
-                        <span className="rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] px-[8px] py-[2px] text-xs text-[color:var(--color-text-dim)]">
-                          {beltLabel(student.belt)}
-                        </span>
-                      ) : null}
-                      {statusPill(student.status)}
-                    </span>
-                  </span>
-                  <ChevronRight className="h-[16px] w-[16px] shrink-0 text-[color:var(--color-text-dim)]" aria-hidden="true" />
-                </Link>
-              </li>
-            ))}
-          </ul>
+                    <span className="directory-status">{statusPill(student.status)}</span>
+                    <ChevronRight size={16} className="directory-arrow" aria-hidden="true" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {!loading && branches.length > 0 && (
+          <details className="surface-card px-[16px] py-[8px]">
+            <summary className="cursor-pointer py-[8px] text-sm font-semibold">Branch fee rosters</summary>
+            <div className="flex flex-wrap gap-[8px] py-[8px]">
+              {branches.map((entry) => <Link key={entry.value} href={`/students/${encodeURIComponent(entry.value)}`} className="btn-ghost">{entry.label}</Link>)}
+            </div>
+          </details>
         )}
 
         {!error && total > PAGE_SIZE ? (

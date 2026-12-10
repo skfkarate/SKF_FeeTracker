@@ -16,11 +16,9 @@ import { useFeeTrackAuth } from "@/lib/client-auth";
 import { useToast } from "@/lib/use-toast";
 import { getCurrentFeeYear } from "@/lib/fee-year";
 import { formatINR } from "@/lib/money";
-import GlobalSearch from "@/components/common/GlobalSearch";
 import FeeYearSelector from "@/components/common/FeeYearSelector";
 import NotificationBell from "@/components/common/NotificationBell";
 import PageShell from "@/components/ui/PageShell";
-import AccountMenu from "@/components/common/AccountMenu";
 import { ConfirmModal } from "@/components/common/ConfirmModal";
 
 const MONTHS = [
@@ -197,9 +195,7 @@ export default function StudentCreditsPage() {
       hud={{
         title: "Student Credits",
         backHref: "/dashboard",
-        actions: <GlobalSearch />,
         bell: <NotificationBell />,
-        account: <AccountMenu />,
       }}
     >
         {/* Branch Toggle */}

@@ -3,19 +3,21 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Loader2, Trophy, UserPlus } from "lucide-react";
 import { useParams } from "next/navigation";
+import Link from "next/link";
 
 import PageShell from "@/components/ui/PageShell";
 import SegmentedTabs from "@/components/ui/SegmentedTabs";
 import Sheet from "@/components/ui/Sheet";
 import StatTile from "@/components/ui/StatTile";
+import { ConfirmModal } from "@/components/common/ConfirmModal";
 import StatusPill from "@/components/ui/StatusPill";
+import { canCreateEvents } from "@/lib/navigation";
 import { useFeeTrackAuth } from "@/lib/client-auth";
 import { formatINR } from "@/lib/money";
 import { useToast } from "@/lib/use-toast";
 import {
   getEventCollections,
   publishEventResults,
-  saveEventResults,
   getEventCertificates,
   searchEventAthletes,
   assignEventStudent,
@@ -29,6 +31,7 @@ import {
   type EventFeeConfig,
   type EventFeePreviewRow,
   type EventParticipant,
+  type EventResultRecord,
   type RecognitionNomination,
 } from "@/lib/api";
 import {
@@ -65,7 +68,7 @@ interface EventDetail {
   isResultsPublished: boolean;
   resultsAppliedAt: string;
   participants: Registration[];
-  results: Array<Record<string, unknown>>;
+  results: EventResultRecord[];
   difficultyLevel: number | null;
   expected: number;
   collected: number;
@@ -75,10 +78,10 @@ interface EventDetail {
 
 const SECTIONS: Array<{ value: Section; label: string }> = [
   { value: "overview", label: "Overview" },
-  { value: "registrations", label: "Registrations" },
+  { value: "registrations", label: "Participants" },
   { value: "fees", label: "Fees" },
   { value: "results", label: "Results" },
-  { value: "performers", label: "Recognition" },
+  { value: "performers", label: "Recognition & review" },
   { value: "publication", label: "Publication" },
   { value: "activity", label: "Activity" },
 ];
@@ -95,7 +98,9 @@ const SECTIONS: Array<{ value: Section; label: string }> = [
 export default function TournamentDetailPage() {
   const params = useParams<{ eventId: string }>();
   const eventId = String(params?.eventId ?? "");
-  const { user, checking } = useFeeTrackAuth();
+  const { user, role, checking } = useFeeTrackAuth();
+  const canWrite = canCreateEvents(role);
+  const [confirmPublish, setConfirmPublish] = useState(false);
   const { toast } = useToast();
 
   const [section, setSection] = useState<Section>("overview");
@@ -151,7 +156,7 @@ export default function TournamentDetailPage() {
         isResultsPublished: item.event.isResultsPublished === true,
         resultsAppliedAt: item.event.resultsAppliedAt ?? "",
         participants,
-        results: (item.event.results ?? []) as Array<Record<string, unknown>>,
+        results: item.event.results ?? [],
         difficultyLevel:
           typeof (item.event as unknown as { difficultyLevel?: unknown }).difficultyLevel === "number"
             ? ((item.event as unknown as { difficultyLevel: number }).difficultyLevel)
@@ -218,6 +223,7 @@ export default function TournamentDetailPage() {
     : null;
 
   async function saveRegistration(registration: Registration) {
+    if (!canWrite || saving) return;
     setSaving(true);
     try {
       await upsertEventRegistration(eventId, {
@@ -261,6 +267,7 @@ export default function TournamentDetailPage() {
   }
 
   async function registerStudent(athlete: { id: string; skfId: string }) {
+    if (!canWrite) return;
     try {
       await assignEventStudent(eventId, athlete);
       toast("Student registered. Record categories, weight and confirmation next.");
@@ -338,6 +345,7 @@ export default function TournamentDetailPage() {
   }
 
   async function publish() {
+    if (!canWrite || publishing) return;
     setPublishing(true);
     try {
       const results = detail?.results ?? [];
@@ -345,7 +353,7 @@ export default function TournamentDetailPage() {
         toast("Record results before publishing.", "error");
         return;
       }
-      const response = await publishEventResults(eventId, results as never);
+      const response = await publishEventResults(eventId, results);
       if (!response) {
         toast("Publication was not confirmed.", "error");
         return;
@@ -356,20 +364,7 @@ export default function TournamentDetailPage() {
       toast(publishError instanceof Error ? publishError.message : "Publication failed.", "error");
     } finally {
       setPublishing(false);
-    }
-  }
-
-  async function saveResults() {
-    try {
-      const response = await saveEventResults(eventId, (detail?.results ?? []) as never);
-      if (!response) {
-        toast("Results were not saved.", "error");
-        return;
-      }
-      toast("Results saved while still hidden.");
-      await load();
-    } catch (saveError) {
-      toast(saveError instanceof Error ? saveError.message : "Results could not be saved.", "error");
+      setConfirmPublish(false);
     }
   }
 
@@ -386,7 +381,7 @@ export default function TournamentDetailPage() {
   }
 
   return (
-    <PageShell hud={{ title: "Tournament" }}>
+    <PageShell hud={{ title: "Tournament", backHref: "/events" }}>
       <div className="space-y-[16px]">
         {loading ? (
           <div className="flex items-center gap-[8px] text-xs text-[color:var(--color-text-faint)]">
@@ -402,27 +397,24 @@ export default function TournamentDetailPage() {
 
         {detail && summary ? (
           <>
-            <header className="space-y-[4px]">
-              <h1 className="flex items-center gap-[10px] text-lg font-semibold text-[color:var(--color-text)]">
-                <Trophy className="h-[18px] w-[18px] text-[color:var(--accent-text)]" /> {detail.name}
-              </h1>
-              <p className="text-xs text-[color:var(--color-text-faint)]">
-                {detail.level} · {detail.date} · {detail.venue || "Venue not recorded"} · {detail.hostingBranch || "All branches"}
-              </p>
+            <header className="surface-card p-[16px] sm:p-[24px]">
+              <div className="flex flex-wrap items-start justify-between gap-[16px]">
+                <div className="min-w-0">
+                  <p className="mb-[8px] flex items-center gap-[8px] text-sm text-[color:var(--text-secondary)]"><Trophy size={15} aria-hidden="true" /> Tournament</p>
+                  <h1 className="ws-title break-words">{detail.name}</h1>
+                  <p className="ws-sub">{[detail.date, detail.venue, detail.hostingBranch, detail.level].filter(Boolean).join(" · ")}</p>
+                </div>
+                <div className="flex flex-wrap gap-[8px]">
+                  <StatusPill status="neutral" label={detail.status || "Draft"} />
+                  <StatusPill status={detail.isResultsPublished ? "paid" : "neutral"} label={detail.isResultsPublished ? "Results published" : "Results draft"} />
+                </div>
+              </div>
             </header>
-
             <SegmentedTabs ariaLabel="Workspace section" value={section} onChange={setSection} options={SECTIONS} />
 
-            <div className="grid grid-cols-2 gap-[10px] sm:grid-cols-4">
-              <StatTile label="Participants" value={String(detail.participants.filter((p) => !p.withdrawn).length)} />
-              <StatTile label="Results" value={String(detail.results.length)} />
-              <StatTile label="Fee pending" value={formatINR(detail.pending)} />
-              <StatTile label="Publication" value={detail.isResultsPublished ? "Published" : detail.isPublished ? "Hidden" : "Draft"} />
-            </div>
-
             {section === "overview" ? (
-              <section className="space-y-[8px] rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[14px]">
-                <h3 className="text-sm font-semibold text-[color:var(--color-text)]">Workspace state</h3>
+              <section className="surface-card space-y-[12px] p-[16px] sm:p-[24px]">
+                <h2 className="surface-title">Tournament readiness</h2>
                 <ul className="space-y-[4px] text-[11px]">
                   {workspaceHealth(summary).map((check) => (
                     <li
@@ -447,10 +439,11 @@ export default function TournamentDetailPage() {
 
             {section === "registrations" ? (
               <section className="space-y-[10px]">
-                <div className="space-y-[8px] rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[14px]">
+                {canWrite && <div className="surface-card space-y-[12px] p-[16px] sm:p-[24px]">
                   <h3 className="text-sm font-semibold text-[color:var(--color-text)]">Register a student</h3>
                   <div className="flex flex-wrap gap-[8px]">
                     <input
+                      aria-label="Search students to register"
                       value={studentQuery}
                       onChange={(event) => setStudentQuery(event.target.value)}
                       placeholder="Search by name or SKF ID"
@@ -492,7 +485,7 @@ export default function TournamentDetailPage() {
                       })}
                     </ul>
                   )}
-                </div>
+                </div>}
 
                 {detail.participants.length === 0 ? (
                   <p className="text-xs text-[color:var(--color-text-faint)]">No registrations yet.</p>
@@ -500,7 +493,7 @@ export default function TournamentDetailPage() {
                 {detail.participants.map((registration) => (
                   <article
                     key={registration.id}
-                    className="space-y-[8px] rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[14px]"
+                    className="surface-card space-y-[12px] p-[16px] sm:p-[24px]"
                   >
                     <div className="flex flex-wrap items-center gap-[8px]">
                       <h3 className="text-sm font-semibold text-[color:var(--color-text)]">
@@ -561,7 +554,7 @@ export default function TournamentDetailPage() {
             ) : null}
 
             {section === "fees" ? (
-              <section className="space-y-[10px] rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[14px]">
+              <section className="surface-card space-y-[12px] p-[16px] sm:p-[24px]">
                 <h3 className="text-sm font-semibold text-[color:var(--color-text)]">Event fee configuration</h3>
                 <div className="grid grid-cols-3 gap-[8px]">
                   <StatTile label="Expected" value={formatINR(detail.expected)} />
@@ -645,80 +638,43 @@ export default function TournamentDetailPage() {
               </section>
             ) : null}
 
-            {section === "results" ? (
-              <section className="space-y-[10px] rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[14px]">
-                <h3 className="text-sm font-semibold text-[color:var(--color-text)]">Attendance and results</h3>
-                <p className="text-xs text-[color:var(--color-text)]">
-                  {detail.results.length} outcome(s) recorded. Attendance is recorded per registration in the
-                  Registrations section; distinct participation states are registered, confirmed, attended,
-                  withdrawn and absent.
-                </p>
-                <ul className="space-y-[4px] text-[11px]">
-                  {detail.participants.map((registration) => (
-                    <li key={registration.id} className="flex flex-wrap items-center gap-[8px]">
-                      <span className="font-semibold text-[color:var(--color-text)]">
-                        {registration.athleteName || registration.skfId}
-                      </span>
-                      <StatusPill
-                        status={
-                          registration.withdrawn
-                            ? "break"
-                            : registration.attendance === "present"
-                              ? "paid"
-                              : registration.attendance === "absent"
-                                ? "rejected"
-                                : registration.parentConfirmed === true
-                                  ? "verifying"
-                                  : "due"
-                        }
-                        label={
-                          registration.withdrawn
-                            ? "Withdrawn"
-                            : registration.attendance === "present"
-                              ? "Attended"
-                              : registration.attendance === "absent"
-                                ? "Absent"
-                                : registration.parentConfirmed === true
-                                  ? "Confirmed"
-                                  : "Registered"
-                        }
-                      />
-                    </li>
-                  ))}
-                </ul>
-                <div className="flex flex-wrap gap-[8px]">
-                  <button
-                    type="button"
-                    onClick={() => void saveResults()}
-                    className="tap-target rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-glass)] px-[14px] py-[8px] text-xs font-semibold text-[color:var(--color-text)]"
-                  >
-                    Save results (hidden)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void publish()}
-                    disabled={publishing}
-                    className="tap-target inline-flex items-center gap-[6px] rounded-[var(--radius-pill)] border border-[color:var(--color-accent-border)] bg-[color:var(--color-glass-strong)] px-[14px] py-[8px] text-xs font-semibold text-[color:var(--accent-text)]"
-                  >
-                    {publishing ? <Loader2 className="h-[14px] w-[14px] animate-spin" /> : null}
-                    Publish results
-                  </button>
+            {section === "results" && (
+              <section className="surface-card" aria-labelledby="tournament-results">
+                <div className="surface-head flex-wrap items-center">
+                  <div>
+                    <h2 id="tournament-results" className="surface-title">Recorded results</h2>
+                    <p className="surface-meta">{detail.results.length} outcomes across registered categories</p>
+                  </div>
+                  {canWrite && (
+                    <Link className="btn-primary" href={`/events?event=${encodeURIComponent(eventId)}&view=results`}>Edit results</Link>
+                  )}
                 </div>
-                <p className="text-[11px] text-[color:var(--color-text-faint)]">
-                  Unknown win information is preserved as unknown and never treated as a confirmed zero or a
-                  fabricated count. A confirmed uncontested category without qualifying judged performance
-                  receives no competitive credibility.
-                </p>
+                {detail.results.length === 0 ? (
+                  <p className="p-[16px] text-sm text-[color:var(--text-secondary)]">No results have been recorded for this tournament.</p>
+                ) : (
+                  <ul className="divide-y divide-[color:var(--border)]">
+                    {detail.results.map((result, index) => (
+                      <li key={`${result.id || result.skfId}-${index}`} className="list-row flex-wrap">
+                        <div className="min-w-0 flex-1">
+                          <p className="list-row-title">{result.athleteName || result.skfId}</p>
+                          <p className="list-row-sub capitalize">{result.category?.replaceAll("-", " ") || "Category unrecorded"}</p>
+                        </div>
+                        <span className="text-sm capitalize">{result.medal || result.result || "Unrecorded"}</span>
+                        <span className="text-sm text-[color:var(--text-secondary)]">{String(result.wins ?? "").trim() === "" ? "Wins unknown" : `${result.wins} wins`}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </section>
-            ) : null}
+            )}
 
             {section === "performers" ? (
               <RecognitionPanel eventId={eventId} participants={detail.participants} />
             ) : null}
 
             {section === "publication" ? (
-              <section className="space-y-[10px] rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[14px]">
-                <h3 className="text-sm font-semibold text-[color:var(--color-text)]">Publication and certificates</h3>
+              <section className="surface-card space-y-[12px] p-[16px] sm:p-[24px]">
+                <h2 className="surface-title">Publication and certificates</h2>
                 <div className="flex flex-wrap items-center gap-[8px]">
                   <StatusPill
                     status={detail.isResultsPublished ? "paid" : detail.isPublished ? "verifying" : "due"}
@@ -741,17 +697,17 @@ export default function TournamentDetailPage() {
                 ) : (
                   <p className="text-[11px] text-[color:var(--color-text)]">Publication readiness checks pass.</p>
                 )}
-                <p className="text-[11px] text-[color:var(--color-text-faint)]">
-                  Publication is a single atomic statement with an operation lease, a bound result signature
-                  and an optimistic revision check. Withdrawal hides results without invalidating any earned
-                  credit.
-                </p>
+                {canWrite && !detail.isResultsPublished && (
+                  <button type="button" className="btn-primary" disabled={!detail.results.length || publishing} onClick={() => setConfirmPublish(true)}>
+                    Publish recorded results
+                  </button>
+                )}
                 <Certificates eventId={eventId} />
               </section>
             ) : null}
 
             {section === "activity" ? (
-              <section className="space-y-[6px] rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[14px]">
+              <section className="surface-card space-y-[12px] p-[16px] sm:p-[24px]">
                 <h3 className="text-sm font-semibold text-[color:var(--color-text)]">Activity history</h3>
                 <ul className="space-y-[4px] text-[11px] text-[color:var(--color-text)]">
                   <li>Status: {detail.status}</li>
@@ -768,8 +724,17 @@ export default function TournamentDetailPage() {
           </>
         ) : null}
 
+        <ConfirmModal
+          open={confirmPublish}
+          title="Publish tournament results?"
+          message={`Publish the recorded outcomes for ${detail?.name || "this tournament"}? They will appear on the website, in the portal and on athlete profiles.`}
+          confirmLabel="Publish results"
+          loading={publishing}
+          onConfirm={() => void publish()}
+          onCancel={() => { if (!publishing) setConfirmPublish(false); }}
+        />
         <Sheet
-          open={editing !== null}
+          open={editing !== null && canWrite}
           title={editing ? `Manage ${editing.athleteName || editing.skfId}` : ""}
           onClose={() => setEditing(null)}
           footer={
@@ -1071,7 +1036,7 @@ function RecognitionPanel({
   }
 
   return (
-    <section className="space-y-[10px] rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[14px]">
+    <section className="surface-card space-y-[12px] p-[16px] sm:p-[24px]">
       <h3 className="text-sm font-semibold text-[color:var(--color-text)]">Outstanding performers</h3>
       <p className="text-[11px] text-[color:var(--color-text-faint)]">
         Only an approved outstanding-performance nomination carries sporting merit; a medal alone is not
@@ -1083,6 +1048,7 @@ function RecognitionPanel({
 
       <div className="space-y-[8px]">
         <select
+          aria-label="Nomination participant"
           value={skfId}
           onChange={(event) => setSkfId(event.target.value)}
           className="w-full rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-glass)] px-[12px] py-[8px] text-xs text-[color:var(--color-text)]"
@@ -1095,6 +1061,7 @@ function RecognitionPanel({
           ))}
         </select>
         <textarea
+          aria-label="Sporting justification"
           value={reason}
           onChange={(event) => setReason(event.target.value)}
           rows={2}
@@ -1102,6 +1069,7 @@ function RecognitionPanel({
           className="w-full rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-glass)] px-[12px] py-[8px] text-xs text-[color:var(--color-text)]"
         />
         <textarea
+          aria-label="Recognition evidence"
           value={evidence}
           onChange={(event) => setEvidence(event.target.value)}
           rows={2}

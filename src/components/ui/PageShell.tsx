@@ -1,22 +1,30 @@
 "use client";
 
-import {
-  useEffect,
-  useState,
-  type ComponentProps,
-  type ReactNode,
-} from "react";
+import { useEffect, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowLeft, CalendarDays, ChevronDown } from "lucide-react";
+import { ArrowLeft, ChevronDown } from "lucide-react";
 
 import { cx } from "@/lib/cx";
 import { fetchFeeTrackSession } from "@/lib/client-auth";
 import CommandPalette from "@/components/shell/CommandPalette";
 import Sidebar from "@/components/shell/Sidebar";
+import AccountMenu from "@/components/common/AccountMenu";
+import GlobalSearch from "@/components/common/GlobalSearch";
 import BottomNav from "./BottomNav";
 import type HudBar from "./HudBar";
 
 const SIDEBAR_KEY = "skf_sidebar_collapsed";
+const COMPACT_SIDEBAR = "(max-width: 1179px)";
+
+function subscribeToScreenWidth(callback: () => void) {
+  const screen = window.matchMedia(COMPACT_SIDEBAR);
+  screen.addEventListener("change", callback);
+  return () => screen.removeEventListener("change", callback);
+}
+
+function preferCompactSidebar() {
+  return window.matchMedia(COMPACT_SIDEBAR).matches;
+}
 
 export default function PageShell({
   hud,
@@ -31,41 +39,30 @@ export default function PageShell({
   mainClassName?: string;
   className?: string;
 }) {
-  const {
-    title,
-    monthLabel,
-    branchLabel,
-    backHref,
-    onBranchClick,
-    actions,
-    bell,
-    account,
-  } = hud;
-
-  const [collapsed, setCollapsed] = useState(false);
+  const { title, monthLabel, branchLabel, backHref, onBranchClick, actions, bell } = hud;
+  const [sidebarPreference, setSidebarPreference] = useState<boolean | null>(null);
+  const compactScreen = useSyncExternalStore(subscribeToScreenWidth, preferCompactSidebar, () => false);
+  const collapsed = sidebarPreference ?? compactScreen;
   const [commandOpen, setCommandOpen] = useState(false);
-  const [role, setRole] = useState<string>("");
-  const [branchScope, setBranchScope] = useState<string>("all");
+  const [role, setRole] = useState("");
+  const [branchScope, setBranchScope] = useState("all");
 
-  // Restore the desktop sidebar preference and pick a sensible default per width.
   useEffect(() => {
     const stored = window.localStorage.getItem(SIDEBAR_KEY);
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (stored === "true") setCollapsed(true);
-    else if (stored === "false") setCollapsed(false);
-    else setCollapsed(window.innerWidth < 1180);
+    if (stored !== null) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSidebarPreference(stored === "true");
+    }
   }, []);
 
   useEffect(() => {
     let active = true;
-    fetchFeeTrackSession().then((session) => {
+    void fetchFeeTrackSession().then((session) => {
       if (!active || !session) return;
       setRole(session.role);
       setBranchScope(session.branchScope);
     });
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
@@ -87,99 +84,48 @@ export default function PageShell({
   }, []);
 
   function toggleSidebar() {
-    setCollapsed((current) => {
-      const next = !current;
-      window.localStorage.setItem(SIDEBAR_KEY, String(next));
-      return next;
-    });
+    const next = !collapsed;
+    window.localStorage.setItem(SIDEBAR_KEY, String(next));
+    setSidebarPreference(next);
   }
 
   return (
-    <div className={cx("app-frame", className)}>
-      <Sidebar
-        collapsed={collapsed}
-        onToggle={toggleSidebar}
-        role={role}
-        branchScope={branchScope}
-        onSearch={() => setCommandOpen(true)}
-      />
-
-      <div
-        className="app-main"
-        data-sidebar={collapsed ? "collapsed" : "expanded"}
-      >
+    <div className={cx("app-frame", className)} data-sidebar={sidebarPreference === null ? "auto" : collapsed ? "collapsed" : "expanded"}>
+      <Sidebar collapsed={collapsed} onToggle={toggleSidebar} role={role} />
+      <div className="app-main">
         <header className="app-topbar">
-          <div className="content-shell flex min-h-[var(--topbar-h)] w-full items-center gap-[10px] py-[10px]">
-            {backHref ? (
-              <Link
-                href={backHref}
-                aria-label="Go back"
-                className="tap-target grid h-[38px] w-[38px] shrink-0 place-items-center rounded-full border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] text-[color:var(--color-text-dim)] transition-colors hover:border-[color:var(--color-accent-border)] hover:text-[color:var(--color-text)]"
-              >
-                <ArrowLeft className="h-[16px] w-[16px]" aria-hidden="true" />
+          <div className="content-shell flex min-h-[var(--topbar-h)] items-center gap-[8px] py-[4px]">
+            {backHref && (
+              <Link href={backHref} aria-label="Go back" className="shell-icon-button">
+                <ArrowLeft size={17} aria-hidden="true" />
               </Link>
-            ) : null}
-
-            <div className="min-w-[0px] flex-1">
-              <div className="flex min-w-[0px] items-center gap-[8px]">
-                <h1
-                  title={title}
-                  className="truncate font-display text-[clamp(16px,3.6vw,22px)] font-semibold leading-tight tracking-[-0.02em] text-[color:var(--color-text)]"
-                >
-                  {title}
-                </h1>
-                {monthLabel ? (
-                  <span className="hidden shrink-0 items-center gap-[5px] rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[9px] py-[3px] font-mono text-[10px] uppercase leading-[15px] tracking-[0.1em] text-[color:var(--color-text-dim)] sm:inline-flex">
-                    <CalendarDays className="h-[11px] w-[11px]" aria-hidden="true" />
-                    {monthLabel}
-                  </span>
-                ) : null}
-              </div>
-              <div className="mt-[3px] flex min-w-[0px] items-center gap-[8px]">
-                {branchLabel ? (
-                  onBranchClick ? (
-                    <button
-                      type="button"
-                      onClick={onBranchClick}
-                      className="inline-flex items-center gap-[4px] text-[11.5px] text-[color:var(--color-text-muted)] transition-colors hover:text-[color:var(--color-text)]"
-                      aria-label={`Change branch. Current: ${branchLabel}`}
-                    >
-                      <span className="max-w-[180px] truncate">{branchLabel}</span>
-                      <ChevronDown className="h-[11px] w-[11px]" aria-hidden="true" />
-                    </button>
-                  ) : (
-                    <span className="max-w-[180px] truncate text-[11.5px] text-[color:var(--color-text-muted)]">
-                      {branchLabel}
-                    </span>
-                  )
-                ) : (
-                  <span className="hidden text-[11.5px] text-[color:var(--color-text-tertiary)] sm:block">
-                    SKF Karate · Academy operations
-                  </span>
-                )}
-              </div>
+            )}
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-[8px] gap-y-[2px]">
+              <span title={title} className="truncate text-sm font-semibold">{title}</span>
+              {monthLabel && <span className="hidden text-xs text-[color:var(--text-secondary)] sm:inline">{monthLabel}</span>}
+              {branchLabel && (onBranchClick ? (
+                <button type="button" onClick={onBranchClick} className="inline-flex items-center gap-[4px] text-xs text-[color:var(--text-secondary)]" aria-label={`Change branch. Current: ${branchLabel}`}>
+                  <span className="truncate">{branchLabel}</span>
+                  <ChevronDown size={12} aria-hidden="true" />
+                </button>
+              ) : (
+                <span className="hidden truncate text-xs text-[color:var(--text-secondary)] sm:inline">{branchLabel}</span>
+              ))}
             </div>
-
-            <div className="flex min-w-[0px] shrink-0 items-center justify-end gap-[6px] sm:gap-[8px]">
+            <div className="flex shrink-0 items-center gap-[4px] sm:gap-[8px]">
+              <GlobalSearch />
               {actions}
               {bell}
-              {account}
+              <div className="md:hidden"><AccountMenu compact /></div>
             </div>
           </div>
         </header>
-
-        <main className={cx("content-shell app-content", mainClassName)}>
+        <main id="main-content" tabIndex={-1} className={cx("content-shell app-content", mainClassName)}>
           {children}
         </main>
       </div>
-
-      {showBottomNav ? <BottomNav role={role} /> : null}
-
-      <CommandPalette
-        open={commandOpen}
-        onClose={() => setCommandOpen(false)}
-        role={role}
-      />
+      {showBottomNav && <BottomNav role={role} />}
+      <CommandPalette open={commandOpen} onClose={() => setCommandOpen(false)} role={role} branchScope={branchScope} />
     </div>
   );
 }

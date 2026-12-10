@@ -19,7 +19,6 @@ import {
 } from "lucide-react";
 
 import { ConfirmModal } from "@/components/common/ConfirmModal";
-import AccountMenu from "@/components/common/AccountMenu";
 import LedgerRow from "@/components/ui/LedgerRow";
 import PageShell from "@/components/ui/PageShell";
 import SegmentedTabs from "@/components/ui/SegmentedTabs";
@@ -279,7 +278,6 @@ export default function GalleryManagerPage() {
       hud={{
         title: "Media",
         backHref: "/dashboard",
-        actions: <AccountMenu />,
       }}
     >
       <div>

@@ -13,10 +13,8 @@ import {
   X,
 } from "lucide-react";
 
-import GlobalSearch from "@/components/common/GlobalSearch";
 import NotificationBell from "@/components/common/NotificationBell";
 import PageShell from "@/components/ui/PageShell";
-import AccountMenu from "@/components/common/AccountMenu";
 import { getBBCandidates, updateBBCandidate } from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
 import { useToast } from "@/lib/use-toast";
@@ -156,9 +154,7 @@ export default function BlackBeltPage() {
       hud={{
         title: "Black Belt 2026",
         backHref: "/dashboard",
-        actions: <GlobalSearch />,
         bell: <NotificationBell />,
-        account: <AccountMenu />,
       }}
     >
         <header className="mb-[32px] flex flex-col gap-[20px] md:flex-row md:items-end md:justify-between">

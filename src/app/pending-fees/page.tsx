@@ -17,8 +17,6 @@ import {
 } from "lucide-react";
 
 import { EmptyState } from "@/components/common/EmptyState";
-import GlobalSearch from "@/components/common/GlobalSearch";
-import AccountMenu from "@/components/common/AccountMenu";
 import FeeYearSelector from "@/components/common/FeeYearSelector";
 import NotificationBell from "@/components/common/NotificationBell";
 import LedgerRow from "@/components/ui/LedgerRow";
@@ -332,15 +330,14 @@ function PendingFeesContent() {
         monthLabel: `${MONTHS_SHORT[month]} ${feeYear}`,
         branchLabel: branch === "Overall" ? "All branches" : branch,
         backHref: "/dashboard",
-        actions: <GlobalSearch />,
         bell: <NotificationBell />,
-        account: <AccountMenu />,
       }}
     >
       <div className="mb-[20px] flex flex-col gap-[12px] sm:flex-row sm:items-center sm:justify-between">
-        <p className="max-w-2xl text-[13px] leading-relaxed text-[color:var(--color-text-dim)]">
-          Review monthly dues, call parents, or send the current WhatsApp reminder template from Messages.
-        </p>
+        <div>
+          <h1 className="ws-title">Collections</h1>
+          <p className="ws-sub">Review outstanding fees and prepare payment reminders.</p>
+        </div>
         <Link
           href="/messages"
           className="btn-ghost inline-flex min-h-[44px] shrink-0 items-center justify-center gap-[8px] px-[16px]"
@@ -372,6 +369,7 @@ function PendingFeesContent() {
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               className="input-minimal min-h-[44px] pl-[44px]"
+              aria-label="Search outstanding fees"
               placeholder="Search name, SKF ID, parent or phone"
             />
           </div>

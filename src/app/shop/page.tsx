@@ -14,7 +14,6 @@ import {
   X,
 } from "lucide-react";
 
-import AccountMenu from "@/components/common/AccountMenu";
 import LedgerRow from "@/components/ui/LedgerRow";
 import PageShell from "@/components/ui/PageShell";
 import SegmentedTabs from "@/components/ui/SegmentedTabs";
@@ -441,7 +440,6 @@ export default function ShopPage() {
       hud={{
         title: "Shop",
         backHref: "/dashboard",
-        actions: <AccountMenu />,
       }}
     >
       <div>

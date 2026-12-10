@@ -25,10 +25,8 @@ import { getCurrentFeeYear } from "@/lib/fee-year";
 import { formatINR } from "@/lib/money";
 import FeeYearSelector from "@/components/common/FeeYearSelector";
 import MonthSelector from "@/components/common/MonthSelector";
-import GlobalSearch from "@/components/common/GlobalSearch";
 import NotificationBell from "@/components/common/NotificationBell";
 import PageShell from "@/components/ui/PageShell";
-import AccountMenu from "@/components/common/AccountMenu";
 
 const MONTHS = [
   "Jan",
@@ -304,14 +302,12 @@ export default function DevelopmentFundPage() {
         backHref: "/dashboard",
         actions: (
           <>
-            <GlobalSearch />
             <span className="hidden text-[10px] uppercase tracking-wider text-[color:var(--color-text-faint)] sm:inline">
               30% Income Fund
             </span>
           </>
         ),
         bell: <NotificationBell />,
-        account: <AccountMenu />,
       }}
     >
         {/* View Toggle & Month Selection */}

@@ -32,13 +32,13 @@ function StudentWorkspaceContent() {
   const params = useParams<{ skfId: string }>();
   const skfId = String(params?.skfId ?? "");
   const searchParams = useSearchParams();
-  const { user, capabilities, checking } = useFeeTrackAuth();
+  const { user, role, capabilities, checking } = useFeeTrackAuth();
 
   // The directory passes its exact search/filter/page state in `from`, so the
   // Back control returns to the same list instead of a reset one. Only the
   // student-workspace path is accepted, so this cannot become an open redirect.
   const from = searchParams.get("from") || "";
-  const backHref = /^\/student-workspace(?:\?|$)/.test(from) ? from : "/student-workspace";
+  const backHref = /^\/(?:students|student-workspace)(?:\?|$)/.test(from) ? from : "/students";
 
   if (checking) {
     return (
@@ -52,7 +52,7 @@ function StudentWorkspaceContent() {
 
   return (
     <PageShell hud={{ title: "Student", backHref }}>
-      <StudentWorkspace skfId={skfId} canEditProfile={capabilities.canEditStudentProfile} />
+      <StudentWorkspace skfId={skfId} initialSection={searchParams.get("section") === "finance" ? "finance" : "overview"} role={role} canEditProfile={capabilities.canEditStudentProfile} />
     </PageShell>
   );
 }

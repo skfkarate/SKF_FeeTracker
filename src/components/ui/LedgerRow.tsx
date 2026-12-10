@@ -11,6 +11,7 @@ export default function LedgerRow({
   amountLabel,
   trailing,
   onClick,
+  selected,
   index = 0,
   className,
 }: {
@@ -22,6 +23,7 @@ export default function LedgerRow({
   amountLabel?: string;
   trailing?: ReactNode;
   onClick?: () => void;
+  selected?: boolean;
   index?: number;
   className?: string;
 }) {
@@ -70,6 +72,7 @@ export default function LedgerRow({
       <button
         type="button"
         onClick={onClick}
+        aria-pressed={selected}
         className={cx(sharedClassName, "tap-target transition-colors hover:bg-[color:var(--color-panel-strong)] active:scale-[0.995]")}
         style={style}
       >

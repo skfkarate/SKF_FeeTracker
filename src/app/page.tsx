@@ -2,13 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
+import Image from "next/image";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { fetchFeeTrackSession, storeFeeTrackSession } from "@/lib/client-auth";
 
 export default function LoginPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
   const router = useRouter();
@@ -44,109 +46,70 @@ export default function LoginPage() {
     }
   };
 
-  if (checkingSession) {
-    return (
-      <div className="min-h-screen flex items-center justify-center px-[16px] text-[color:var(--color-text)]">
-        <div className="flex flex-col items-center gap-[16px]">
-          <div className="select-none text-center">
-            <div className="font-display bg-gradient-to-r from-[var(--accent-text)] to-[var(--accent-2)] bg-clip-text text-[32px] leading-[34px] font-bold tracking-[-0.04em] text-transparent">
-              SKF
-            </div>
-            <div className="mt-[2px] text-[14px] font-semibold uppercase tracking-[0.32em] text-[color:var(--text-2)]">
-              Karate
-            </div>
-          </div>
-          <Loader2 className="h-[20px] w-[20px] animate-spin text-[color:var(--color-text-dim)]" />
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center px-[16px] relative">
-      <div className="w-full max-w-[340px] z-10">
-
-        {/* Header */}
-        <div className="mb-[32px] flex flex-col items-center text-center animate-fade-in">
-          <div className="select-none">
-            <div className="font-display bg-gradient-to-r from-[var(--accent-text)] to-[var(--accent-2)] bg-clip-text text-[64px] leading-[62px] font-bold tracking-[-0.05em] text-transparent">
-              SKF
-            </div>
-            <div className="mt-[8px] text-[16px] font-semibold uppercase tracking-[0.34em] text-[color:var(--text-2)]">
-              Karate
-            </div>
-            <div className="mx-auto mt-[20px] h-px w-[88px] bg-gradient-to-r from-transparent via-[var(--accent-text)] to-transparent" />
-          </div>
-          <p className="page-kicker mt-[24px]">Operations workspace</p>
-          <h1 className="font-display mt-[10px] text-[24px] leading-[30px] font-semibold text-[color:var(--color-text)]">
-            FeeTrack sign in
-          </h1>
-          <p className="mt-[8px] max-w-[30ch] text-sm leading-6 text-[color:var(--color-text-dim)]">
-            Sign in to manage students, fees, events, examinations and approvals.
-          </p>
+    <main id="main-content" tabIndex={-1} className="login-layout">
+      <section className="login-brand" aria-label="SKF FeeTrack">
+        <Image src="/logo.png" alt="" width={56} height={56} priority className="rounded-full" />
+        <div>
+          <p className="text-lg font-semibold tracking-tight">SKF FeeTrack</p>
+          <p className="text-sm text-[color:var(--text-secondary)]">SKF Karate Academy</p>
         </div>
-
-        {/* Login Form */}
-        <form onSubmit={handleLogin} className="section-card space-y-[16px] p-[20px] animate-slide-up delay-100 sm:p-[24px]">
-          <div>
-            <label htmlFor="feetrack-username" className="field-label">
-              Username
-            </label>
-            <input
-              id="feetrack-username"
-              type="text"
-              value={username}
-              onChange={(e) => { setUsername(e.target.value); setError(""); }}
-              placeholder="Enter your username"
-              className="input-minimal font-sans"
-              style={{ fontSize: 16 }}
-              autoCapitalize="none"
-              autoComplete="username"
-              spellCheck={false}
-              autoFocus
-            />
-          </div>
-          <div>
-            <label htmlFor="feetrack-password" className="field-label">
-              Password
-            </label>
-            <input
-              id="feetrack-password"
-              type="password"
-              value={password}
-              onChange={(e) => { setPassword(e.target.value); setError(""); }}
-              placeholder="Enter your password"
-              className="input-minimal font-sans"
-              style={{ fontSize: 16 }}
-              autoComplete="current-password"
-            />
-          </div>
-
-          {error && (
-            <div className="inline-notice inline-notice--error" role="alert" aria-live="polite">
-              <p>{error}</p>
+      </section>
+      <section className="login-form" aria-labelledby="login-title" aria-busy={checkingSession || loading}>
+        <header className="mb-[24px]">
+          <h1 id="login-title" className="ws-title">Staff sign in</h1>
+          <p className="ws-sub">Use your assigned academy account.</p>
+        </header>
+        {checkingSession ? (
+          <p className="flex min-h-[212px] items-start gap-[8px] text-sm text-[color:var(--text-secondary)]" role="status">
+            <Loader2 size={16} className="animate-spin" aria-hidden="true" /> Checking your session…
+          </p>
+        ) : (
+          <form onSubmit={handleLogin} className="grid gap-[16px]">
+            <div>
+              <label htmlFor="feetrack-username" className="field-label">Username</label>
+              <input
+                id="feetrack-username"
+                name="username"
+                value={username}
+                onChange={(event) => { setUsername(event.target.value); setError(""); }}
+                className="input-minimal"
+                autoCapitalize="none"
+                autoComplete="username"
+                spellCheck={false}
+                required
+              />
             </div>
-          )}
-
-          <div className="pt-[8px]">
-            <button
-              type="submit"
-              disabled={loading || !username.trim() || !password}
-              className="btn-primary w-full flex items-center justify-center gap-[8px]"
-            >
-              {loading ? <Loader2 className="w-[16px] h-[16px] animate-spin" /> : "Sign in"}
+            <div>
+              <label htmlFor="feetrack-password" className="field-label">Password</label>
+              <div className="relative">
+                <input
+                  id="feetrack-password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  value={password}
+                  onChange={(event) => { setPassword(event.target.value); setError(""); }}
+                  className="input-minimal pr-[52px]"
+                  autoComplete="current-password"
+                  required
+                />
+                <button
+                  type="button"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  onClick={() => setShowPassword((visible) => !visible)}
+                  className="shell-icon-button absolute inset-y-0 right-0"
+                >
+                  {showPassword ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
+                </button>
+              </div>
+            </div>
+            {error && <p className="inline-notice inline-notice--error" role="alert">{error}</p>}
+            <button type="submit" disabled={loading || !username.trim() || !password} className="btn-primary mt-[4px] w-full">
+              {loading ? "Signing in…" : "Sign in"}
             </button>
-            <p className="field-hint text-center">Use your assigned SKF FeeTrack account.</p>
-          </div>
-        </form>
-
-        <div className="mt-[24px] text-center animate-fade-in delay-300">
-          <p className="text-[12px] leading-6 text-[color:var(--color-text-faint)]">
-            Authorized staff access only. Activity is handled through the secure SKF operations system.
-          </p>
-        </div>
-
-      </div>
-    </div>
+          </form>
+        )}
+      </section>
+    </main>
   );
 }

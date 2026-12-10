@@ -10,8 +10,6 @@ import {
   Percent,
   XCircle,
 } from "lucide-react";
-import GlobalSearch from "@/components/common/GlobalSearch";
-import AccountMenu from "@/components/common/AccountMenu";
 import NotificationBell from "@/components/common/NotificationBell";
 import LedgerRow from "@/components/ui/LedgerRow";
 import PageShell from "@/components/ui/PageShell";
@@ -265,9 +263,7 @@ export default function AdmissionsPage() {
         title: "Admissions",
         monthLabel: "Admissions",
         backHref: "/dashboard",
-        actions: <GlobalSearch />,
         bell: <NotificationBell />,
-        account: <AccountMenu />,
       }}
     >
       <p className="mb-[20px] max-w-2xl text-[13px] leading-relaxed text-[color:var(--color-text-dim)]">

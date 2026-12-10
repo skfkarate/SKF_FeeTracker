@@ -16,11 +16,9 @@ import {
   Trophy,
 } from "lucide-react";
 
-import GlobalSearch from "@/components/common/GlobalSearch";
 import FeeYearSelector from "@/components/common/FeeYearSelector";
 import NotificationBell from "@/components/common/NotificationBell";
 import PageShell from "@/components/ui/PageShell";
-import AccountMenu from "@/components/common/AccountMenu";
 import {
   getEventCollections,
   getStudents,
@@ -210,9 +208,7 @@ export default function NotificationTimelinePage() {
         title: "Notification Timeline",
         monthLabel: `Season ${year}`,
         backHref: "/dashboard",
-        actions: <GlobalSearch />,
         bell: <NotificationBell />,
-        account: <AccountMenu />,
       }}
     >
         <header className="mb-[24px] flex flex-col gap-[20px] lg:flex-row lg:items-end lg:justify-between">

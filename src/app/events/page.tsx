@@ -1,6 +1,12 @@
 "use client";
 
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+
 import {
+  Suspense,
+  cloneElement,
+  useId,
   useCallback,
   useEffect,
   useMemo,
@@ -9,6 +15,7 @@ import {
   type Dispatch,
   type FormEvent,
   type ReactNode,
+  type ReactElement,
   type SetStateAction,
 } from "react";
 import { useToast } from "@/lib/use-toast";
@@ -37,13 +44,11 @@ import {
   Wallet,
 } from "lucide-react";
 
-import AccountMenu from "@/components/common/AccountMenu";
 import FeeYearSelector from "@/components/common/FeeYearSelector";
 import LedgerRow from "@/components/ui/LedgerRow";
 import PageShell from "@/components/ui/PageShell";
 import SegmentedTabs from "@/components/ui/SegmentedTabs";
 import Sheet from "@/components/ui/Sheet";
-import StatTile from "@/components/ui/StatTile";
 import StatusPill, { type LedgerStatus } from "@/components/ui/StatusPill";
 import {
   KYU_EXAM_BELTS,
@@ -92,6 +97,8 @@ import {
 } from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
 import { getCurrentFeeYear } from "@/lib/fee-year";
+import { canCreateEvents } from "@/lib/navigation";
+import { buildTournamentResultDrafts, recordedTournamentResults } from "@/lib/tournament-result-drafts";
 import { normalizeKarateMediaUrl } from "@/lib/media-url";
 import { ConfirmModal } from "@/components/common/ConfirmModal";
 import { formatINR } from "@/lib/money";
@@ -344,19 +351,6 @@ function defaultResult(participant: EventCollectionItem["event"]["participants"]
     promotionType: "normal",
   };
 
-  if (isTournament(type)) {
-    return {
-      ...base,
-      result: "participation",
-      medal: "participation",
-      category: "kata-individual",
-      ageGroup: "sub-junior",
-      weightCategory: "",
-      wins: 0,
-      difficultyLevel: "",
-    };
-  }
-
   if (isBeltEvent(type)) {
     const resolvedCurrent = resolveBelt(participant.belt);
     const blackBeltPath = requiresBlackBeltProgramme(participant.belt);
@@ -391,6 +385,7 @@ function defaultResult(participant: EventCollectionItem["event"]["participants"]
 function buildResultDrafts(event: EventCollectionItem | null): EventResultRecord[] {
   if (!event) return [];
   const existing = eventResults(event);
+  if (isTournament(event.event.type)) return buildTournamentResultDrafts(eventParticipants(event), existing);
   const byKey = new Map(existing.map((result) => [resultKey(result), result]));
   const drafts = eventParticipants(event).map((participant) => {
     const existingResult = byKey.get(participant.id) || byKey.get(participant.skfId);
@@ -411,26 +406,34 @@ function buildResultDrafts(event: EventCollectionItem | null): EventResultRecord
   return [...drafts, ...unmatched];
 }
 
-function resultSummary(event: EventCollectionItem | null) {
-  if (!event) return { assigned: 0, recorded: 0, recognitions: 0 };
-  const participants = eventParticipants(event);
-  const results = eventResults(event);
-  return {
-    assigned: participants.length,
-    recorded: results.length,
-    recognitions: results.filter((result) => result.specialAward || result.award).length,
-  };
+export default function EventCollectionsPage() {
+  return (
+    <Suspense fallback={<PageShell hud={{ title: "Events" }}><p role="status">Loading events…</p></PageShell>}>
+      <EventCollections />
+    </Suspense>
+  );
 }
 
-export default function EventCollectionsPage() {
-  const { user, checking } = useFeeTrackAuth();
+function EventCollections() {
+  const params = useSearchParams();
+  const requestedEventId = params.get("event") ?? "";
+  const requestedStep = params.get("view") === "results" ? "results" : "details";
+  const createType = params.get("create");
+  const { user, role, checking } = useFeeTrackAuth();
+  const canWrite = canCreateEvents(role);
   const [feeYear, setFeeYear] = useState(getCurrentFeeYear());
   const [branch, setBranch] = useState("Overall");
   const [typeFilter, setTypeFilter] = useState("all");
-  const [step, setStep] = useState<EventStep>("details");
+  const [navigation, setNavigation] = useState({ eventId: requestedEventId, requestedStep });
+  const [step, setStep] = useState<EventStep>(requestedStep);
+  const [selectedEventId, setSelectedEventId] = useState(requestedEventId);
+  if (navigation.eventId !== requestedEventId || navigation.requestedStep !== requestedStep) {
+    setNavigation({ eventId: requestedEventId, requestedStep });
+    setSelectedEventId(requestedEventId);
+    setStep(requestedStep);
+  }
   const [eventEditorOpen, setEventEditorOpen] = useState(false);
   const [data, setData] = useState<Awaited<ReturnType<typeof getEventCollections>> | null>(null);
-  const [selectedEventId, setSelectedEventId] = useState("");
   const [config, setConfig] = useState<EventFeeConfig | null>(null);
   const [previewRows, setPreviewRows] = useState<EventFeePreviewRow[]>([]);
   const [overrides, setOverrides] = useState<Record<string, EventFeeOverride>>({});
@@ -465,27 +468,28 @@ export default function EventCollectionsPage() {
 
   // Deep links from Today open the create sheet with the right event type.
   useEffect(() => {
+    if (!canWrite || checking) return;
     const params = new URLSearchParams(window.location.search);
-    const create = params.get("create");
-    if (create !== "tournament" && create !== "examination") return;
+    const create = createType;
+    if (create !== "tournament" && create !== "examination" && create !== "event") return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setEventForm((current) => ({
       ...current,
-      type: create === "tournament" ? "tournament" : "grading",
+      type: create === "event" ? "" : create === "tournament" ? "tournament" : "grading",
     }));
     setStep("details");
     setEventEditorOpen(true);
     params.delete("create");
     const query = params.toString();
     window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
-  }, []);
+  }, [canWrite, checking, createType]);
 
   const selectedEvent = useMemo(
     () => data?.events.find((item) => item.event.id === selectedEventId) || null,
     [data, selectedEventId],
   );
   const selectedParticipants = eventParticipants(selectedEvent);
-  const selectedSummary = resultSummary(selectedEvent);
+
 
   const filteredEvents = useMemo(() => {
     const events = data?.events || [];
@@ -516,9 +520,8 @@ export default function EventCollectionsPage() {
       const result = await fetchEventCollections(forceRefresh);
       if (!result) return;
       setData(result);
-      const next = selectedEventId
-        ? result.events.find((item) => item.event.id === selectedEventId) || result.events[0]
-        : result.events[0];
+      const requestedId = selectedEventId || requestedEventId;
+      const next = result.events.find((item) => item.event.id === requestedId) ?? result.events[0];
       if (next) {
         setSelectedEventId(next.event.id);
         const nextConfig = defaultConfig(next, feeYear);
@@ -533,7 +536,7 @@ export default function EventCollectionsPage() {
     } finally {
       if (collectionsKeyRef.current === requestKey) setLoading(false);
     }
-  }, [branch, checking, feeYear, fetchEventCollections, selectedEventId, user]);
+  }, [branch, checking, feeYear, fetchEventCollections, requestedEventId, selectedEventId, user]);
 
   const loadEventCertificateSummary = useCallback(async (eventId: string) => {
     if (!eventId) return;
@@ -635,8 +638,9 @@ export default function EventCollectionsPage() {
   }
 
   function startNewEvent() {
+    if (!canWrite) return;
     setEditingEventId("");
-    setEventForm(freshEventForm(branch, feeYear));
+    setEventForm({ ...freshEventForm(branch, feeYear), type: "" });
     setEventEditorOpen(true);
     setStep("details");
     setNotice("");
@@ -680,6 +684,7 @@ export default function EventCollectionsPage() {
 
   async function handleCreateEvent(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!canWrite || !eventForm.type) return;
     if (!eventForm.name.trim()) {
       setError("Event name is required.");
       return;
@@ -1025,9 +1030,14 @@ export default function EventCollectionsPage() {
   }
 
   async function handleSaveResults(publish = false) {
-    if (!selectedEvent) return;
-    if (resultDrafts.length === 0) {
-      setError("Assign students before recording results.");
+    if (!selectedEvent || !canWrite || saving) return;
+    const results = isTournament(selectedEvent.event.type) ? recordedTournamentResults(resultDrafts) : resultDrafts;
+    if (results.length === 0) {
+      setError("Record at least one outcome first.");
+      return;
+    }
+    if (isTournament(selectedEvent.event.type) && results.some((result) => !result.category)) {
+      setError("Choose a category for each recorded outcome.");
       return;
     }
     setSaving(true);
@@ -1035,8 +1045,8 @@ export default function EventCollectionsPage() {
     setNotice("");
     try {
       const result = publish
-        ? await publishEventResults(selectedEvent.event.id, resultDrafts)
-        : { event: await saveEventResults(selectedEvent.event.id, resultDrafts) };
+        ? await publishEventResults(selectedEvent.event.id, results)
+        : { event: await saveEventResults(selectedEvent.event.id, results) };
       await reloadAndSelect(result.event.id);
       setNotice(publish ? "Results published to website, portal, and athlete profiles." : "Result draft saved.");
     } catch (err) {
@@ -1100,16 +1110,13 @@ export default function EventCollectionsPage() {
     <PageShell
       hud={{
         title: "Events",
-        monthLabel: `Season ${feeYear}`,
-        backHref: "/dashboard",
-        actions: <AccountMenu />,
       }}
     >
       <div className="mb-[24px] flex flex-col gap-[20px]">
           <div className="flex flex-col gap-[16px] lg:flex-row lg:items-end lg:justify-between">
             <div>
-              <p className="eyebrow text-[color:var(--color-text-dim)]">SKF Karate Operations</p>
-              <h2 className="mt-[8px] text-[15px] font-semibold text-[color:var(--color-text)]">Event Center</h2>
+              <h1 className="ws-title">Events</h1>
+              <p className="ws-sub">{data ? `${data.events.length} ${data.events.length === 1 ? "event" : "events"} · ${feeYear}` : `Event calendar · ${feeYear}`}</p>
             </div>
             <div className="flex flex-wrap items-center gap-[8px]">
               <FeeYearSelector
@@ -1122,14 +1129,16 @@ export default function EventCollectionsPage() {
                 }}
                 className="w-[128px]"
               />
+              {canWrite && (
               <button
                 type="button"
                 onClick={startNewEvent}
                 className="btn-primary min-h-[44px] rounded-lg px-[16px] text-sm flex items-center gap-[8px]"
               >
                 <FilePlus2 className="h-[16px] w-[16px]" />
-                New Event
+                Create event
               </button>
+              )}
               <button
                 type="button"
                 onClick={() => loadData(true)}
@@ -1140,14 +1149,6 @@ export default function EventCollectionsPage() {
                 <RefreshCw className="h-[16px] w-[16px]" />
               </button>
             </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-[12px] md:grid-cols-5">
-            <Metric icon={<CalendarDays className="h-[16px] w-[16px] text-[color:var(--color-text-dim)]" />} label="Events" value={String(data?.events.length || 0)} />
-            <Metric icon={<Users className="h-[16px] w-[16px] text-[color:var(--color-text-dim)]" />} label="Assigned" value={String(selectedSummary.assigned)} />
-            <Metric icon={<Trophy className="h-[16px] w-[16px] text-[color:var(--color-text-dim)]" />} label="Results" value={String(selectedSummary.recorded)} />
-            <Metric icon={<Award className="h-[16px] w-[16px] text-[color:var(--color-text)]" />} label="Awards" value={String(selectedSummary.recognitions)} />
-            <Metric icon={<Wallet className="h-[16px] w-[16px] text-[color:var(--color-text)]" />} label="Collected" value={currency(data?.totals.collected || 0)} />
           </div>
 
           <div className="flex flex-col gap-[12px] xl:flex-row">
@@ -1174,8 +1175,9 @@ export default function EventCollectionsPage() {
         ) : (
           <div className="grid grid-cols-1 gap-[20px] xl:grid-cols-[360px_1fr]">
             <aside className="hud-panel h-fit overflow-hidden">
-              <div className="space-y-[8px]">
-                {filteredEvents.map((item, index) => {
+              <div className="surface-head"><h2 className="surface-title">Event list</h2></div>
+              <div className="divide-y divide-[color:var(--border)]">
+                {[...filteredEvents].sort((first, second) => (second.event.date || "").localeCompare(first.event.date || "")).map((item, index) => {
                   const published = item.event.isResultsPublished || item.event.resultsAppliedAt;
                   const settled = item.config?.status === "settled";
                   const rowStatus: LedgerStatus = settled ? "paid" : "neutral";
@@ -1187,11 +1189,10 @@ export default function EventCollectionsPage() {
                       status={rowStatus}
                       title={item.event.name}
                       subtitle={`${eventTypeLabel(item.event.type)} · ${eventBranchLabel(item.event.hostingBranch)}`}
-                      idLabel={`${eventParticipants(item).length} STUDENTS · ${item.event.date || "DATE PENDING"}`}
-                      amount={currency(item.collection.collected)}
-                      amountLabel="collected"
+                      idLabel={item.event.date || "Date pending"}
                       trailing={<StatusPill status={rowStatus} label={rowLabel} />}
-                      className={selectedEventId === item.event.id ? "bg-[color:var(--color-well)]" : undefined}
+                      className="event-list-row"
+                      selected={selectedEventId === item.event.id}
                       onClick={() => selectEvent(item)}
                     />
                   );
@@ -1220,8 +1221,11 @@ export default function EventCollectionsPage() {
                         : "Use the details step to create the next event."}
                     </p>
                   </div>
-                  <div className="flex gap-[8px]">
-                    <button
+                  <div className="flex flex-wrap gap-[8px]">
+                    {selectedEvent && (isTournament(selectedEvent.event.type) || isBeltEvent(selectedEvent.event.type)) && (
+                      <Link href={`/${isTournament(selectedEvent.event.type) ? "tournaments" : "examinations"}/${encodeURIComponent(selectedEvent.event.id)}`} className="btn-ghost">Open workspace</Link>
+                    )}
+                    {canWrite && <button
                       type="button"
                       onClick={handleEditSelectedEvent}
                       disabled={!selectedEvent}
@@ -1229,8 +1233,8 @@ export default function EventCollectionsPage() {
                       title="Edit selected event"
                     >
                       <PencilLine className="h-[16px] w-[16px]" />
-                    </button>
-                    <button
+                    </button>}
+                    {canWrite && <button
                       type="button"
                       onClick={handleDeleteSelectedEvent}
                       disabled={!selectedEvent || deletingEventId === selectedEvent.event.id}
@@ -1238,39 +1242,24 @@ export default function EventCollectionsPage() {
                       title="Delete selected event"
                     >
                       {selectedEvent && deletingEventId === selectedEvent.event.id ? <Loader2 className="h-[16px] w-[16px] animate-spin" /> : <Trash2 className="h-[16px] w-[16px]" />}
-                    </button>
+                    </button>}
                   </div>
                 </div>
 
-                <div className="mt-[20px] grid grid-cols-2 gap-[8px] md:grid-cols-5">
-                  {[
-                    ["details", "Details"],
-                    ["photos", "Photos"],
-                    ["students", "Students"],
-                    ["fees", "Fees"],
-                    ["results", "Results"],
-                  ].map(([value, label]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      onClick={() => setStep(value as EventStep)}
-                      className={`rounded-lg border px-[12px] py-[8px] text-sm font-medium ${
-                        step === value
-                          ? "border-[color:var(--color-accent-border)] bg-[color:var(--color-well)] text-[color:var(--color-text)]"
-                          : "border-[color:var(--color-hairline)] bg-[color:var(--color-well)] text-[color:var(--color-text-dim)] hover:text-[color:var(--color-text)]"
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+                <SegmentedTabs<EventStep> ariaLabel="Selected event section" value={step} onChange={setStep} className="mt-[12px]"
+                  options={[
+                    { value: "details", label: "Overview" },
+                    { value: "students", label: "Participants" },
+                    { value: "fees", label: "Fees" },
+                    { value: "results", label: "Results" },
+                    { value: "photos", label: "Photos" },
+                  ]}
+                />
               </div>
 
               {step === "details" && (
                 <EventDetailsSummary
                   selectedEvent={selectedEvent}
-                  onCreate={startNewEvent}
-                  onEdit={handleEditSelectedEvent}
                 />
               )}
 
@@ -1329,9 +1318,18 @@ export default function EventCollectionsPage() {
                   certificateSummary={certificateSummary}
                   certificateBusy={certificateBusy}
                   saving={saving}
+                  canWrite={canWrite}
                   updateResult={updateResult}
                   onSave={() => handleSaveResults(false)}
-                  onPublish={() => handleSaveResults(true)}
+                  onPublish={() => {
+                    if (!selectedEvent) return;
+                    setConfirmState({
+                      open: true,
+                      title: "Publish event results?",
+                      message: `Publish recorded outcomes for ${selectedEvent.event.name}? The website, student portal and athlete profiles will reflect these results.`,
+                      onConfirm: () => { void handleSaveResults(true); },
+                    });
+                  }}
                   onPrepareCertificates={handlePrepareCertificates}
                   onPublishCertificates={handlePublishCertificates}
                   onRefreshCertificates={() => selectedEvent && loadEventCertificateSummary(selectedEvent.event.id)}
@@ -1347,7 +1345,7 @@ export default function EventCollectionsPage() {
         )}
 
         <Sheet
-          open={eventEditorOpen}
+          open={eventEditorOpen && canWrite}
           title={editingEventId ? "Edit Event" : "Create Event"}
           onClose={closeEventEditor}
           footer={
@@ -1363,7 +1361,7 @@ export default function EventCollectionsPage() {
               <button
                 type="submit"
                 form="event-form"
-                disabled={creatingEvent}
+                disabled={creatingEvent || !eventForm.type}
                 className="tap-target inline-flex items-center justify-center gap-[8px] rounded-[var(--radius-row)] bg-[color:var(--color-brand)] eyebrow text-[color:var(--color-accent-ink)] disabled:opacity-50"
               >
                 {creatingEvent ? <Loader2 className="h-[16px] w-[16px] animate-spin" /> : editingEventId ? <PencilLine className="h-[16px] w-[16px]" /> : <Plus className="h-[16px] w-[16px]" />}
@@ -1373,6 +1371,7 @@ export default function EventCollectionsPage() {
           }
         >
           <form id="event-form" onSubmit={handleCreateEvent} className="pt-[4px]">
+            {error && <p className="inline-notice inline-notice--error mb-[12px]" role="alert">{error}</p>}
             <DetailsStep
               eventForm={eventForm}
               setEventForm={setEventForm}
@@ -1395,10 +1394,6 @@ export default function EventCollectionsPage() {
   );
 }
 
-function Metric({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
-  return <StatTile label={label} value={value} icon={icon} />;
-}
-
 function Badge({ children, tone = "neutral" }: { children: ReactNode; tone?: "neutral" | "green" }) {
   return (
     <span className={`rounded-md border px-[8px] py-[4px] text-[10px] uppercase tracking-wider ${
@@ -1409,106 +1404,35 @@ function Badge({ children, tone = "neutral" }: { children: ReactNode; tone?: "ne
   );
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+function Field({ label, children }: { label: string; children: ReactElement<{ id?: string }> }) {
+  const generatedId = useId();
+  const id = children.props.id ?? generatedId;
   return (
-    <label className="space-y-[8px]">
-      <span className="eyebrow text-[color:var(--color-text-dim)]">{label}</span>
-      {children}
-    </label>
+    <div>
+      <label htmlFor={id} className="field-label">{label}</label>
+      {cloneElement(children, { id })}
+    </div>
   );
 }
 
 function baseInputClass() {
-  return "w-full rounded-[var(--radius-row)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] py-[8px] font-mono text-sm text-[color:var(--color-text)] outline-none focus:border-[color:var(--color-hairline-strong)]";
+  return "input-minimal min-h-[44px]";
 }
 
-function EventDetailsSummary({
-  selectedEvent,
-  onCreate,
-  onEdit,
-}: {
-  selectedEvent: EventCollectionItem | null;
-  onCreate: () => void;
-  onEdit: () => void;
-}) {
+function EventDetailsSummary({ selectedEvent }: { selectedEvent: EventCollectionItem | null }) {
   if (!selectedEvent) {
-    return (
-      <section className="card-panel flex min-h-[256px] flex-col items-center justify-center gap-[16px] p-[32px] text-center">
-        <CalendarDays className="h-[32px] w-[32px] text-[color:var(--color-text-faint)]" />
-        <div>
-          <h2 className="text-lg font-semibold text-[color:var(--color-text)]">No event selected</h2>
-          <p className="mt-[8px] text-sm text-[color:var(--color-text-dim)]">Create an event to assign students, fees and results.</p>
-        </div>
-        <button type="button" onClick={onCreate} className="btn-primary inline-flex min-h-[44px] items-center gap-[8px] px-[16px] text-sm">
-          <FilePlus2 className="h-[16px] w-[16px]" />
-          New Event
-        </button>
-      </section>
-    );
+    return <EmptyStep icon={<CalendarDays size={20} />} title="Select an event to view its details." />;
   }
-
-  const event = selectedEvent.event;
-  const participants = eventParticipants(selectedEvent);
-  const published = event.isPublished ? "Visible" : "Internal";
-  const resultStatus = event.resultsAppliedAt ? "Published" : "Draft";
-
+  const { event, collection } = selectedEvent;
   return (
-    <section className="card-panel p-[20px]">
-      <div className="flex flex-col gap-[16px] lg:flex-row lg:items-start lg:justify-between">
-        <div className="min-w-[0px]">
-          <p className="mb-[8px] text-[10px] uppercase tracking-[0.22em] text-[color:var(--color-text-dim)]">Event Details</p>
-          <h2 className="truncate text-xl font-semibold text-[color:var(--color-text)]">{event.name}</h2>
-          <p className="mt-[8px] text-sm leading-relaxed text-[color:var(--color-text-dim)]">
-            {event.description || "No public description added yet."}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onEdit}
-          className="inline-flex min-h-[44px] items-center justify-center gap-[8px] rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[16px] text-sm font-semibold text-[color:var(--color-text)] hover:text-[color:var(--color-text)]"
-        >
-          <PencilLine className="h-[16px] w-[16px]" />
-          Edit Details
-        </button>
-      </div>
-
-      <div className="mt-[20px] grid gap-[12px] sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[16px]">
-          <p className="text-[10px] uppercase tracking-wider text-[color:var(--color-text-dim)]">Type</p>
-          <p className="mt-[8px] text-sm font-semibold text-[color:var(--color-text)]">{eventTypeLabel(event.type)}</p>
-        </div>
-        <div className="rounded-xl border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[16px]">
-          <p className="text-[10px] uppercase tracking-wider text-[color:var(--color-text-dim)]">Date</p>
-          <p className="mt-[8px] text-sm font-semibold text-[color:var(--color-text)]">{event.date || "Pending"}</p>
-        </div>
-        <div className="rounded-xl border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[16px]">
-          <p className="text-[10px] uppercase tracking-wider text-[color:var(--color-text-dim)]">Branch</p>
-          <p className="mt-[8px] text-sm font-semibold text-[color:var(--color-text)]">{eventBranchLabel(event.hostingBranch)}</p>
-        </div>
-        <div className="rounded-xl border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[16px]">
-          <p className="text-[10px] uppercase tracking-wider text-[color:var(--color-text-dim)]">Students</p>
-          <p className="mt-[8px] text-sm font-semibold text-[color:var(--color-text)]">{participants.length}</p>
-        </div>
-      </div>
-
-      <div className="mt-[12px] grid gap-[12px] sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[16px]">
-          <p className="text-[10px] uppercase tracking-wider text-[color:var(--color-text-dim)]">Venue</p>
-          <p className="mt-[8px] truncate text-sm font-semibold text-[color:var(--color-text)]">{event.venue || "Pending"}</p>
-        </div>
-        <div className="rounded-xl border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[16px]">
-          <p className="text-[10px] uppercase tracking-wider text-[color:var(--color-text-dim)]">Website</p>
-          <p className="mt-[8px] text-sm font-semibold text-[color:var(--color-text)]">{published}</p>
-        </div>
-        <div className="rounded-xl border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[16px]">
-          <p className="text-[10px] uppercase tracking-wider text-[color:var(--color-text-dim)]">Results</p>
-          <p className="mt-[8px] text-sm font-semibold text-[color:var(--color-text)]">{resultStatus}</p>
-        </div>
-        <div className="rounded-xl border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[16px]">
-          <p className="text-xs uppercase tracking-wider text-[color:var(--color-text-dim)]">Collected</p>
-          <p className="mt-[8px] text-sm font-semibold text-[color:var(--color-text)]">{currency(selectedEvent.collection.collected)}</p>
-        </div>
-      </div>
+    <section className="surface-card">
+      <div className="surface-head"><h2 className="surface-title">Event details</h2></div>
+      {event.description && <p className="p-[16px] text-sm text-[color:var(--text-secondary)]">{event.description}</p>}
+      <dl className="grid gap-[16px] p-[16px] sm:grid-cols-3">
+        <div><dt className="surface-meta">Participants</dt><dd className="numeric">{eventParticipants(selectedEvent).length}</dd></div>
+        <div><dt className="surface-meta">Fees collected</dt><dd className="numeric">{currency(collection.collected)}</dd></div>
+        <div><dt className="surface-meta">Operational status</dt><dd>{event.status || "Draft"}</dd></div>
+      </dl>
     </section>
   );
 }
@@ -1524,14 +1448,16 @@ function DetailsStep({
 
   return (
     <div className="grid gap-[16px]">
+      <Field label="Event type">
+          <select value={eventForm.type} onChange={(e) => setEventForm({ ...eventForm, type: e.target.value })} className={baseInputClass()}>
+            <option value="">Choose event type</option>
+            {EVENT_CREATE_TYPES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </select>
+        </Field>
+      {eventForm.type && <>
       <div className="grid grid-cols-1 gap-[12px] md:grid-cols-2">
         <Field label="Event name">
           <input value={eventForm.name} onChange={(e) => setEventForm({ ...eventForm, name: e.target.value })} className={baseInputClass()} required />
-        </Field>
-        <Field label="Type">
-          <select value={eventForm.type} onChange={(e) => setEventForm({ ...eventForm, type: e.target.value })} className={baseInputClass()}>
-            {EVENT_CREATE_TYPES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-          </select>
         </Field>
         {isTournamentEvent && (
           <Field label="Tournament level">
@@ -1593,6 +1519,7 @@ function DetailsStep({
           Use for athlete journey
         </label>
       </div>
+      </>}
     </div>
   );
 }
@@ -2030,6 +1957,7 @@ function ResultsStep({
   certificateSummary,
   certificateBusy,
   saving,
+  canWrite,
   updateResult,
   onSave,
   onPublish,
@@ -2042,6 +1970,7 @@ function ResultsStep({
   certificateSummary: EventCertificateSummary | null;
   certificateBusy: "" | "load" | "prepare" | "publish";
   saving: boolean;
+  canWrite: boolean;
   updateResult: (index: number, patch: Partial<EventResultRecord>) => void;
   onSave: () => void;
   onPublish: () => void;
@@ -2058,17 +1987,29 @@ function ResultsStep({
   }
 
   const type = selectedEvent.event.type;
+  if (isBeltEvent(type)) {
+    return (
+      <section className="surface-card p-[16px]">
+        <h2 className="surface-title">Examination results</h2>
+        <p className="surface-meta mb-[12px]">Record assessments, request independent approval and issue certificates in the examination workspace.</p>
+        <Link href={`/examinations/${encodeURIComponent(selectedEvent.event.id)}`} className="btn-primary">Open examination</Link>
+      </section>
+    );
+  }
 
   return (
-    <section className="card-panel p-[20px] space-y-[20px]">
+    <section className="card-panel p-[16px] sm:p-[24px] space-y-[16px]">
       <div className="flex flex-col gap-[16px] lg:flex-row lg:items-center lg:justify-between">
-        <StepHeader icon={<Trophy className="h-[16px] w-[16px]" />} eyebrow="Step 4" title="Results & Recognition" />
+        <div>
+          <h2 className="surface-title">Results &amp; recognition</h2>
+          <p className="surface-meta">{selectedEvent.event.isResultsPublished ? "Results published" : "Results draft"}</p>
+        </div>
         <div className="flex flex-col gap-[8px] sm:flex-row">
-          <button type="button" onClick={onSave} disabled={saving} className="rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[16px] py-[8px] text-sm text-[color:var(--color-text)] hover:text-[color:var(--color-text)] flex items-center justify-center gap-[8px]">
+          <button type="button" onClick={onSave} disabled={saving || !canWrite} className="rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[16px] py-[8px] text-sm text-[color:var(--color-text)] hover:text-[color:var(--color-text)] flex items-center justify-center gap-[8px]">
             {saving ? <Loader2 className="h-[16px] w-[16px] animate-spin" /> : <CheckCircle2 className="h-[16px] w-[16px]" />}
             Save Draft
           </button>
-          <button type="button" onClick={onPublish} disabled={saving} className="btn-primary rounded-lg px-[16px] py-[8px] text-sm flex items-center justify-center gap-[8px]">
+          <button type="button" onClick={onPublish} disabled={saving || !canWrite} className="btn-primary rounded-lg px-[16px] py-[8px] text-sm flex items-center justify-center gap-[8px]">
             <ShieldCheck className="h-[16px] w-[16px]" />
             Publish Results
           </button>
@@ -2087,9 +2028,10 @@ function ResultsStep({
         onRefresh={onRefreshCertificates}
       />
 
-      <div className="space-y-[12px]">
+      <fieldset disabled={!canWrite} className="min-w-0 space-y-[12px]">
+        <legend className="sr-only">Participant outcomes</legend>
         {resultDrafts.map((result, index) => (
-          <div key={result.id || result.skfId || index} className="rounded-xl border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[16px]">
+          <div key={`${result.id || result.skfId}-${index}`} className="rounded-xl border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[16px]">
             <div className="mb-[16px] flex flex-col gap-[8px] md:flex-row md:items-start md:justify-between">
               <div className="min-w-[0px]">
                 <p className="truncate text-sm font-semibold text-[color:var(--color-text)]">{result.athleteName || result.skfId}</p>
@@ -2103,7 +2045,8 @@ function ResultsStep({
             {isTournament(type) ? (
               <div className="grid grid-cols-1 gap-[12px] md:grid-cols-3">
                 <Field label="Result">
-                  <select value={String(result.medal || result.result || "participation")} onChange={(e) => updateResult(index, { medal: e.target.value, result: e.target.value })} className={baseInputClass()}>
+                  <select value={String(result.medal || result.result || "")} onChange={(e) => updateResult(index, { medal: e.target.value, result: e.target.value })} className={baseInputClass()}>
+                    <option value="">Unrecorded</option>
                     <option value="participation">Participation</option>
                     <option value="gold">Gold</option>
                     <option value="silver">Silver</option>
@@ -2112,7 +2055,8 @@ function ResultsStep({
                   </select>
                 </Field>
                 <Field label="Category">
-                  <select value={String(result.category || "kata-individual")} onChange={(e) => updateResult(index, { category: e.target.value })} className={baseInputClass()}>
+                  <select value={String(result.category || "")} onChange={(e) => updateResult(index, { category: e.target.value })} className={baseInputClass()}>
+                    <option value="">Choose category</option>
                     <option value="kata-individual">Kata Individual</option>
                     <option value="kata-team">Kata Team</option>
                     <option value="kumite-individual">Kumite Individual</option>
@@ -2131,8 +2075,8 @@ function ResultsStep({
                 <Field label="Weight">
                   <input value={String(result.weightCategory || "")} onChange={(e) => updateResult(index, { weightCategory: e.target.value })} className={baseInputClass()} />
                 </Field>
-                <Field label="Wins">
-                  <input type="number" min="0" value={String(result.wins ?? "")} onChange={(e) => updateResult(index, { wins: e.target.value })} className={baseInputClass()} />
+                <Field label="Verified wins">
+                  <input type="number" min="0" max="50" placeholder="Unknown" value={String(result.wins ?? "")} onChange={(e) => updateResult(index, { wins: e.target.value })} className={baseInputClass()} />
                 </Field>
                 <Field label="Difficulty">
                   <select value={String(result.difficultyLevel || "")} onChange={(e) => updateResult(index, { difficultyLevel: e.target.value })} className={baseInputClass()}>
@@ -2209,7 +2153,7 @@ function ResultsStep({
             </div>
           </div>
         ))}
-      </div>
+      </fieldset>
     </section>
   );
 }

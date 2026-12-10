@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Manrope, Space_Grotesk } from "next/font/google";
+import { Manrope } from "next/font/google";
 import PwaServiceWorker from "@/components/common/PwaServiceWorker";
 import { ToastProvider } from "@/lib/use-toast";
 import { ToastContainer } from "@/components/common/ToastContainer";
@@ -8,12 +8,6 @@ import "./globals.css";
 const body = Manrope({
   subsets: ["latin"],
   variable: "--font-body",
-  display: "swap",
-});
-
-const display = Space_Grotesk({
-  subsets: ["latin"],
-  variable: "--font-space",
   display: "swap",
 });
 
@@ -34,7 +28,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport = {
-  themeColor: "#000000",
+  themeColor: "#0a0a0a",
+  viewportFit: "cover",
   width: "device-width",
   initialScale: 1,
 };
@@ -46,11 +41,11 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${body.variable} ${display.variable} antialiased`}>
+      <body className={`${body.variable} antialiased`}>
         <a href="#main-content" className="skip-to-content">Skip to main content</a>
         <PwaServiceWorker />
         <ToastProvider>
-          <div id="main-content">{children}</div>
+          {children}
           <ToastContainer />
         </ToastProvider>
       </body>

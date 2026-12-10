@@ -5,6 +5,7 @@ import { AlertTriangle, GraduationCap, Loader2 } from "lucide-react";
 
 import SegmentedTabs from "@/components/ui/SegmentedTabs";
 import Sheet from "@/components/ui/Sheet";
+import { ConfirmModal } from "@/components/common/ConfirmModal";
 import StatTile from "@/components/ui/StatTile";
 import StatusPill from "@/components/ui/StatusPill";
 import { useToast } from "@/lib/use-toast";
@@ -28,7 +29,6 @@ import {
 import { beltExamFeeDescription, beltExamSyncConfirmation } from "@/lib/exam-policy";
 import { BELT_EXAM_MIN_TRAINING_MONTHS } from "@/lib/exam-policy";
 import { KYU_EXAM_BELTS, beltLabel } from "@/lib/belt-registry";
-import { workspaceHealth, summariseTournament } from "@/components/tournament/workspace-model";
 import { formatINR } from "@/lib/money";
 
 type Section =
@@ -37,7 +37,7 @@ type Section =
   | "registration"
   | "fees"
   | "assessment"
-  | "promotions"
+  | "approval"
   | "publication"
   | "activity";
 
@@ -94,11 +94,11 @@ function mergePromotionAttempts(groups: PromotionAttempt[][]): PromotionAttempt[
 const SECTIONS: Array<{ value: Section; label: string }> = [
   { value: "overview", label: "Overview" },
   { value: "eligibility", label: "Eligibility" },
-  { value: "registration", label: "Registration" },
+  { value: "registration", label: "Candidates" },
   { value: "fees", label: "Fees" },
   { value: "assessment", label: "Assessment" },
-  { value: "promotions", label: "Promotions" },
-  { value: "publication", label: "Publication" },
+  { value: "approval", label: "Approval" },
+  { value: "publication", label: "Promotions & certificates" },
   { value: "activity", label: "Activity" },
 ];
 
@@ -168,6 +168,8 @@ export default function ExaminationWorkspace({ eventId, role }: { eventId: strin
   const [feePreview, setFeePreview] = useState<EventFeePreviewRow[] | null>(null);
   const [feeBusy, setFeeBusy] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [confirmPublish, setConfirmPublish] = useState(false);
+  const [certificateRevision, setCertificateRevision] = useState(0);
   const [attendanceBusy, setAttendanceBusy] = useState("");
 
   const canWrite = role === "admin" || role === "instructor" || role === "fee_manager";
@@ -373,6 +375,7 @@ export default function ExaminationWorkspace({ eventId, role }: { eventId: strin
    * explicit outcomes, which is different from missing outcome data.
    */
   async function publishExamination() {
+    if (!canWrite || publishing) return;
     setPublishing(true);
     try {
       // A student's history spans many examinations; only outcomes recorded for
@@ -426,6 +429,7 @@ export default function ExaminationWorkspace({ eventId, role }: { eventId: strin
         return;
       }
       const applied = eventAttempts.filter((attempt) => attempt.promotionState === "approved" || attempt.promotionState === "awarded").length;
+      setCertificateRevision((revision) => revision + 1);
       toast(`Published. ${applied} approved promotion(s) applied exactly once.`);
       if (attemptsFor) await loadHistory(attemptsFor);
       await load();
@@ -433,6 +437,7 @@ export default function ExaminationWorkspace({ eventId, role }: { eventId: strin
       toast(publishError instanceof Error ? publishError.message : "Publication failed.", "error");
     } finally {
       setPublishing(false);
+      setConfirmPublish(false);
     }
   }
 
@@ -453,31 +458,9 @@ export default function ExaminationWorkspace({ eventId, role }: { eventId: strin
   }
 
   const eventAttempts = attempts.filter((attempt) => attempt.eventId === eventId);
-  const summary = detail
-    ? summariseTournament({
-        eventId: detail.id,
-        name: detail.name,
-        level: "grading",
-        date: detail.date,
-        venue: "",
-        city: "",
-        hostingBranch: "",
-        status: "completed",
-        participants: detail.participants.length,
-        resultsRecorded: eventAttempts.length,
-        recognitions: 0,
-        isPublished: detail.isPublished,
-        isResultsPublished: detail.isResultsPublished,
-        expected: detail.expected,
-        collected: detail.collected,
-        pending: detail.pending,
-        difficulty: null,
-      })
-    : null;
-
   const approvedCount = eventAttempts.filter((attempt) => attempt.promotionState === "approved").length;
   const awardedCount = eventAttempts.filter((attempt) => attempt.promotionState === "awarded").length;
-  const proposedCount = eventAttempts.filter((attempt) => attempt.promotionState === "proposed").length;
+  const proposedCount = eventAttempts.filter((attempt) => attempt.promotionState === "proposed" && attempt.resultStatus.startsWith("pass") && attempt.awardedBelt).length;
   const missingOutcomes = detail
     ? detail.participants.filter(
         (participant) => !eventAttempts.some((attempt) => attempt.skfId === participant.skfId)
@@ -487,46 +470,36 @@ export default function ExaminationWorkspace({ eventId, role }: { eventId: strin
   return (
     <div className="space-y-[16px]">
       {detail ? (
-        <header className="space-y-[4px]">
-          <h1 className="flex items-center gap-[10px] text-lg font-semibold text-[color:var(--color-text)]">
-            <GraduationCap className="h-[18px] w-[18px] text-[color:var(--accent-text)]" /> {detail.name}
-          </h1>
-          <p className="text-xs text-[color:var(--color-text-faint)]">{detail.date}</p>
+        <header className="surface-card p-[16px] sm:p-[24px]">
+          <div className="flex flex-wrap items-start justify-between gap-[16px]">
+            <div className="min-w-0">
+              <p className="mb-[8px] flex items-center gap-[8px] text-sm text-[color:var(--text-secondary)]"><GraduationCap size={16} aria-hidden="true" /> Belt examination</p>
+              <h1 className="ws-title break-words">{detail.name}</h1>
+              <p className="ws-sub">{detail.date}</p>
+            </div>
+            <StatusPill status={detail.isResultsPublished ? "paid" : "neutral"} label={detail.isResultsPublished ? "Results published" : "Results draft"} />
+          </div>
         </header>
       ) : null}
 
       <SegmentedTabs ariaLabel="Examination section" value={section} onChange={setSection} options={SECTIONS} />
 
-      <div className="grid grid-cols-2 gap-[10px] sm:grid-cols-4">
-        <StatTile label="Participants" value={String(detail?.participants.length ?? 0)} />
-        <StatTile label="Attempts loaded" value={String(eventAttempts.length)} />
-        <StatTile label="Awaiting approval" value={String(proposedCount)} />
-        <StatTile label="Applied promotions" value={String(awardedCount)} />
-      </div>
-
-      {section === "overview" && summary ? (
-        <section className="space-y-[8px] rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[14px]">
-          <h3 className="text-sm font-semibold text-[color:var(--color-text)]">Workspace state</h3>
-          <ul className="space-y-[4px] text-[11px]">
-            {workspaceHealth(summary).map((check) => (
-              <li
-                key={check.label}
-                className={check.ok ? "text-[color:var(--color-text)]" : "text-[color:var(--color-text-faint)]"}
-              >
-                {check.ok ? "✓" : "•"} {check.label}
-              </li>
-            ))}
-          </ul>
-          <p className="text-[11px] text-[color:var(--color-text-faint)]">
-            Eligibility requires {BELT_EXAM_MIN_TRAINING_MONTHS} months minimum training by the examination
-            date; examination frequency is a separate scheduling decision. Brown I routes to the authorized
-            Black Belt programme, and advanced Dan progression remains unresolved policy.
+      {section === "overview" && detail && (
+        <section className="surface-card" aria-labelledby="exam-readiness">
+          <div className="surface-head"><h2 id="exam-readiness" className="surface-title">Examination readiness</h2></div>
+          <dl className="grid gap-[16px] p-[16px] sm:grid-cols-3 sm:p-[24px]">
+            <div><dt className="surface-meta">Registered candidates</dt><dd className="numeric text-xl">{detail.participants.length}</dd></div>
+            <div><dt className="surface-meta">Candidates without an outcome</dt><dd className="numeric text-xl">{missingOutcomes}</dd></div>
+            <div><dt className="surface-meta">Proposals awaiting approval</dt><dd className="numeric text-xl">{proposedCount}</dd></div>
+          </dl>
+          <p className="border-t border-[color:var(--border)] p-[16px] text-sm text-[color:var(--text-secondary)] sm:p-[24px]">
+            Candidates need {BELT_EXAM_MIN_TRAINING_MONTHS} months of training by the examination date. Brown I candidates progress through the Black Belt programme.
           </p>
         </section>
-      ) : null}
+      )}
 
       {section === "eligibility" ? (
-        <section className="space-y-[10px] rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[14px]">
+        <section className="surface-card space-y-[12px] p-[16px] sm:p-[24px]">
           <h3 className="text-sm font-semibold text-[color:var(--color-text)]">Eligible students</h3>
           <p className="text-[11px] text-[color:var(--color-text-faint)]">{beltExamSyncConfirmation()}</p>
           {canWrite ? (
@@ -550,7 +523,7 @@ export default function ExaminationWorkspace({ eventId, role }: { eventId: strin
       ) : null}
 
       {section === "registration" ? (
-        <section className="space-y-[8px] rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[14px]">
+        <section className="surface-card space-y-[12px] p-[16px] sm:p-[24px]">
           <h3 className="text-sm font-semibold text-[color:var(--color-text)]">Attendance</h3>
           {detail?.participants.length === 0 ? (
             <p className="text-[11px] text-[color:var(--color-text-faint)]">No registered participants. Sync eligible students first.</p>
@@ -615,7 +588,7 @@ export default function ExaminationWorkspace({ eventId, role }: { eventId: strin
       ) : null}
 
       {section === "fees" ? (
-        <section className="space-y-[8px] rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[14px]">
+        <section className="surface-card space-y-[12px] p-[16px] sm:p-[24px]">
           <h3 className="text-sm font-semibold text-[color:var(--color-text)]">Grading fees</h3>
           <div className="grid grid-cols-3 gap-[8px]">
             <StatTile label="Expected" value={formatINR(detail?.expected ?? 0)} />
@@ -661,13 +634,13 @@ export default function ExaminationWorkspace({ eventId, role }: { eventId: strin
         </section>
       ) : null}
 
-      {section === "assessment" || section === "promotions" ? (
-        <section className="space-y-[10px] rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[14px]">
-          <h3 className="text-sm font-semibold text-[color:var(--color-text)]">
-            {section === "assessment" ? "Assessment" : "Promotions and attempt history"}
-          </h3>
+      {section === "assessment" || section === "approval" ? (
+        <section className="surface-card space-y-[12px] p-[16px] sm:p-[24px]">
+          <h2 className="surface-title">{section === "assessment" ? "Assessment history" : "Independent approval"}</h2>
+          {section === "approval" && <p className="surface-meta">Review proposed promotions for this examination. The assessor and approver must be different staff members.</p>}
           <div className="flex flex-wrap items-center gap-[8px]">
             <input
+              aria-label="Student SKF ID"
               value={skfId}
               onChange={(event) => setSkfId(event.target.value)}
               placeholder="Student SKF ID"
@@ -690,14 +663,11 @@ export default function ExaminationWorkspace({ eventId, role }: { eventId: strin
             </button>
           </div>
 
-          {attempts.length === 0 ? (
-            <p className="text-[11px] text-[color:var(--color-text-faint)]">
-              No attempts loaded for this student. Every attempt is permanent history; a repeat attempt is a
-              new record rather than an overwrite.
-            </p>
+          {(section === "approval" ? eventAttempts : attempts).length === 0 ? (
+            <p className="surface-meta">{section === "approval" ? "No assessments for this examination are awaiting review." : "No grading history is loaded. Select a candidate or enter their SKF ID."}</p>
           ) : (
             <ul className="space-y-[6px]">
-              {attempts.map((attempt) => (
+              {(section === "approval" ? eventAttempts : attempts).map((attempt) => (
                 <li
                   key={attempt.id}
                   className="flex flex-wrap items-center gap-[8px] rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-glass)] px-[12px] py-[8px]"
@@ -719,7 +689,7 @@ export default function ExaminationWorkspace({ eventId, role }: { eventId: strin
                     {` · ${promotionStateLabel(attempt.promotionState)}`}
                     {attempt.needsReview ? " · needs review" : ""}
                   </span>
-                  {section === "promotions" && attempt.promotionState === "proposed" && attempt.resultStatus.startsWith("pass") ? (
+                  {section === "approval" && attempt.promotionState === "proposed" && attempt.resultStatus.startsWith("pass") ? (
                     canApprove ? (
                       <button
                         type="button"
@@ -734,7 +704,7 @@ export default function ExaminationWorkspace({ eventId, role }: { eventId: strin
                         Awaiting an administrator or instructor approval
                       </span>
                     )
-                  ) : (
+                  ) : section === "assessment" && canWrite ? (
                     <button
                       type="button"
                       onClick={() =>
@@ -756,13 +726,13 @@ export default function ExaminationWorkspace({ eventId, role }: { eventId: strin
                     >
                       Record a new attempt
                     </button>
-                  )}
+                  ) : null}
                 </li>
               ))}
             </ul>
           )}
 
-          {canWrite ? (
+          {section === "assessment" && canWrite ? (
             <button
               type="button"
               onClick={() =>
@@ -785,23 +755,12 @@ export default function ExaminationWorkspace({ eventId, role }: { eventId: strin
             >
               Record assessment
             </button>
-          ) : (
-            <p className="text-[11px] text-[color:var(--color-text-faint)]">
-              Only an administrator, instructor or fee manager may record an assessment.
-            </p>
-          )}
-          {section === "promotions" ? (
-            <p className="text-[11px] text-[color:var(--color-text-faint)]">
-              Lifecycle: recorded assessment → proposed promotion → awaiting approval → approved promotion →
-              awarded qualification (applied exactly once at publication). A promotion you recorded cannot be
-              approved by you.
-            </p>
           ) : null}
         </section>
       ) : null}
 
       {section === "publication" ? (
-        <section className="space-y-[10px] rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[14px]">
+        <section className="surface-card space-y-[12px] p-[16px] sm:p-[24px]">
           <h3 className="text-sm font-semibold text-[color:var(--color-text)]">Publication and certificates</h3>
           <p className="flex items-center gap-[8px] text-[11px] text-[color:var(--color-text-faint)]">
             <StatusPill
@@ -835,7 +794,7 @@ export default function ExaminationWorkspace({ eventId, role }: { eventId: strin
             <div className="flex flex-wrap gap-[8px]">
               <button
                 type="button"
-                onClick={() => void publishExamination()}
+                onClick={() => setConfirmPublish(true)}
                 disabled={publishing}
                 className="tap-target inline-flex items-center gap-[6px] rounded-[var(--radius-pill)] border border-[color:var(--color-accent-border)] bg-[color:var(--color-glass-strong)] px-[14px] py-[8px] text-xs font-semibold text-[color:var(--accent-text)]"
               >
@@ -849,12 +808,12 @@ export default function ExaminationWorkspace({ eventId, role }: { eventId: strin
             empty result array is never sent: missing outcome data blocks publication instead of publishing
             an empty examination.
           </p>
-          <Certificates eventId={eventId} />
+          <Certificates key={certificateRevision} eventId={eventId} />
         </section>
       ) : null}
 
       {section === "activity" ? (
-        <section className="space-y-[6px] rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[14px]">
+        <section className="surface-card space-y-[12px] p-[16px] sm:p-[24px]">
           <h3 className="text-sm font-semibold text-[color:var(--color-text)]">Activity history</h3>
           <ul className="space-y-[4px] text-[11px] text-[color:var(--color-text)]">
             <li>Participants recorded: {detail?.participants.length ?? 0}</li>
@@ -867,6 +826,15 @@ export default function ExaminationWorkspace({ eventId, role }: { eventId: strin
         </section>
       ) : null}
 
+      <ConfirmModal
+        open={confirmPublish}
+        title="Publish examination results?"
+        message="Publish the recorded outcomes and apply independently approved promotions for this examination?"
+        confirmLabel="Publish results"
+        loading={publishing}
+        onConfirm={() => void publishExamination()}
+        onCancel={() => { if (!publishing) setConfirmPublish(false); }}
+      />
       <Sheet
         open={editing !== null}
         title={editing ? `Record assessment for ${editing.skfId}` : ""}
@@ -1014,8 +982,12 @@ function Certificates({ eventId }: { eventId: string }) {
     let active = true;
     getEventCertificates(eventId)
       .then((result) => {
-        if (!active || !result?.certificateSummary) return;
-        const value = result.certificateSummary;
+        if (!active) return;
+        const value = result?.certificateSummary;
+        if (!value) {
+          setError("Certificate summary is unavailable right now.");
+          return;
+        }
         setSummary({
           preparedCount: value.preparedCount ?? 0,
           issuedCount: value.issuedCount ?? 0,

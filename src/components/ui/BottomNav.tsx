@@ -19,14 +19,10 @@ export default function BottomNav({ role }: { role?: string | null }) {
   const [moreOpen, setMoreOpen] = useState(false);
 
   const primary = MOBILE_TILES.filter((tile) => canAccess(tile.access, role));
-  const moreTiles = MORE_GROUPS.flatMap((group) => group.tiles).filter((tile) =>
-    canAccess(tile.access, role),
+  const primaryActive = primary.some((tile) => isActiveTile(pathname, tile));
+  const moreActive = !primaryActive && MORE_GROUPS.some(({ tiles }) =>
+    tiles.some((tile) => canAccess(tile.access, role) && isActiveTile(pathname, tile)),
   );
-  const moreActive =
-    moreTiles.some((tile) => isActiveTile(pathname, tile)) ||
-    MORE_GROUPS.some((group) =>
-      group.tiles.some((tile) => canAccess(tile.access, role) && isActiveTile(pathname, tile)),
-    );
 
   return (
     <>
@@ -65,16 +61,14 @@ export default function BottomNav({ role }: { role?: string | null }) {
         title="More destinations"
         onClose={() => setMoreOpen(false)}
       >
-        <div className="space-y-[18px] pb-[8px]">
+        <div className="space-y-[16px] pb-[8px]">
           {MORE_GROUPS.map((group) => {
             const tiles = group.tiles.filter((tile) => canAccess(tile.access, role));
             if (!tiles.length) return null;
             return (
-              <section key={group.title} aria-label={group.title}>
-                <p className="mb-[8px] px-[4px] text-[10px] font-bold uppercase tracking-[0.14em] text-[color:var(--color-text-faint)]">
-                  {group.title}
-                </p>
-                <div className="grid gap-[6px]">
+              <section key={group.title} className="surface-card" aria-label={group.title}>
+                <h3 className="surface-head py-[8px] text-sm font-semibold">{group.title}</h3>
+                <div className="divide-y divide-[color:var(--border)]">
                   {tiles.map((item) => {
                     const Icon = item.icon;
                     const active = isActiveTile(pathname, item);
@@ -83,11 +77,10 @@ export default function BottomNav({ role }: { role?: string | null }) {
                         key={item.key}
                         href={item.href}
                         onClick={() => setMoreOpen(false)}
+                        aria-current={pathname === item.href ? "page" : undefined}
                         className={cx(
-                          "flex min-h-[56px] items-center gap-[12px] rounded-[var(--radius-row)] border px-[13px] py-[9px] transition-colors",
-                          active
-                            ? "border-[color:var(--color-accent-border)] bg-[color:var(--glass-hover)]"
-                            : "border-[color:var(--color-hairline)] bg-[color:var(--color-well)] hover:bg-[color:var(--glass-hover)]",
+                          "list-row min-h-[48px]",
+                          active && "bg-[color:var(--surface-raised)]",
                         )}
                       >
                         <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[9px] border border-[color:var(--color-hairline)] bg-[color:var(--color-panel)]">
