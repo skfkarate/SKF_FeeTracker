@@ -277,17 +277,17 @@ function DashboardContent() {
             <p className="mb-[8px] text-sm text-[color:var(--text-secondary)]">{longDate()}</p>
             <h1 className="ws-title">Today</h1>
             <p className="ws-sub">Academy operations · {monthLabel}</p>
-            {globalScope && (
-              <select aria-label="Dashboard branch" className="input-minimal mt-[8px] !w-auto min-h-[44px]" value={branchFilter}
-                onChange={(event) => {
-                  setStats((current) => ({ ...current, loaded: false, branches: [] }));
-                  setOperations((current) => ({ ...current, loading: true, eventItems: null }));
-                  setBranchFilter(event.target.value);
-                }}>
-                <option value="Overall">All branches</option><option value="Herohalli">Herohalli</option><option value="MPSC">MP Sports Club</option>
-              </select>
-            )}
           </div>
+          {globalScope && (
+            <select aria-label="Dashboard branch" className="input-minimal today-branch" value={branchFilter}
+              onChange={(event) => {
+                setStats((current) => ({ ...current, loaded: false, branches: [] }));
+                setOperations((current) => ({ ...current, loading: true, eventItems: null }));
+                setBranchFilter(event.target.value);
+              }}>
+              <option value="Overall">All branches</option><option value="Herohalli">Herohalli</option><option value="MPSC">MP Sports Club</option>
+            </select>
+          )}
         </header>
 
         {dashboardError ? (

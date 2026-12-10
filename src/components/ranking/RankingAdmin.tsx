@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Loader2, RefreshCw, Search } from "lucide-react";
 
 import StatTile from "@/components/ui/StatTile";
@@ -40,31 +40,12 @@ export default function RankingAdmin() {
   const [shadowError, setShadowError] = useState("");
   const [athleteError, setAthleteError] = useState("");
   const [query, setQuery] = useState("");
-
-  const loadShadow = useCallback(async () => {
-    try {
-      const result = await fetchShadowRows();
-      if (!result.ok) {
-        setPreview(null);
-        setShadowError(
-          typeof result.data?.error === "string" ? result.data.error : "Could not load the shadow ranking.",
-        );
-        return;
-      }
-      setPreview((result.data?.data ?? null) as ShadowPreview | null);
-      setShadowError("");
-    } catch {
-      setPreview(null);
-      setShadowError("Shadow ranking is unavailable right now.");
-    } finally {
-      setShadowLoading(false);
-    }
-  }, []);
+  const [refreshCount, setRefreshCount] = useState(0);
 
   useEffect(() => {
     let active = true;
 
-    const loadInitial = async () => {
+    const loadShadow = async () => {
       try {
         const result = await fetchShadowRows();
         if (!active) return;
@@ -88,14 +69,14 @@ export default function RankingAdmin() {
       }
     };
 
-    void loadInitial();
+    void loadShadow();
     return () => {
       active = false;
     };
-  }, []);
+  }, [refreshCount]);
 
   async function loadAthlete(skfId: string) {
-    if (!skfId.trim()) return;
+    if (!skfId.trim() || athleteLoading) return;
     setAthleteLoading(true);
     setAthleteError("");
     setAthlete(null);
@@ -129,7 +110,8 @@ export default function RankingAdmin() {
     () => (Array.isArray(preview?.comparison) ? preview.comparison : []),
     [preview],
   );
-  const flagged = useMemo(() => comparison.filter((row) => row.divergenceFlag !== "none").length, [comparison]);
+  const comparisonByAthlete = useMemo(() => new Map(comparison.map((row) => [row.athleteId, row])), [comparison]);
+  const flagged = useMemo(() => comparison.filter((row) => row.legacyRank !== null && row.divergenceFlag !== "none").length, [comparison]);
   const reviewRows = useMemo(() => rows.filter((row) => row.reviewRequired).length, [rows]);
   const athleteFlags = useMemo(() => (athlete ? reviewFlags(athlete) : []), [athlete]);
 
@@ -145,7 +127,7 @@ export default function RankingAdmin() {
         />
       </div>
 
-      <section className="space-y-[8px] rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[14px]">
+      <section className="surface-card space-y-[8px] p-[16px] sm:p-[24px]">
         <h3 className="text-sm font-semibold text-[color:var(--color-text)]">Policy and comparator</h3>
         <p className="text-xs text-[color:var(--color-text-faint)]">
           {preview?.policyVersion ?? "v3-shadow-candidate"} · activation{" "}
@@ -164,10 +146,11 @@ export default function RankingAdmin() {
           <div className="flex min-w-[220px] flex-1 items-center gap-[8px] rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] py-[8px]">
             <Search className="h-[14px] w-[14px] text-[color:var(--color-text-faint)]" />
             <input
+              aria-label="Student SKF ID"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === "Enter") void loadAthlete(query);
+                if (event.key === "Enter") void loadAthlete(query.trim());
               }}
               placeholder="Search student SKF ID"
               className="w-full bg-transparent text-xs text-[color:var(--color-text)] outline-none"
@@ -175,14 +158,20 @@ export default function RankingAdmin() {
           </div>
           <button
             type="button"
-            onClick={() => void loadAthlete(query)}
+            onClick={() => void loadAthlete(query.trim())}
+            disabled={athleteLoading || !query.trim()}
             className="tap-target rounded-[var(--radius-pill)] border border-[color:var(--color-accent-border)] bg-[color:var(--glass-strong)] px-[14px] py-[8px] text-xs font-semibold text-[color:var(--accent-text)]"
           >
             Explain ranking
           </button>
           <button
             type="button"
-            onClick={() => void loadShadow()}
+            onClick={() => {
+              setShadowLoading(true);
+              setShadowError("");
+              setRefreshCount((count) => count + 1);
+            }}
+            disabled={shadowLoading}
             className="tap-target inline-flex items-center gap-[6px] rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] py-[8px] text-xs font-semibold text-[color:var(--color-text)]"
           >
             <RefreshCw className="h-[14px] w-[14px]" /> Refresh
@@ -194,7 +183,7 @@ export default function RankingAdmin() {
           </div>
         ) : null}
         {athleteError ? (
-          <div className="flex items-center gap-[8px] text-xs text-[color:var(--color-text)]">
+          <div role="alert" className="flex items-center gap-[8px] text-xs text-[color:var(--color-text)]">
             <AlertTriangle className="h-[14px] w-[14px]" /> {athleteError}
           </div>
         ) : null}
@@ -225,7 +214,7 @@ export default function RankingAdmin() {
       ) : null}
 
       {shadowError ? (
-        <div className="rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[14px] py-[12px] text-xs text-[color:var(--color-text)]">
+        <div role="alert" className="rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[14px] py-[12px] text-xs text-[color:var(--color-text)]">
           <AlertTriangle className="mr-[6px] inline h-[14px] w-[14px]" /> {shadowError}
         </div>
       ) : null}
@@ -247,7 +236,7 @@ export default function RankingAdmin() {
           <p className="px-[4px] text-[11px] text-[color:var(--color-text-faint)]">
             Showing {rows.length} shadow rows returned by the backend.
           </p>
-          <div className="overflow-x-auto">
+          <div role="region" aria-label="Shadow ranking comparison" tabIndex={0} className="overflow-x-auto">
             <table className="w-full min-w-[720px] border-collapse text-left text-xs">
               <thead>
                 <tr className="text-[color:var(--color-text-faint)]">
@@ -263,23 +252,26 @@ export default function RankingAdmin() {
               </thead>
               <tbody>
                 {rows.map((row) => {
-                  const movement = comparison.find((entry) => entry.athleteId === row.athleteId);
+                  const movement = comparisonByAthlete.get(row.athleteId);
+                  const legacyRanked = movement && movement.legacyRank !== null;
                   return (
                     <tr key={row.athleteId} className="border-t border-[color:var(--color-hairline)]">
-                      <td className="py-[8px] font-semibold text-[color:var(--color-text)]">{row.rank}</td>
+                      <td className="py-[8px] font-semibold text-[color:var(--color-text)]">
+                        {preview?.ranksFollowPolicyOrder ? row.rank : "—"}
+                      </td>
                       <td className="py-[8px] text-[color:var(--color-text)]">
                         {row.athleteName || row.skfId || row.athleteId}
                       </td>
                       <td className="py-[8px] text-[color:var(--color-text-faint)]">{row.currentBelt || "—"}</td>
                       <td className="py-[8px] text-[color:var(--color-text)]">{formatPoints(row.shadowTotalPoints)}</td>
                       <td className="py-[8px] text-[color:var(--color-text-faint)]">
-                        {movement ? formatPoints(movement.legacyTotalPoints) : "—"}
+                        {legacyRanked ? formatPoints(movement.legacyTotalPoints) : "—"}
                       </td>
                       <td className="py-[8px] text-[color:var(--color-text-faint)]">
-                        {movement ? formatRankMovement(movement.rankMovement) : "—"}
+                        {preview?.ranksFollowPolicyOrder && movement?.rankMovement != null ? formatRankMovement(movement.rankMovement) : "—"}
                       </td>
                       <td className="py-[8px]">
-                        {movement ? (
+                        {legacyRanked ? (
                           <StatusPill status={flagToStatus(movement.divergenceFlag)} label={divergenceLabel(movement.divergenceFlag)} />
                         ) : "—"}
                       </td>
@@ -297,8 +289,9 @@ export default function RankingAdmin() {
             </table>
           </div>
           <p className="px-[4px] text-[11px] text-[color:var(--color-text-faint)]">
-            Ordering movement is reported on purpose. Correlation with the legacy ranking is not the success
-            metric.
+            {preview?.ranksFollowPolicyOrder
+              ? "Rank movement compares positions within your assigned scope."
+              : "Positions and rank movement are unavailable until the ranking service reports the verified order."}
           </p>
         </section>
       ) : null}

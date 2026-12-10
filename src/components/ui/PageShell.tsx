@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, ChevronDown } from "lucide-react";
 
@@ -100,6 +101,7 @@ export default function PageShell({
                 <ArrowLeft size={17} aria-hidden="true" />
               </Link>
             )}
+            {!backHref && <Image src="/logo.png" alt="" width={28} height={28} className="shrink-0 object-contain md:hidden" />}
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-[8px] gap-y-[2px]">
               <span title={title} className="truncate text-sm font-semibold">{title}</span>
               {monthLabel && <span className="hidden text-xs text-[color:var(--text-secondary)] sm:inline">{monthLabel}</span>}

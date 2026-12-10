@@ -34,6 +34,13 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  if (staff.role.trim().toLowerCase() !== "admin") {
+    return Response.json(
+      { success: false, error: "Ranking diagnostics are restricted to administrators." },
+      { status: 403, headers: { "Cache-Control": "private, no-store" } },
+    );
+  }
+
   const apiKey = process.env.FEETRACK_API_KEY;
   if (!apiKey) {
     return Response.json(
@@ -55,6 +62,7 @@ export async function GET(request: NextRequest) {
         "x-feetrack-staff-token": staff.sessionToken,
       },
       cache: "no-store",
+      signal: AbortSignal.timeout(20_000),
     });
     const data = await response.json().catch(() => null);
 

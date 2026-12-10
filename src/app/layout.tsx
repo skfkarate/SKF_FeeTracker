@@ -27,11 +27,12 @@ export const metadata: Metadata = {
   },
 };
 
-export const viewport = {
+export const viewport: import("next").Viewport = {
   themeColor: "#0a0a0a",
   viewportFit: "cover",
   width: "device-width",
   initialScale: 1,
+  interactiveWidget: "resizes-content",
 };
 
 export default function RootLayout({

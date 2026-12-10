@@ -13,7 +13,8 @@ import {
 import { formatIndianNumber } from "@/lib/money";
 import { Download, Loader2 } from "lucide-react";
 import NextImage from "next/image";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useModalFocus } from "@/lib/use-modal-focus";
 import { useToast } from "@/lib/use-toast";
 
 interface MonthlyFeeReceiptProps {
@@ -150,6 +151,16 @@ export default function MonthlyFeeReceipt({
   const { toast } = useToast();
   const [pickerDate, setPickerDate] = useState(() => inputDateValue(new Date()));
   const [pickerTime, setPickerTime] = useState(() => inputTimeValue(new Date()));
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  useModalFocus({
+    open: true,
+    containerRef: dialogRef,
+    initialFocusRef: closeRef,
+    onEscape: () => { if (showDatePicker) setShowDatePicker(false); else onClose(); },
+    lockScroll: true,
+  });
 
   const officialReceiptId = student.receiptId?.trim();
   const previewDate = receiptDate || parseReceiptDate(student.paidDate) || new Date();
@@ -231,8 +242,9 @@ export default function MonthlyFeeReceipt({
   };
 
   return (
-    <div className="glass-modal-overlay" style={{ zIndex: 100 }}>
-      <div className="w-full max-w-[640px] max-h-[92dvh] overflow-y-auto custom-scrollbar">
+    <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Monthly fee receipt" tabIndex={-1} className="glass-modal-overlay">
+      <div className="flex max-h-[min(92dvh,100%)] w-full max-w-[640px] flex-col gap-[8px]">
+        <div className="custom-scrollbar min-h-0 overflow-y-auto overscroll-contain">
         <div
           style={{
             backgroundColor: "#ffffff",
@@ -260,7 +272,7 @@ export default function MonthlyFeeReceipt({
                 display: "flex",
                 alignItems: "center",
                 gap: "12px",
-                minWidth: "260px",
+                minWidth: 0,
               }}
             >
               <NextImage
@@ -656,34 +668,36 @@ export default function MonthlyFeeReceipt({
           </p>
         )}
 
-        <div className="flex gap-[12px] mt-[24px]">
+        </div>
+        <div className="grid shrink-0 grid-flow-col auto-cols-fr gap-[6px] sm:gap-[12px]">
           <button
+            ref={closeRef}
             onClick={onClose}
-            className="btn-ghost flex-1 font-sans tracking-wider"
+            className="btn-ghost !px-[8px] text-center"
           >
-            CLOSE
+            Close
           </button>
           {officialReceiptId && (
             <a
               href={`/api/feetrack/receipts/${encodeURIComponent(officialReceiptId)}`}
               target="_blank"
               rel="noreferrer"
-              className="btn-ghost flex-1 font-sans tracking-wider text-center"
+              className="btn-ghost !px-[8px] text-center"
             >
-              OFFICIAL PDF
+              Official PDF
             </a>
           )}
           <button
             onClick={handleDownloadClick}
             disabled={isDownloading}
-            className="btn-primary flex-1 font-sans tracking-wider flex items-center justify-center gap-[8px] bg-[color:var(--color-accent)] hover:bg-[color:var(--color-accent-strong)] disabled:opacity-60 disabled:cursor-not-allowed border-none text-[color:var(--color-accent-ink)]"
+            className="btn-primary flex items-center justify-center gap-[6px] !px-[8px] disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {isDownloading ? (
               <Loader2 className="w-[16px] h-[16px] animate-spin" />
             ) : (
-              <Download className="w-[16px] h-[16px]" />
+              <Download className="hidden h-[16px] w-[16px] sm:block" aria-hidden="true" />
             )}
-            DOWNLOAD
+            Download
           </button>
         </div>
       </div>

@@ -62,6 +62,7 @@ export interface ShadowRow {
 export interface ShadowPreview {
   policyVersion: string;
   activation: string;
+  ranksFollowPolicyOrder: boolean;
   rows: ShadowRow[];
   comparison: Array<{
     athleteId: string;
@@ -69,9 +70,9 @@ export interface ShadowPreview {
     athleteName?: string;
     legacyTotalPoints: number;
     shadowTotalPoints: number;
-    legacyRank: number;
+    legacyRank: number | null;
     shadowRank: number;
-    rankMovement: number;
+    rankMovement: number | null;
     divergence: number;
     divergenceFlag: "none" | "notable" | "major";
   }>;
@@ -157,6 +158,10 @@ function isFiniteNumber(value: unknown) {
   return typeof value === "number" && Number.isFinite(value);
 }
 
+function isStringArray(value: unknown) {
+  return Array.isArray(value) && value.every((entry) => typeof entry === "string");
+}
+
 async function getRankingJson(path: string, isValid: (value: unknown) => boolean) {
   const result = await getJson(path);
   if (!result.ok || (result.data?.success === true && isValid(result.data.data))) return result;
@@ -170,7 +175,8 @@ async function getRankingJson(path: string, isValid: (value: unknown) => boolean
 export async function fetchLegacyDiagnostics(skfId: string) {
   return getRankingJson(
     `/api/feetrack/ranking?view=legacy&skfId=${encodeURIComponent(skfId)}`,
-    (value) => isRecord(value) && typeof value.skfId === "string" && isFiniteNumber(value.countedPoints)
+    (value) => isRecord(value) && typeof value.skfId === "string"
+      && [value.totalAchievementPoints, value.countedPoints, value.excludedPoints, value.rewardPointsExcluded].every(isFiniteNumber)
       && Array.isArray(value.breakdown) && value.breakdown.every(isRecord)
       && Array.isArray(value.entries) && value.entries.every(isRecord),
   );
@@ -180,28 +186,48 @@ export async function fetchShadowRows() {
   const result = await getRankingJson(
     "/api/feetrack/ranking?view=v3",
     (value) => {
-      if (!isRecord(value) || typeof value.activation !== "string") return false;
+      if (!isRecord(value) || value.activation !== "not_activated" || typeof value.policyVersion !== "string") return false;
       const comparison = isRecord(value.comparison) ? value.comparison.rows : value.comparison;
       return Array.isArray(value.rows) && value.rows.every((row) =>
-        isRecord(row) && typeof row.athleteId === "string" && isFiniteNumber(row.shadowTotalPoints)
-          && Array.isArray(row.unresolvedCodes) && row.unresolvedCodes.every((code) => typeof code === "string"),
+        isRecord(row) && [row.athleteId, row.athleteName, row.skfId, row.currentBelt].every((field) => typeof field === "string")
+          && isFiniteNumber(row.shadowTotalPoints) && isFiniteNumber(row.rank) && isStringArray(row.unresolvedCodes),
       ) && Array.isArray(comparison) && comparison.every((row) =>
         isRecord(row) && typeof row.athleteId === "string" && isFiniteNumber(row.legacyTotalPoints)
-          && isFiniteNumber(row.shadowRank) && isFiniteNumber(row.rankMovement),
+          && isFiniteNumber(row.shadowRank)
+          && (row.legacyRank === null ? row.rankMovement === null : isFiniteNumber(row.legacyRank) && isFiniteNumber(row.rankMovement))
+          && (row.divergenceFlag === "none" || row.divergenceFlag === "notable" || row.divergenceFlag === "major"),
       );
     },
   );
   if (!result.ok) return result;
 
   const { comparison, ...preview } = result.data.data;
-  return { ...result, data: { ...result.data, data: { ...preview, comparison: comparison.rows ?? comparison } } };
+  return {
+    ...result,
+    data: {
+      ...result.data,
+      data: {
+        ...preview,
+        comparison: comparison.rows ?? comparison,
+        ranksFollowPolicyOrder: comparison.ranksFollowPolicyOrder === true,
+      },
+    },
+  };
 }
 
 export async function fetchShadowAthletePreview(skfId: string) {
   return getRankingJson(
     `/api/feetrack/ranking?view=v3&skfId=${encodeURIComponent(skfId)}`,
-    (value) => isRecord(value) && typeof value.skfId === "string" && isRecord(value.summary)
-      && isFiniteNumber(value.summary.totalPoints) && Array.isArray(value.summary.unresolvedCodes),
+    (value) => {
+      if (!isRecord(value) || value.activation !== "not_activated" || typeof value.skfId !== "string"
+        || typeof value.currentBelt !== "string" || !isFiniteNumber(value.legacyAchievementPoints) || !isRecord(value.summary)) return false;
+      const summary = value.summary;
+      return [summary.totalPoints, summary.qualificationPoints, summary.competitionPoints, summary.examinationPoints,
+        summary.outstandingMeritPoints, summary.developmentPoints].every(isFiniteNumber)
+        && (summary.currentBelt === null || typeof summary.currentBelt === "string")
+        && isStringArray(summary.unresolvedCodes) && isStringArray(summary.unresolvedDan) && isStringArray(summary.unresolvedExamLevels)
+        && isRecord(summary.developmentPointsByYear) && Object.values(summary.developmentPointsByYear).every(isFiniteNumber);
+    },
   );
 }
 
@@ -233,6 +259,15 @@ export interface DurableLedger {
   byContributionType: Record<string, number>;
 }
 
+export interface DurableLedgerSource {
+  stableSourceId: string;
+  categoryKey: string;
+  contributionType: string;
+  occurredOn: string;
+  points: number;
+  revision: number;
+}
+
 export interface LedgerWriteResult {
   applied: boolean;
   mode?: "correction" | "reversal";
@@ -240,8 +275,18 @@ export interface LedgerWriteResult {
   reason?: string;
 }
 
-export async function readDurableLedger(skfId: string) {
-  return postJson("/api/feetrack/ranking-admin", { action: "read_score", skfId });
+export async function readDurableLedger(skfId: string, includeSources: boolean) {
+  const result = await postJson("/api/feetrack/ranking-admin", { action: "read_score", skfId, includeSources });
+  if (!result.ok) return result;
+  const { durable, sources } = result.data?.data ?? {};
+  if (isRecord(durable) && typeof durable.available === "boolean" && isFiniteNumber(durable.totalPoints)
+    && isRecord(durable.byContributionType) && Object.values(durable.byContributionType).every(isFiniteNumber)
+    && (sources === undefined || (Array.isArray(sources) && sources.every((entry) =>
+      isRecord(entry) && [entry.stableSourceId, entry.categoryKey, entry.contributionType, entry.occurredOn]
+        .every((value) => typeof value === "string") && isFiniteNumber(entry.points)
+        && typeof entry.revision === "number" && Number.isInteger(entry.revision) && entry.revision > 0,
+    )))) return result;
+  return { ok: false, status: 502, data: { error: "The ranking service returned incomplete ledger data." } };
 }
 
 export async function projectShadowLedger(skfId: string) {
@@ -262,7 +307,7 @@ export async function correctLedgerEntry(input: {
   skfId: string;
   stableSourceId: string;
   categoryKey: string;
-  newPoints: number;
+  expectedRevision: number;
   reason: string;
 }) {
   return postJson("/api/feetrack/ranking-admin", { action: "correct_entry", ...input });
@@ -328,6 +373,7 @@ export function reviewFlags(preview: V3AthletePreview | null): Array<{ code: str
   const codes = [
     ...preview.summary.unresolvedCodes,
     ...preview.summary.unresolvedDan.map((dan) => `dan_${dan}`),
+    ...preview.summary.unresolvedExamLevels.map((level) => `exam_${level}`),
   ];
   const unique = [...new Set(codes)];
 
@@ -336,7 +382,9 @@ export function reviewFlags(preview: V3AthletePreview | null): Array<{ code: str
     label: labels[code]
       ?? (code.startsWith("dan_")
         ? `${code.replace("dan_", "Dan ")} value is unresolved policy`
-        : code.replace(/_/g, " ")),
+        : code.startsWith("exam_")
+          ? `Examination level ${code.slice(5)} is unresolved policy`
+          : code.replace(/_/g, " ")),
   }));
 }
 

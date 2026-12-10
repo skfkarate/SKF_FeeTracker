@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Trophy } from "lucide-react";
 
 import PageShell from "@/components/ui/PageShell";
+import SegmentedTabs from "@/components/ui/SegmentedTabs";
 import ContributionBreakdown from "@/components/ranking/ContributionBreakdown";
 import LedgerPanel from "@/components/ranking/LedgerPanel";
 import RankingAdmin from "@/components/ranking/RankingAdmin";
@@ -11,7 +12,6 @@ import { canAccess } from "@/lib/navigation";
 import { useFeeTrackAuth } from "@/lib/client-auth";
 import {
   fetchShadowAthletePreview,
-  fetchLegacyDiagnostics,
   type V3AthletePreview,
 } from "@/lib/ranking-admin-api";
 
@@ -35,27 +35,18 @@ export default function RankingsAdminPage() {
 
   async function load() {
     const skfId = query.trim();
-    if (!skfId) return;
+    if (!skfId || previewLoading) return;
     setPreviewLoading(true);
     setPreviewError("");
+    setPreview(null);
     try {
-      const [shadowResult, legacyResult] = await Promise.all([
-        fetchShadowAthletePreview(skfId),
-        fetchLegacyDiagnostics(skfId),
-      ]);
+      const shadowResult = await fetchShadowAthletePreview(skfId);
       if (shadowResult.ok) {
         setPreview((shadowResult.data?.data ?? null) as V3AthletePreview | null);
       } else {
-        setPreview(null);
         if (shadowResult.status === 404) setPreviewError("No athlete matches that SKF ID.");
         else if (typeof shadowResult.data?.error === "string") setPreviewError(shadowResult.data.error);
-      }
-      // The legacy diagnostics response is used only to surface access errors;
-      // the totals live in the ranking table itself.
-      if (!legacyResult.ok && !previewError) {
-        if (typeof legacyResult.data?.error === "string") {
-          setPreviewError((prev) => prev || String(legacyResult.data?.error));
-        }
+        else setPreviewError("Ranking diagnostics are unavailable right now.");
       }
     } catch {
       setPreviewError("Ranking diagnostics are unavailable right now.");
@@ -99,50 +90,35 @@ export default function RankingsAdminPage() {
           <h1 className="ws-title">Ranking diagnostics</h1>
         </div>
 
-        <div className="flex flex-wrap gap-[6px]">
-          {segments.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              onClick={() => setSegment(option.value)}
-              className={`tap-target rounded-[var(--radius-pill)] border px-[14px] text-xs font-semibold transition-colors ${
-                segment === option.value
-                  ? "border-[color:var(--color-accent-border)] bg-[color:var(--glass-strong)] text-[color:var(--accent-text)]"
-                  : "border-[color:var(--color-hairline)] bg-[color:var(--color-well)] text-[color:var(--color-text-faint)]"
-              }`}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
+        <SegmentedTabs options={segments} value={segment} onChange={setSegment} ariaLabel="Ranking diagnostics" />
 
         {segment === "shadow" ? <RankingAdmin /> : null}
 
         {segment === "contribution" ? (
           <div className="space-y-[12px]">
-            <div className="flex flex-wrap items-center gap-[8px]">
+            <form className="flex flex-wrap items-center gap-[8px]" onSubmit={(event) => {
+              event.preventDefault();
+              void load();
+            }}>
               <input
+                aria-label="Student SKF ID"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") void load();
-                }}
                 placeholder="Student SKF ID"
                 className="min-w-[220px] flex-1 rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] py-[8px] text-xs text-[color:var(--color-text)]"
               />
               <button
-                type="button"
-                onClick={() => void load()}
+                type="submit"
+                disabled={previewLoading || !query.trim()}
                 className="tap-target rounded-[var(--radius-pill)] border border-[color:var(--color-accent-border)] bg-[color:var(--glass-strong)] px-[14px] py-[8px] text-xs font-semibold text-[color:var(--accent-text)]"
               >
                 {previewLoading ? "Loading…" : "Explain ranking"}
               </button>
-            </div>
+            </form>
             {previewError ? (
-              <p className="text-xs text-[color:var(--color-text)]">{previewError}</p>
+              <p role="alert" className="text-xs text-[color:var(--color-text)]">{previewError}</p>
             ) : null}
             <ContributionBreakdown preview={preview} />
-            <LedgerPanel skfId={query} role={role} />
           </div>
         ) : null}
 
@@ -171,7 +147,7 @@ export default function RankingsAdminPage() {
           </section>
         ) : null}
         {segment === "ledger" ? (
-          <section className="space-y-[12px] rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[14px]">
+          <section className="surface-card space-y-[12px] p-[16px] sm:p-[24px]">
             <h3 className="text-sm font-semibold text-[color:var(--color-text)]">Durable shadow ledger</h3>
             <p className="text-xs text-[color:var(--color-text-faint)]">
               Shadow-only. Entries are written by projection and changed only through an authorized

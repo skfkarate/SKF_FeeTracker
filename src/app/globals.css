@@ -1546,6 +1546,16 @@ select.input-minimal {
 }
 @media (max-width: 767px) {
   .app-main { margin-inline-start: 0; min-width: 0; }
+  .content-shell {
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .app-content { padding-top: 16px; }
+  :is(.app-frame, .workspace-sheet) :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"]), textarea, select) {
+    font-size: 16px;
+    min-inline-size: 0;
+    min-block-size: 44px;
+  }
   .app-frame:has(:is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea):focus) .mobile-nav {
     visibility: hidden;
   }
@@ -1803,6 +1813,16 @@ select, option { color-scheme: dark; }
   margin-bottom: 16px;
 }
 .today-payment { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.today-heading { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 16px; }
+.today-branch { width: auto; max-width: 100%; min-height: 44px; }
+@media (max-width: 639px) {
+  .today-intro { gap: 12px; }
+  .today-heading { gap: 8px; }
+  .today-heading > div { flex: 1 1 122px; }
+  select.today-branch { max-width: 54%; padding-left: 10px; padding-right: 27px; }
+  .today-summary .metric { padding: 12px; }
+  .today-payment { min-height: 48px; }
+}
 @media (min-width: 640px) {
   .today-intro { grid-template-columns: minmax(0, 1fr) auto; gap: 16px 24px; }
   .today-heading { grid-area: 1 / 1; }
