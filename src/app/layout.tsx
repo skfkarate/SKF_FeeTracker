@@ -19,12 +19,12 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "SKF Fees",
+    title: "FeeTrack",
   },
   icons: {
     icon: "/logo.png",
     shortcut: "/logo.png",
-    apple: "/logo.png",
+    apple: "/feetrack-180.png",
   },
 };
 

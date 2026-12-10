@@ -1,4 +1,5 @@
 import type { Student } from "@/lib/api";
+import { remindableMonthlyAmount } from "@/lib/fee-status";
 import { formatINR } from "@/lib/money";
 
 export const FEE_REMINDER_TEMPLATE_STORAGE_KEY = "skf_feetrack_fee_reminder_template_v1";
@@ -22,12 +23,13 @@ export const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "A
 
 export const DEFAULT_FEE_REMINDER_TEMPLATE = `Dear *{parent_name}*,
 
-This is a reminder that the monthly training fee of *{pending_amount}* for _{student_name}_ ({skf_id}) is pending for *{month}*.
+This is a gentle reminder that the karate training fee of *{pending_amount}* for *{student_name}* is pending for {month}.
 
-Please clear the dues at your earliest convenience.
+Kindly clear the pending amount at your earliest convenience.
 
-Thank you,
-SKF Karate - {branch}`;
+Thank you for your continued support.
+
+— Team SKF`;
 
 export function readFeeReminderTemplate() {
   if (typeof window === "undefined") return DEFAULT_FEE_REMINDER_TEMPLATE;
@@ -44,10 +46,11 @@ export function phoneValue(student: Student) {
 }
 
 export function cleanIndianPhone(phone: string) {
-  const digits = phone.replace(/\D/g, "");
-  if (!digits) return "";
-  if (digits.startsWith("91") && digits.length >= 12) return digits;
-  return `91${digits.slice(-10)}`;
+  const input = phone.trim();
+  if (!/^\+?[0-9][0-9 ()-]*$/.test(input)) return "";
+  const compact = input.replace(/[ ()-]/g, "");
+  const match = compact.match(/^(?:(?:\+91|91|0091|0))?([6-9]\d{9})$/);
+  return match ? `91${match[1]}` : "";
 }
 
 export function studentName(student: Student) {
@@ -61,16 +64,19 @@ export function branchMessageName(branch: string) {
   return String(branch || "SKF").trim().toUpperCase();
 }
 
+type ReminderPeriod = { branch: string; monthIndex: number; year: number; amount?: number };
+
 export function replaceFeeReminderPlaceholders(
   template: string,
   student: Student,
-  context: { branch: string; monthIndex: number },
+  context: ReminderPeriod,
 ) {
+  const amount = context.amount ?? remindableMonthlyAmount(student, context.monthIndex, context.year);
   return template
     .replace(/{student_name}/g, studentName(student))
     .replace(/{parent_name}/g, student.parentName || "Parent")
-    .replace(/{pending_amount}/g, formatINR(student.fee))
-    .replace(/{month}/g, MONTHS[context.monthIndex] || MONTHS[new Date().getMonth()])
+    .replace(/{pending_amount}/g, formatINR(amount))
+    .replace(/{month}/g, `${MONTHS[context.monthIndex]} ${context.year}`)
     .replace(/{branch}/g, branchMessageName(context.branch))
     .replace(/{skf_id}/g, student.id);
 }
@@ -82,9 +88,14 @@ export function unresolvedPlaceholders(message: string) {
 export function feeReminderWhatsAppUrl(
   template: string,
   student: Student,
-  context: { branch: string; monthIndex: number },
+  context: ReminderPeriod,
 ) {
-  const phone = cleanIndianPhone(phoneValue(student));
-  if (!phone) return "";
-  return `https://wa.me/${phone}?text=${encodeURIComponent(replaceFeeReminderPlaceholders(template, student, context))}`;
+  const amount = context.amount ?? remindableMonthlyAmount(student, context.monthIndex, context.year);
+  if (!(amount > 0)) return "";
+  return manualWhatsAppUrl(phoneValue(student), replaceFeeReminderPlaceholders(template, student, context));
+}
+
+export function manualWhatsAppUrl(phone: string, message: string) {
+  const recipient = cleanIndianPhone(phone);
+  return recipient ? `https://wa.me/${recipient}?text=${encodeURIComponent(message)}` : "";
 }

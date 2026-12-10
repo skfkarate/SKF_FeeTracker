@@ -16,8 +16,6 @@ import {
   RefreshCw,
   Trophy,
   UserPlus,
-  Users,
-  Wallet,
 } from "lucide-react";
 
 import NotificationBell from "@/components/common/NotificationBell";
@@ -25,8 +23,9 @@ import { PageTransition } from "@/components/common/PageTransition";
 import { SkeletonDashboard } from "@/components/common/Skeleton";
 import {
   buildActionQueue,
+  examinationApprovalQueue,
+  tournamentResultQueue,
   countBlackBeltAttention,
-  countOrdersNeedingAction,
   upcomingEvents,
   type ActionQueueItem,
   type UpcomingEvent,
@@ -36,16 +35,17 @@ import StatusPill, { type LedgerStatus } from "@/components/ui/StatusPill";
 import {
   getAdmissionDashboard,
   getBBCandidates,
-  getDashboardStats,
+  getStudents,
+  summarizeMonthlyRoster,
   getEventCollections,
   getPaymentVerifications,
-  getShopOrders,
   type DashboardStats,
   type EventCollectionItem,
 } from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
 import { canCreateEvents, canWriteFinance } from "@/lib/navigation";
 import { feeRosterBranch, isGlobalBranchScope } from "@/lib/fee-roster-link";
+import { branchLabel, buildBirthdayItems, dateKey, startOfToday, type TimelineItem } from "@/lib/timeline";
 import { normalizeFeeYear } from "@/lib/fee-year";
 import { formatINR, formatIndianNumber } from "@/lib/money";
 
@@ -55,7 +55,6 @@ type BranchSummary = DashboardStats & {
   href: string;
 };
 
-const DASHBOARD_RETRY_DELAY_MS = 5000;
 
 type OperationsState = {
   loading: boolean;
@@ -64,7 +63,7 @@ type OperationsState = {
   eventPendingAmount: number | null;
   paymentProofs: number | null;
   admissions: number | null;
-  orders: number | null;
+  examApprovals: ActionQueueItem[] | null;
   blackBeltAttention: number | null;
 };
 
@@ -103,13 +102,17 @@ function eventStatus(status: string): { status: LedgerStatus; label: string } {
 function DashboardContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const selectedYear = normalizeFeeYear(searchParams.get("year"));
+  const today = startOfToday();
+  const todayKey = dateKey(today);
+  const currentYear = today.getFullYear();
+  const currentMonth = today.getMonth();
+  const selectedYear = normalizeFeeYear(searchParams.get("year"), currentYear);
   const monthParam = searchParams.get("month");
   const parsedMonth = monthParam === null ? Number.NaN : Number(monthParam);
   const selectedMonth =
     Number.isInteger(parsedMonth) && parsedMonth >= 0 && parsedMonth <= 11
       ? parsedMonth
-      : new Date().getMonth();
+      : currentMonth;
   const { user, role, branchScope, checking } = useFeeTrackAuth();
   const [branchFilter, setBranchFilter] = useState("Overall");
   const globalScope = isGlobalBranchScope(branchScope);
@@ -123,6 +126,7 @@ function DashboardContent() {
     totalCollected: number;
     activeStudents: number;
     branches: BranchSummary[];
+    birthdays: TimelineItem[];
   }>({
     loaded: false,
     rate: 0,
@@ -131,6 +135,7 @@ function DashboardContent() {
     totalCollected: 0,
     activeStudents: 0,
     branches: [],
+    birthdays: [],
   });
   const [operations, setOperations] = useState<OperationsState>({
     loading: true,
@@ -139,7 +144,7 @@ function DashboardContent() {
     eventPendingAmount: null,
     paymentProofs: null,
     admissions: null,
-    orders: null,
+    examApprovals: [],
     blackBeltAttention: null,
   });
   const [operationsReloadKey, setOperationsReloadKey] = useState(0);
@@ -147,24 +152,30 @@ function DashboardContent() {
   useEffect(() => {
     if (checking || !user) return;
     let active = true;
-    let retryTimeoutId: number | undefined;
 
     const loadDashboardStats = async () => {
-      if (retryTimeoutId) {
-        window.clearTimeout(retryTimeoutId);
-        retryTimeoutId = undefined;
-      }
       try {
         const allowedBranches = ([
           { branch: "MPSC", label: "MP Sports Club" },
           { branch: "Herohalli", label: "Herohalli" },
         ] as const).filter((entry) => branch === "Overall" || entry.branch === branch);
         if (!allowedBranches.length) throw new Error("No fee roster is available for this branch.");
-        const branches = await Promise.all(allowedBranches.map(async (entry) => ({
-          ...entry,
-          ...await getDashboardStats(entry.branch, selectedMonth, false, selectedYear),
-          href: studentHref(entry.branch, selectedYear, selectedMonth),
-        })));
+        const data = await Promise.all(allowedBranches.map(async (entry) => {
+          const roster = await getStudents(entry.branch, selectedMonth, false, selectedYear);
+          const birthdayRoster = selectedYear === currentYear && selectedMonth === currentMonth
+            ? roster
+            : await getStudents(entry.branch, currentMonth, false, currentYear).catch(() => null);
+          return {
+            summary: {
+              ...entry, ...summarizeMonthlyRoster(roster, selectedMonth, selectedYear),
+              href: studentHref(entry.branch, selectedYear, selectedMonth),
+            },
+            birthdays: birthdayRoster
+              ? buildBirthdayItems(currentYear, entry.branch, birthdayRoster).filter((item) => item.dateKey === todayKey)
+              : [],
+          };
+        }));
+        const branches = data.map((entry) => entry.summary);
         if (!active) return;
         const totalCollected = branches.reduce((sum, entry) => sum + entry.totalCollected, 0);
         const pendingAmount = branches.reduce((sum, entry) => sum + entry.pendingAmount, 0);
@@ -178,21 +189,20 @@ function DashboardContent() {
           totalCollected,
           pendingAmount,
           branches,
+          birthdays: data.flatMap((entry) => entry.birthdays),
         });
       } catch (error) {
         if (!active) return;
         setDashboardError(error instanceof Error ? error.message : "Dashboard stats could not be loaded.");
         setStats((current) => ({ ...current, loaded: false }));
-        retryTimeoutId = window.setTimeout(loadDashboardStats, DASHBOARD_RETRY_DELAY_MS);
       }
     };
 
     void loadDashboardStats();
     return () => {
       active = false;
-      if (retryTimeoutId) window.clearTimeout(retryTimeoutId);
     };
-  }, [branch, checking, selectedMonth, selectedYear, user]);
+  }, [branch, checking, currentMonth, currentYear, selectedMonth, selectedYear, todayKey, user, operationsReloadKey]);
 
   useEffect(() => {
     if (checking || !user) return;
@@ -201,31 +211,35 @@ function DashboardContent() {
       const results = await Promise.allSettled([
         getEventCollections(branch, selectedYear),
         getPaymentVerifications(branch),
-        getAdmissionDashboard("pending"),
-        getShopOrders(),
-        getBBCandidates(),
+        canCreateEvents(role) ? getAdmissionDashboard("pending") : null,
+        branch === "Overall" ? getBBCandidates() : [],
       ]);
       if (!active) return;
-      const [eventResult, proofResult, admissionResult, orderResult, blackBeltResult] = results;
+      const [eventResult, proofResult, admissionResult, blackBeltResult] = results;
       setOperations({
-        loading: false,
+        loading: eventResult.status === "fulfilled" && canCreateEvents(role),
         year: selectedYear,
         eventItems: eventResult.status === "fulfilled" ? eventResult.value.events || [] : null,
         eventPendingAmount:
           eventResult.status === "fulfilled" ? Number(eventResult.value.totals?.pending ?? 0) : null,
         paymentProofs: proofResult.status === "fulfilled" ? proofResult.value.length : null,
         admissions:
-          admissionResult.status === "fulfilled" ? admissionResult.value.applications.length : null,
-        orders: orderResult.status === "fulfilled" ? countOrdersNeedingAction(orderResult.value) : null,
+          admissionResult.status === "fulfilled" ? (admissionResult.value?.applications ?? [])
+            .filter((item) => branch === "Overall" || feeRosterBranch(item.branchName || item.branchSlug) === branch).length : null,
+        examApprovals: [],
         blackBeltAttention:
           blackBeltResult.status === "fulfilled" ? countBlackBeltAttention(blackBeltResult.value) : null,
       });
+      if (eventResult.status === "fulfilled" && canCreateEvents(role)) {
+        const examApprovals = await examinationApprovalQueue(eventResult.value.events ?? [], branch).catch(() => null);
+        if (active) setOperations((state) => ({ ...state, examApprovals, loading: false }));
+      }
     };
     void loadOperations();
     return () => {
       active = false;
     };
-  }, [branch, checking, selectedYear, user, operationsReloadKey]);
+  }, [branch, checking, role, selectedYear, user, operationsReloadKey]);
 
   if (checking || !user) {
     return <SkeletonDashboard />;
@@ -243,23 +257,25 @@ function DashboardContent() {
   const examinations = operations.eventItems
     ? upcomingEvents(operations.eventItems, "examination")
     : [];
-  const queue: ActionQueueItem[] = buildActionQueue({
-    eventItems: operations.eventItems,
+  const queue: ActionQueueItem[] = [...buildActionQueue({
+    eventItems: null,
     eventPendingAmount: operations.eventPendingAmount,
     paymentProofs: operations.paymentProofs,
     admissions: operations.admissions,
-    orders: operations.orders,
+    orders: 0,
     blackBeltAttention: operations.blackBeltAttention,
-  });
+  }), ...tournamentResultQueue(operations.eventItems ?? []), ...(operations.examApprovals ?? [])];
   const queueIncomplete = [
     operations.eventItems,
     operations.eventPendingAmount,
     operations.paymentProofs,
     operations.admissions,
-    operations.orders,
+    operations.examApprovals,
     operations.blackBeltAttention,
   ].some((value) => value === null);
   const paymentHref = `/finances?section=payments&month=${selectedMonth}&year=${selectedYear}&branch=${encodeURIComponent(branch)}`;
+  const collectionsHref = `/pending-fees?month=${selectedMonth}&year=${selectedYear}&branch=${encodeURIComponent(branch)}`;
+  const needsReminders = stats.loaded && stats.pendingStudents > 0;
   const canRecord = canWriteFinance(role);
   const canCreate = canCreateEvents(role);
 
@@ -267,22 +283,22 @@ function DashboardContent() {
     <PageTransition>
       <PageShell
         hud={{
-          title: "Today",
-          bell: <NotificationBell />,
+          title: "FeeTrack",
+          bell: <NotificationBell proofBranch={branch} />,
         }}
       >
         <div className="today-intro">
         <header className="today-heading">
           <div className="min-w-0">
-            <p className="mb-[8px] text-sm text-[color:var(--text-secondary)]">{longDate()}</p>
+            <p className="today-date">{longDate()}</p>
             <h1 className="ws-title">Today</h1>
-            <p className="ws-sub">Academy operations · {monthLabel}</p>
+
           </div>
           {globalScope && (
             <select aria-label="Dashboard branch" className="input-minimal today-branch" value={branchFilter}
               onChange={(event) => {
                 setStats((current) => ({ ...current, loaded: false, branches: [] }));
-                setOperations((current) => ({ ...current, loading: true, eventItems: null }));
+                setOperations((current) => ({ ...current, loading: true, eventItems: null, examApprovals: [] }));
                 setBranchFilter(event.target.value);
               }}>
               <option value="Overall">All branches</option><option value="Herohalli">Herohalli</option><option value="MPSC">MP Sports Club</option>
@@ -295,34 +311,27 @@ function DashboardContent() {
             <AlertCircle className="mt-[1px] h-[15px] w-[15px] flex-shrink-0" aria-hidden="true" />
             <div className="min-w-[0px]">
               <p className="font-semibold">Fee totals are waiting for the SKF-Karate backend.</p>
-              <p className="mt-[2px] break-words">{dashboardError} Retrying automatically.</p>
+              <p className="mt-[2px] break-words">{dashboardError}</p>
+              <button className="btn-ghost" onClick={() => setOperationsReloadKey((key) => key + 1)}>Try again</button>
             </div>
           </div>
         ) : null}
 
-        {/* Metric strip */}
-        <div className="summary-strip today-summary">
-          <div className="metric">
-            <span className="metric-label"><Wallet className="h-[13px] w-[13px]" aria-hidden="true" /> Collected</span>
-            <span className="metric-value">{stats.loaded ? formatINR(stats.totalCollected) : "—"}</span>
-            <span className="metric-note">{stats.loaded ? `${num(stats.activeStudents)} students on the fee roster` : "Awaiting data"}</span>
+        <section className="surface-card today-collections" aria-label="Monthly collections" aria-busy={!stats.loaded && !dashboardError}>
+          <div className="today-collection-main">
+            <div className="today-collection-top"><h2>Collected</h2><span>{monthLabel}</span></div>
+            <p className="today-collection-value numeric">{stats.loaded ? formatINR(stats.totalCollected) : "—"}</p>
+            <div className="today-progress">
+              <span>Collection progress</span>
+              <strong className="numeric">{stats.loaded ? `${stats.rate}%` : "—"}</strong>
+              <progress aria-label="Collection progress" max={100} value={stats.loaded ? stats.rate : undefined} />
+            </div>
           </div>
-          <div className="metric">
-            <span className="metric-label"><AlertCircle className="h-[13px] w-[13px]" aria-hidden="true" /> Outstanding</span>
-            <span className="metric-value !text-[color:var(--status-pending-text)]">{stats.loaded ? formatINR(stats.pendingAmount) : "—"}</span>
-            <span className="metric-note">{stats.loaded ? `${num(stats.pendingStudents)} pending` : "Awaiting data"}</span>
-          </div>
-          <div className="metric">
-            <span className="metric-label"><Users className="h-[13px] w-[13px]" aria-hidden="true" /> Students</span>
-            <span className="metric-value">{stats.loaded ? num(stats.activeStudents) : "—"}</span>
-            <span className="metric-note">Fee-active students</span>
-          </div>
-          <div className="metric">
-            <span className="metric-label"><CheckCircle2 className="h-[13px] w-[13px]" aria-hidden="true" /> Collection rate</span>
-            <span className="metric-value">{stats.loaded ? `${stats.rate}%` : "—"}</span>
-            <span className="metric-note">{monthLabel} · collected ÷ expected</span>
-          </div>
-        </div>
+          <dl className="today-collection-details">
+            <div><dt>Outstanding</dt><dd className="numeric">{stats.loaded ? formatINR(stats.pendingAmount) : "—"}</dd></div>
+            <div><dt>Fee-active students</dt><dd className="numeric">{stats.loaded ? num(stats.activeStudents) : "—"}</dd></div>
+          </dl>
+        </section>
 
         {canRecord && (
           <Link href={paymentHref} className="btn-primary today-payment">
@@ -330,12 +339,26 @@ function DashboardContent() {
           </Link>
         )}
         </div>
+        {stats.loaded && stats.birthdays.length > 0 && (
+          <section className="surface-card today-birthday" aria-label="Today's birthdays">
+            <div className="surface-head"><Cake size={18} aria-hidden="true" /><h2 className="surface-title">Birthdays today</h2></div>
+            {stats.birthdays.map((item) => (
+              <Link key={item.id} href={`/birthdays?branch=${item.branch}&wish=${encodeURIComponent(item.studentId ?? "")}`} className="list-row">
+                <span className="min-w-0 flex-1">
+                  <span className="list-row-title block">{item.title}</span>
+                  <span className="list-row-sub block">{item.branch === "MPSC" ? "MP Sports Club" : branchLabel(item.branch)}</span>
+                </span>
+                <span className="today-wishes">Send wishes <ArrowRight size={14} aria-hidden="true" /></span>
+              </Link>
+            ))}
+          </section>
+        )}
         <div className="grid gap-[16px] lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          <section className="surface-card min-w-0" aria-label="Needs your attention">
+          {(needsReminders || queue.length > 0 || queueIncomplete || operations.loading || stats.birthdays.length === 0) && <section className="surface-card min-w-0" aria-label="Needs your attention">
             <div className="surface-head items-center">
               <div>
                 <h2 className="surface-title">Needs your attention</h2>
-                <p className="surface-meta">Collections and operational reviews</p>
+
               </div>
               <button
                 type="button"
@@ -350,14 +373,14 @@ function DashboardContent() {
                 <RefreshCw className={operations.loading ? "animate-spin" : undefined} size={15} aria-hidden="true" />
               </button>
             </div>
-            {stats.loaded && stats.pendingStudents > 0 && (
-              <Link href={`/pending-fees?month=${selectedMonth}&year=${selectedYear}&branch=${encodeURIComponent(branch)}`} className="list-row">
+            {needsReminders && (
+              <Link href={collectionsHref} className="list-row today-task">
+                <span className="today-task-icon"><HandCoins size={18} aria-hidden="true" /></span>
                 <span className="min-w-0 flex-1">
-                  <span className="list-row-title block">Monthly fees outstanding</span>
-                  <span className="list-row-sub block">{num(stats.pendingStudents)} students awaiting payment</span>
+                  <span className="list-row-title block">Review &amp; remind parents</span>
+                  <span className="list-row-sub block">{num(stats.pendingStudents)} {stats.pendingStudents === 1 ? "student" : "students"} with pending monthly fees</span>
                 </span>
-                <span className="numeric text-sm text-[color:var(--status-pending-text)]">{formatINR(stats.pendingAmount)}</span>
-                <ArrowUpRight size={15} aria-hidden="true" />
+                <ArrowRight size={16} aria-hidden="true" />
               </Link>
             )}
               {operations.loading ? (
@@ -371,11 +394,11 @@ function DashboardContent() {
                     <li key={item.key}>
                       <button type="button" onClick={() => {
                         if (item.key === "payments") window.dispatchEvent(new Event("skf-open-notifications"));
-                        else router.push(item.href);
+                        else router.push(item.key === "event-fees" ? `/finances?section=events&year=${selectedYear}&month=${selectedMonth}&branch=${encodeURIComponent(branch)}` : item.href);
                       }} className="list-row w-full text-left">
                         <span className="min-w-[0px] flex-1">
-                          <span className="block text-[13px] font-semibold text-[color:var(--color-text)]">{item.label}</span>
-                          <span className="block text-[11px] text-[color:var(--color-text-muted)]">{item.detail}</span>
+                          <span className="list-row-title block">{item.label}</span>
+                          <span className="list-row-sub block">{item.detail}</span>
                         </span>
                         <span className="shrink-0 text-right">
                           <span className="block font-mono text-[12.5px] font-semibold text-[color:var(--color-text)]">{item.value}</span>
@@ -386,7 +409,7 @@ function DashboardContent() {
                     </li>
                   ))}
                 </ul>
-              ) : (
+              ) : queueIncomplete || (!needsReminders && stats.loaded && stats.birthdays.length === 0) ? (
                 <div className="flex items-center gap-[9px] px-[18px] py-[22px] text-[12.5px] text-[color:var(--color-text-muted)]">
                   {queueIncomplete ? (
                     <>
@@ -396,12 +419,12 @@ function DashboardContent() {
                   ) : (
                     <>
                       <CheckCircle2 className="h-[15px] w-[15px] text-[color:var(--status-paid-text)]" aria-hidden="true" />
-                      No pending operational reviews right now.
+                      All clear for today.
                     </>
                   )}
                 </div>
-              )}
-          </section>
+              ) : null}
+          </section>}
           <section className="surface-card self-start" aria-label="Quick actions">
             <div className="surface-head"><h2 className="surface-title">Quick actions</h2></div>
             {canCreate && <Link href="/admissions" className="list-row"><UserPlus size={16} aria-hidden="true" /><span className="list-row-title flex-1">Add student</span><ArrowRight size={15} aria-hidden="true" /></Link>}
@@ -412,7 +435,7 @@ function DashboardContent() {
 
         <div className="mt-[16px] grid gap-[16px] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           {/* Branch snapshot */}
-          <section className="surface-card" aria-label="Branch snapshot">
+          <section className="surface-card" aria-label="Branch snapshot" data-single-branch={branches.length === 1}>
             <div className="surface-head">
               <div>
                 <p className="surface-title">Branch snapshot</p>

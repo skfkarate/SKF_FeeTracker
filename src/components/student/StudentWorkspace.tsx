@@ -27,7 +27,7 @@ import StudentAvatar from "@/components/ui/StudentAvatar";
 import ContributionBreakdown from "@/components/ranking/ContributionBreakdown";
 import { formatINR } from "@/lib/money";
 import { formatPoints } from "@/lib/ranking-admin-helpers";
-import { beltKey, beltLabel } from "@/lib/belt-registry";
+import { beltColorKey, beltLabel } from "@/lib/belt-registry";
 import { canWriteFinance, normalizeRole } from "@/lib/navigation";
 import { feeRosterHref } from "@/lib/fee-roster-link";
 import { buildStudentProfilePatch } from "@/lib/student-profile-edit";
@@ -447,7 +447,7 @@ export default function StudentWorkspace({
   return (
     <div className="space-y-[18px]">
       {/* Persistent identity header */}
-      <header className="surface-card space-y-[16px] p-[16px] sm:p-[24px]">
+      <header className="surface-card student-identity space-y-[16px] p-[16px] sm:p-[24px]">
         <div className="flex flex-wrap items-center gap-[16px]">
           <StudentAvatar
             name={profile.name}
@@ -466,12 +466,12 @@ export default function StudentWorkspace({
             <div className="mt-[8px] flex flex-wrap items-center gap-[6px]">
               {statusPill(profile.status)}
               <span className="inline-flex items-center gap-[6px] text-sm text-[color:var(--text-secondary)]">
-                {qualificationBelt && <span className="belt-marker" data-belt={beltKey(qualificationBelt)} aria-hidden="true" />}
+                {qualificationBelt && <span className="belt-marker" data-belt={beltColorKey(qualificationBelt)} aria-hidden="true" />}
                 {beltLabel(qualificationBelt) || "Belt unrecorded"}
               </span>
             </div>
           </div>
-          <div className="flex w-full flex-wrap gap-[8px] sm:w-auto">
+          <div className="student-actions w-full flex-wrap gap-[8px] sm:flex sm:w-auto">
             {canEditProfile && (
               <button type="button" onClick={openEditor} className="btn-ghost inline-flex items-center gap-[8px]">
                 <Pencil size={15} aria-hidden="true" /> Edit profile
@@ -1028,6 +1028,7 @@ export default function StudentWorkspace({
         open={editing}
         title="Edit student profile"
         onClose={closeEditor}
+        fullScreenOnMobile
         footer={(
           confirmDiscard ? (
             <div className="flex flex-wrap justify-end gap-[8px]">

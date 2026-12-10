@@ -79,7 +79,7 @@ export const DESTINATION_TILES: NavigationTile[] = [
     group: "Primary",
     primary: true,
     mobile: true,
-    match: ["/dashboard"],
+    match: ["/dashboard", "/birthdays"],
   },
   {
     key: "students",
@@ -382,7 +382,7 @@ export const SIDEBAR_GROUPS: Array<{ title: string; tiles: NavigationTile[] }> =
 /** Mobile More sheet grouping. */
 export const MORE_GROUPS: Array<{ title: string; tiles: NavigationTile[] }> = [
   { title: "Workspaces", tiles: DESTINATION_TILES.filter((t) => t.group === "Primary" && t.more) },
-  { title: "Today", tiles: DESTINATION_TILES.filter((t) => t.group === "Today") },
+  { title: "Communication", tiles: DESTINATION_TILES.filter((t) => t.group === "Today") },
   { title: "Students & finance", tiles: DESTINATION_TILES.filter((t) => (t.group === "Students" || t.group === "Finance") && t.more) },
   { title: "Events", tiles: DESTINATION_TILES.filter((t) => t.group === "Events") },
   { title: "Performance", tiles: DESTINATION_TILES.filter((t) => t.group === "Performance") },

@@ -15,7 +15,7 @@ import {
   type StudentDirectoryBranch,
   type StudentDirectoryPage,
 } from "@/lib/api";
-import { BELT_REGISTRY, beltLabel, beltKey } from "@/lib/belt-registry";
+import { BELT_REGISTRY, beltLabel, beltColorKey } from "@/lib/belt-registry";
 import { canAccess } from "@/lib/navigation";
 import NotificationBell from "@/components/common/NotificationBell";
 
@@ -233,7 +233,7 @@ function StudentDirectoryContent() {
                 }}
                 className="input-minimal min-h-[44px]"
               >
-                <option value="">All branches in scope</option>
+                <option value="">All branches</option>
                 {branches.map((entry) => (
                   <option key={entry.value} value={entry.value}>
                     {entry.label}
@@ -364,7 +364,7 @@ function StudentDirectoryContent() {
                     <span className="directory-id">{student.skfId}</span>
                     <span className="directory-branch">{student.branch || "—"}</span>
                     <span className="directory-belt">
-                      {student.belt && <span className="belt-marker" data-belt={beltKey(student.belt)} aria-hidden="true" />}
+                      {student.belt && <span className="belt-marker" data-belt={beltColorKey(student.belt)} aria-hidden="true" />}
                       {beltLabel(student.belt) || "—"}
                     </span>
                     <span className="directory-status">{statusPill(student.status)}</span>

@@ -19,15 +19,12 @@ import {
 import { EmptyState } from "@/components/common/EmptyState";
 import FeeYearSelector from "@/components/common/FeeYearSelector";
 import NotificationBell from "@/components/common/NotificationBell";
-import LedgerRow from "@/components/ui/LedgerRow";
 import PageShell from "@/components/ui/PageShell";
 import SegmentedTabs, { type SegmentOption } from "@/components/ui/SegmentedTabs";
 import Sheet from "@/components/ui/Sheet";
-import StatTile from "@/components/ui/StatTile";
-import StatusPill, { type LedgerStatus } from "@/components/ui/StatusPill";
 import { getStudents, type Student } from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
-import { isPendingMonthStatus } from "@/lib/fee-status";
+import { remindableMonthlyAmount } from "@/lib/fee-status";
 import {
   cleanIndianPhone,
   feeReminderWhatsAppUrl,
@@ -39,8 +36,10 @@ import {
   studentName,
   unresolvedPlaceholders,
 } from "@/lib/fee-reminder-message";
-import { normalizeFeeMonth, normalizeFeeYear } from "@/lib/fee-year";
+import { FEE_START_YEAR, normalizeFeeMonth, normalizeFeeYear, shiftFeePeriod } from "@/lib/fee-year";
 import { formatINR, formatIndianNumber } from "@/lib/money";
+import { feeRosterBranch, isGlobalBranchScope } from "@/lib/fee-roster-link";
+import { startOfToday } from "@/lib/timeline";
 
 type BranchFilter = "Overall" | "MPSC" | "Herohalli";
 type PendingMonthDue = {
@@ -59,15 +58,15 @@ type PendingStudent = Student & {
 type FeeScope = "month" | "overdue" | "no_phone";
 
 const BRANCH_OPTIONS: Array<{ value: BranchFilter; label: string }> = [
-  { value: "Overall", label: "All Branches" },
-  { value: "MPSC", label: "MP" },
+  { value: "Overall", label: "All branches" },
+  { value: "MPSC", label: "MP Sports Club" },
   { value: "Herohalli", label: "Herohalli" },
 ];
 
 const FEE_SCOPES: SegmentOption<FeeScope>[] = [
-  { value: "month", label: "Month" },
-  { value: "overdue", label: "Overdue" },
-  { value: "no_phone", label: "No phone" },
+  { value: "month", label: "This month" },
+  { value: "overdue", label: "Previous dues" },
+  { value: "no_phone", label: "Missing contact" },
 ];
 
 function normalizePendingBranch(value: string | null): BranchFilter {
@@ -80,105 +79,83 @@ function normalizePendingScope(value: string | null): FeeScope {
   return FEE_SCOPES.find((option) => option.value === normalized)?.value ?? "month";
 }
 
-function scopeAmount(student: PendingStudent, scope: FeeScope, monthIndex: number) {
-  if (scope === "month") {
-    return student.pendingMonths
-      .filter((due) => due.monthIndex === monthIndex)
-      .reduce((sum, due) => sum + due.amount, 0);
-  }
-  if (scope === "overdue") {
-    return student.pendingMonths
-      .filter((due) => due.monthIndex < monthIndex)
-      .reduce((sum, due) => sum + due.amount, 0);
-  }
-  return student.totalPending;
-}
-
-function activeStudent(student: Student) {
-  return String(student.status || "").toLowerCase() === "active";
-}
-
 function telHref(student: Student) {
   const phone = cleanIndianPhone(phoneValue(student));
   return phone ? `tel:+${phone}` : "";
-}
-
-function monthRangeLabel(monthIndex: number, year: number) {
-  if (monthIndex <= 0) return `${MONTHS[0]} ${year}`;
-  return `${MONTHS_SHORT[0]} - ${MONTHS_SHORT[monthIndex]} ${year}`;
-}
-
-function dueForStudent(student: PendingStudent, due: PendingMonthDue): Student {
-  return {
-    ...student,
-    fee: due.amount,
-  };
 }
 
 // Wrap in Suspense so useSearchParams can be used during static rendering.
 export default function PendingFeesPage() {
   return (
     <Suspense fallback={<div className="min-h-screen text-[color:var(--color-text)]"><div className="flex min-h-screen items-center justify-center"><Loader2 className="h-[24px] w-[24px] animate-spin text-[color:var(--color-text-dim)]" /></div></div>}>
-      <PendingFeesContent />
+      <PendingFeesRoute />
     </Suspense>
   );
 }
 
-function PendingFeesContent() {
+function PendingFeesRoute() {
   const searchParams = useSearchParams();
-  const { user, checking } = useFeeTrackAuth();
-  const [feeYear, setFeeYear] = useState(() => normalizeFeeYear(searchParams.get("year")));
-  const [branch, setBranch] = useState<BranchFilter>(() => normalizePendingBranch(searchParams.get("branch")));
-  const [month, setMonth] = useState(() => normalizeFeeMonth(searchParams.get("month")));
+  return <PendingFeesContent key={searchParams.toString()} searchParams={searchParams} />;
+}
+
+function PendingFeesContent({ searchParams }: { searchParams: Pick<URLSearchParams, "get"> }) {
+  const { user, checking, branchScope } = useFeeTrackAuth();
+  const today = startOfToday();
+  const [feeYear, setFeeYear] = useState(() => normalizeFeeYear(searchParams.get("year"), today.getFullYear()));
+  const [branchSelection, setBranch] = useState<BranchFilter>(() => normalizePendingBranch(searchParams.get("branch")));
+  const globalScope = isGlobalBranchScope(branchScope);
+  const branch = globalScope ? branchSelection : feeRosterBranch(branchScope);
+  const [month, setMonth] = useState(() => normalizeFeeMonth(searchParams.get("month"), today.getMonth()));
   const [students, setStudents] = useState<PendingStudent[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<FeeScope>(() => normalizePendingScope(searchParams.get("scope")));
+  const selection = `${branch}:${feeYear}:${month}:${scope}`;
+  const [loadedSelection, setLoadedSelection] = useState("");
+  const loadingSelection = loading || selection !== loadedSelection;
   const [previewStudent, setPreviewStudent] = useState<PendingStudent | null>(null);
-  const [previewMonthIndex, setPreviewMonthIndex] = useState<number | null>(null);
+  const [previewPeriod, setPreviewPeriod] = useState<string | null>(null);
+  const [previewFeedback, setPreviewFeedback] = useState("");
   const [messageTemplate, setMessageTemplate] = useState<string>(() => readFeeReminderTemplate());
-  const pendingRequestKeyRef = useRef("");
-  const scopeRef = useRef(scope);
-
-  useEffect(() => {
-    scopeRef.current = scope;
-  }, [scope]);
+  const requestId = useRef(0);
 
   const loadPendingStudents = useCallback(async (forceRefresh = false) => {
-    if (checking || !user) return;
-    const requestKey = `${feeYear}-${month}-${scopeRef.current}-${branch}`;
-    pendingRequestKeyRef.current = requestKey;
+    if (checking || !user || !branch) return;
+    const request = ++requestId.current;
     setError("");
-    setNotice("");
-    if (forceRefresh) setRefreshing(true);
-    else setLoading(true);
+    setLoading(true);
+    setRefreshing(forceRefresh);
 
     try {
       const branches: Array<"MPSC" | "Herohalli"> = branch === "Overall" ? ["MPSC", "Herohalli"] : [branch];
-      const monthIndexes = Array.from({ length: month + 1 }, (_, index) => index);
-      const rows = await Promise.all(
-        branches.flatMap((branchName) =>
-          monthIndexes.map(async (monthIndex) => ({
-            branchName,
-            monthIndex,
-            students: await getStudents(branchName, monthIndex, forceRefresh, feeYear),
-          })),
-        ),
-      );
-      if (pendingRequestKeyRef.current !== requestKey) return;
+      const priorPeriods = Math.min(12, (feeYear - FEE_START_YEAR) * 12 + month);
+      const periods = scope === "overdue"
+        ? Array.from({ length: priorPeriods }, (_, index) => shiftFeePeriod(month, feeYear, -priorPeriods + index))
+        : [{ month, year: feeYear }];
+      const requests = periods.flatMap((period) => branches.map((branchName) => ({ branchName, ...period })));
+      const rows: Array<{ branchName: "MPSC" | "Herohalli"; monthIndex: number; year: number; students: Student[] }> = [];
+      for (let index = 0; index < requests.length; index += 4) {
+        const batch = await Promise.all(requests.slice(index, index + 4).map(async (entry) => ({
+          branchName: entry.branchName,
+          monthIndex: entry.month,
+          year: entry.year,
+          students: await getStudents(entry.branchName, entry.month, forceRefresh, entry.year),
+        })));
+        if (requestId.current !== request) return;
+        rows.push(...batch);
+      }
       const pendingByStudent = new Map<string, {
         branch: "MPSC" | "Herohalli";
         student: Student;
         pendingMonths: PendingMonthDue[];
       }>();
 
-      rows.forEach(({ branchName, monthIndex, students: branchStudents }) => {
-        branchStudents
-          .filter((student) => activeStudent(student) && isPendingMonthStatus(student.monthStatus))
-          .forEach((student) => {
+      rows.forEach(({ branchName, monthIndex, year, students: branchStudents }) => {
+        for (const student of branchStudents) {
+          const amount = remindableMonthlyAmount(student, monthIndex, year);
+          if (!amount) continue;
             const key = `${branchName}-${student.id}`;
             const entry = pendingByStudent.get(key) || {
               branch: branchName,
@@ -189,19 +166,19 @@ function PendingFeesContent() {
             entry.student = student;
             entry.pendingMonths.push({
               monthIndex,
-              year: feeYear,
-              label: `${MONTHS[monthIndex]} ${feeYear}`,
-              shortLabel: `${MONTHS_SHORT[monthIndex]} ${feeYear}`,
-              amount: Number(student.fee || 0),
+              year,
+              label: `${MONTHS[monthIndex]} ${year}`,
+              shortLabel: `${MONTHS_SHORT[monthIndex]} ${year}`,
+              amount,
             });
             pendingByStudent.set(key, entry);
-          });
+        }
       });
 
       setStudents(
         Array.from(pendingByStudent.values())
           .map((entry) => {
-            const pendingMonths = entry.pendingMonths.sort((a, b) => a.monthIndex - b.monthIndex);
+            const pendingMonths = entry.pendingMonths.sort((a, b) => a.year - b.year || a.monthIndex - b.monthIndex);
             return {
               ...entry.student,
               branch: entry.branch,
@@ -211,21 +188,22 @@ function PendingFeesContent() {
           })
           .sort((a, b) =>
             b.pendingMonths.length - a.pendingMonths.length ||
-            a.pendingMonths[0].monthIndex - b.pendingMonths[0].monthIndex ||
             b.totalPending - a.totalPending ||
             studentName(a).localeCompare(studentName(b)),
           ),
       );
     } catch (err) {
-      if (pendingRequestKeyRef.current !== requestKey) return;
+      if (requestId.current !== request) return;
+      setStudents([]);
       setError(err instanceof Error ? err.message : "Unable to load pending fees.");
     } finally {
-      if (pendingRequestKeyRef.current === requestKey) {
+      if (requestId.current === request) {
+        setLoadedSelection(selection);
         setLoading(false);
         setRefreshing(false);
       }
     }
-  }, [branch, checking, feeYear, month, user]);
+  }, [branch, checking, feeYear, month, scope, selection, user]);
 
   useEffect(() => {
     if (checking || !user) return;
@@ -233,7 +211,7 @@ function PendingFeesContent() {
       void loadPendingStudents(false);
     }, 0);
 
-    return () => window.clearTimeout(timeoutId);
+    return () => { window.clearTimeout(timeoutId); requestId.current += 1; };
   }, [checking, loadPendingStudents, user]);
 
   const filteredStudents = useMemo(() => {
@@ -255,61 +233,39 @@ function PendingFeesContent() {
     );
   }, [query, students]);
 
-  const visibleStudents = useMemo(() => {
-    if (scope === "no_phone") {
-      return filteredStudents.filter((student) => !cleanIndianPhone(phoneValue(student)));
-    }
-    return filteredStudents.filter((student) =>
-      student.pendingMonths.some((due) =>
-        scope === "month" ? due.monthIndex === month : due.monthIndex < month,
-      ),
-    );
-  }, [filteredStudents, month, scope]);
-
-  const totalPending = filteredStudents.reduce((sum, student) => sum + student.totalPending, 0);
-  const missingPhone = filteredStudents.filter((student) => !cleanIndianPhone(phoneValue(student))).length;
-  const selectedMonthLabel = monthRangeLabel(month, feeYear);
+  const visibleStudents = loadingSelection ? [] : scope === "no_phone"
+    ? filteredStudents.filter((student) => !cleanIndianPhone(phoneValue(student)))
+    : filteredStudents;
+  const totalPending = visibleStudents.reduce((sum, student) => sum + student.totalPending, 0);
+  const selectedMonthLabel = `${MONTHS[month]} ${feeYear}`;
 
   const openPreview = (student: PendingStudent) => {
     setMessageTemplate(readFeeReminderTemplate());
-    setPreviewMonthIndex(student.pendingMonths[0]?.monthIndex ?? month);
+    setPreviewPeriod(student.pendingMonths[0].label);
+    setPreviewFeedback("");
     setPreviewStudent(student);
   };
 
-  const previewDue = previewStudent
-    ? previewStudent.pendingMonths.find((due) => due.monthIndex === previewMonthIndex) || previewStudent.pendingMonths[0] || null
-    : null;
-  const previewMessageStudent = previewStudent && previewDue ? dueForStudent(previewStudent, previewDue) : null;
-  const previewMessage = previewStudent
-    ? replaceFeeReminderPlaceholders(messageTemplate, previewMessageStudent || previewStudent, {
-        branch: previewStudent.branch,
-        monthIndex: previewDue?.monthIndex ?? month,
-      })
+  const previewDue = previewStudent?.pendingMonths.find((due) => due.label === previewPeriod);
+  const reminder = previewStudent && previewDue ? {
+    branch: previewStudent.branch, monthIndex: previewDue.monthIndex, year: previewDue.year, amount: previewDue.amount,
+  } : null;
+  const previewMessage = previewStudent && reminder
+    ? replaceFeeReminderPlaceholders(messageTemplate, previewStudent, reminder)
     : "";
   const previewIssues = unresolvedPlaceholders(previewMessage);
+  const whatsAppUrl = previewStudent && reminder && !previewIssues.length
+    ? feeReminderWhatsAppUrl(messageTemplate, previewStudent, reminder)
+    : "";
 
   async function copyMessage() {
-    if (!previewStudent) return;
+    if (!previewMessage) return;
     try {
       await navigator.clipboard.writeText(previewMessage);
-      setNotice(`${studentName(previewStudent)} ${previewDue?.shortLabel || ""} reminder copied.`);
+      setPreviewFeedback("Message copied.");
     } catch {
-      setError("Clipboard access failed. Select and copy the message manually.");
+      setPreviewFeedback("Select and copy the message below.");
     }
-  }
-
-  function openWhatsApp() {
-    if (!previewStudent || !previewDue) return;
-    const url = feeReminderWhatsAppUrl(messageTemplate, dueForStudent(previewStudent, previewDue), {
-      branch: previewStudent.branch,
-      monthIndex: previewDue.monthIndex,
-    });
-    if (!url) {
-      setError(`${studentName(previewStudent)} does not have a WhatsApp number.`);
-      return;
-    }
-    const opened = window.open(url, "_blank", "noopener,noreferrer");
-    if (!opened) window.open(url, "_self");
   }
 
   if (checking || !user) {
@@ -322,35 +278,36 @@ function PendingFeesContent() {
     );
   }
 
+  if (!branch) return <PageShell hud={{ title: "Finance" }}><p className="inline-notice">No fee roster is available for your branch.</p></PageShell>;
+
   return (
     <>
     <PageShell
       hud={{
         title: "Finance",
         monthLabel: `${MONTHS_SHORT[month]} ${feeYear}`,
-        branchLabel: branch === "Overall" ? "All branches" : branch,
+        branchLabel: branch === "Overall" ? "All branches" : branch ?? undefined,
         backHref: "/dashboard",
         bell: <NotificationBell />,
       }}
     >
-      <div className="mb-[20px] flex flex-col gap-[12px] sm:flex-row sm:items-center sm:justify-between">
+      <div className="reminder-heading">
         <div>
-          <h1 className="ws-title">Collections</h1>
-          <p className="ws-sub">Review outstanding fees and prepare payment reminders.</p>
+          <h1 className="ws-title">Fee reminders</h1>
+          <p className="ws-sub">{selectedMonthLabel} · {branch === "Overall" ? "All branches" : branch === "MPSC" ? "MP Sports Club" : branch}</p>
         </div>
         <Link
-          href="/messages"
+          href={`/messages?branch=${branch ?? "Herohalli"}&month=${month}&year=${feeYear}`}
           className="btn-ghost inline-flex min-h-[44px] shrink-0 items-center justify-center gap-[8px] px-[16px]"
         >
           <MessageCircle className="h-[16px] w-[16px]" />
-          Edit Message
+          Template
         </Link>
       </div>
 
-      <div className="mb-[20px] grid grid-cols-2 gap-[12px] sm:grid-cols-3">
-        <StatTile label="Pending Students" value={formatIndianNumber(filteredStudents.length)} tone="action" />
-        <StatTile label="Pending Amount" value={formatINR(totalPending)} tone="neutral" />
-        <StatTile label="Missing Phone" value={formatIndianNumber(missingPhone)} />
+      <div className="surface-card reminder-summary" aria-busy={loadingSelection || refreshing}>
+        <div><p>Outstanding balance</p><strong className="numeric">{loadingSelection ? "—" : formatINR(totalPending)}</strong></div>
+        {!loadingSelection && <p>{formatIndianNumber(visibleStudents.length)} {visibleStudents.length === 1 ? "student" : "students"}</p>}
       </div>
 
       <SegmentedTabs
@@ -358,23 +315,23 @@ function PendingFeesContent() {
         value={scope}
         onChange={setScope}
         ariaLabel="Fee ledger scope"
-        className="mb-[20px]"
+        className="reminder-scopes mb-[12px]"
       />
 
-      <section className="hud-panel mb-[20px] p-[12px] sm:p-[16px]">
-        <div className="grid gap-[12px] md:grid-cols-[minmax(0,1fr)_160px_140px_140px_auto]">
+      <section className="mb-[16px]">
+        <div className="reminder-filters">
           <div className="relative">
             <Search className="pointer-events-none absolute left-[16px] top-[50%] h-[16px] w-[16px] -translate-y-1/2 text-[color:var(--color-text-faint)]" />
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              className="input-minimal min-h-[44px] pl-[44px]"
+              className="input-minimal reminder-search"
               aria-label="Search outstanding fees"
-              placeholder="Search name, SKF ID, parent or phone"
+              placeholder="Search students or SKF ID"
             />
           </div>
-          <select
-            value={branch}
+          {globalScope && <select
+            value={branch ?? "Overall"}
             onChange={(event) => setBranch(event.target.value as BranchFilter)}
             className="input-minimal min-h-[44px]"
             aria-label="Branch filter"
@@ -382,7 +339,7 @@ function PendingFeesContent() {
             {BRANCH_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>{option.label}</option>
             ))}
-          </select>
+          </select>}
           <FeeYearSelector
             year={feeYear}
             onChange={setFeeYear}
@@ -428,23 +385,14 @@ function PendingFeesContent() {
         </div>
       ) : null}
 
-      {notice ? (
-        <div className="mb-[20px] flex items-start gap-[12px] rounded-lg border border-[color:var(--color-hairline-strong)] bg-[color:var(--color-well)] p-[16px] text-sm text-[color:var(--color-text)]">
-          <CheckCircle2 className="mt-[2px] h-[16px] w-[16px] flex-shrink-0" />
-          <p>{notice}</p>
-        </div>
-      ) : null}
-
       <section className="hud-panel overflow-hidden">
-        <div className="border-b border-[color:var(--color-hairline)] p-[16px] sm:p-[20px]">
-          <p className="eyebrow text-[color:var(--color-text-dim)]">{selectedMonthLabel}</p>
-          <h2 className="mt-[4px] text-[15px] font-semibold text-[color:var(--color-text)]">
-            {scope === "month" ? "Monthly ledger" : scope === "overdue" ? "Overdue ledger" : "Missing phone ledger"}
-          </h2>
-          <p className="mt-[4px] text-xs text-[color:var(--color-text-faint)]">Sorted by students with the highest overdue month count first.</p>
+        <div className="surface-head">
+          <div><h2 className="surface-title">{scope === "no_phone" ? "Missing contact" : "Students with dues"}</h2>
+            {scope === "overdue" && <p className="surface-meta">Up to 12 months before {selectedMonthLabel}</p>}
+          </div>
         </div>
 
-        {loading ? (
+        {loadingSelection ? (
           <div className="flex min-h-[288px] items-center justify-center">
             <Loader2 className="h-[24px] w-[24px] animate-spin text-[color:var(--color-text-dim)]" />
           </div>
@@ -455,34 +403,21 @@ function PendingFeesContent() {
             description="Change the scope, branch, FY, or month filter to see another list."
           />
         ) : (
-          <div className="divide-y divide-[color:var(--color-hairline)]">
-            {visibleStudents.map((student, index) => {
-              const phone = phoneValue(student);
-              const overdue = student.pendingMonths.some((due) => due.monthIndex < month);
-              const noPhone = !cleanIndianPhone(phone);
-              const dueAmount = scopeAmount(student, scope, month);
-              const status: LedgerStatus = noPhone ? "neutral" : overdue ? "overdue" : "due";
-              return (
-                <LedgerRow
-                  key={`${student.branch}-${student.id}`}
-                  index={index}
-                  status={status}
-                  title={studentName(student)}
-                  subtitle={`${student.parentName || "Parent not set"} · ${phone || "No phone number"}`}
-                  idLabel={`${student.id} · ${student.branch} · ${student.pendingMonths.length} MONTH${student.pendingMonths.length === 1 ? "" : "S"}`}
-                  amount={formatINR(dueAmount)}
-                  amountLabel="due"
-                  trailing={
-                    <div className="flex items-center gap-[8px]">
-                      <MessageCircle className="h-[16px] w-[16px] text-[color:var(--color-text-dim)]" aria-hidden="true" />
-                      <StatusPill status={status} label={noPhone ? "No phone" : overdue ? "Overdue" : "Message"} />
-                    </div>
-                  }
-                  onClick={() => openPreview(student)}
-                />
-              );
-            })}
-          </div>
+          <ul className="reminder-rows">
+            {visibleStudents.map((student) => (
+              <li key={`${student.branch}-${student.id}`}>
+                <button type="button" className="list-row reminder-row" onClick={() => openPreview(student)}>
+                  <span className="min-w-0 flex-1">
+                    <span className="list-row-title block">{studentName(student)}</span>
+                    <span className="list-row-sub block">{student.id} · {student.branch === "MPSC" ? "MP Sports Club" : student.branch}</span>
+                    {!cleanIndianPhone(phoneValue(student)) && <span className="list-row-sub block">Missing contact</span>}
+                  </span>
+                  <span className="numeric">{formatINR(student.totalPending)}</span>
+                  <ArrowRight size={16} aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
       </PageShell>
@@ -492,10 +427,10 @@ function PendingFeesContent() {
         title="Reminder preview"
         onClose={() => {
           setPreviewStudent(null);
-          setPreviewMonthIndex(null);
+          setPreviewPeriod(null);
         }}
         footer={
-          <div className="grid gap-[8px] sm:grid-cols-2">
+          <div className={`wish-actions grid gap-[8px] ${whatsAppUrl ? "grid-cols-2" : "grid-cols-1"}`}>
             <button
               type="button"
               onClick={() => void copyMessage()}
@@ -504,14 +439,11 @@ function PendingFeesContent() {
               <Copy className="h-[16px] w-[16px]" />
               Copy
             </button>
-            <button
-              type="button"
-              onClick={openWhatsApp}
-              className="tap-target inline-flex items-center justify-center gap-[8px] rounded-[var(--radius-row)] bg-[color:var(--color-brand)] eyebrow text-[color:var(--color-accent-ink)]"
-            >
-              <MessageCircle className="h-[16px] w-[16px]" />
-              Open WhatsApp
-            </button>
+            {whatsAppUrl ? (
+              <a href={whatsAppUrl} target="_blank" rel="noopener noreferrer" className="btn-primary justify-center">
+                <MessageCircle size={16} aria-hidden="true" /> Open WhatsApp
+              </a>
+            ) : null}
           </div>
         }
       >
@@ -550,16 +482,16 @@ function PendingFeesContent() {
               </Link>
             </div>
 
-            <div className="rounded-[var(--radius-row)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[12px]">
+            {previewStudent.pendingMonths.length > 1 ? <div className="rounded-[var(--radius-row)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[12px]">
               <p className="mb-[8px] eyebrow text-[color:var(--color-text-dim)]">Select pending month</p>
               <div className="grid gap-[8px] sm:grid-cols-2">
                 {previewStudent.pendingMonths.map((due) => {
-                  const selected = due.monthIndex === previewDue?.monthIndex;
+                  const selected = due.label === previewPeriod;
                   return (
                     <button
-                      key={`${previewStudent.branch}-${previewStudent.id}-${due.monthIndex}`}
+                      key={due.label}
                       type="button"
-                      onClick={() => setPreviewMonthIndex(due.monthIndex)}
+                      onClick={() => setPreviewPeriod(due.label)}
                       className={`tap-target rounded-[var(--radius-row)] border px-[12px] py-[8px] text-left transition-colors ${
                         selected
                           ? "border-[color:var(--color-hairline)] bg-[color:var(--color-accent)] text-[color:var(--color-accent-ink)]"
@@ -574,7 +506,11 @@ function PendingFeesContent() {
                   );
                 })}
               </div>
-            </div>
+            </div> : previewDue && (
+              <p className="flex items-center justify-between gap-[8px] text-sm">
+                <span>{previewDue.label}</span><strong className="numeric">{formatINR(previewDue.amount)}</strong>
+              </p>
+            )}
 
             {previewIssues.length ? (
               <div className="rounded-[var(--radius-row)] border border-[color:var(--color-hairline-strong)] bg-[color:var(--color-well)] p-[12px] text-sm text-[color:var(--color-text)]">
@@ -582,7 +518,9 @@ function PendingFeesContent() {
               </div>
             ) : null}
 
-            <div className="max-h-[50vh] overflow-y-auto whitespace-pre-wrap rounded-[var(--radius-row)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[16px] text-sm leading-relaxed text-[color:var(--color-text)]">
+            {!cleanIndianPhone(phoneValue(previewStudent)) && <p className="inline-notice">A valid parent WhatsApp number is needed. You can still copy the message.</p>}
+            {previewFeedback && <p role="status" className="surface-meta">{previewFeedback}</p>}
+            <div className="whitespace-pre-wrap rounded-[var(--radius-row)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[16px] text-sm leading-relaxed text-[color:var(--color-text)]">
               {previewMessage}
             </div>
           </div>

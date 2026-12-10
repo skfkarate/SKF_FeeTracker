@@ -1,6 +1,6 @@
 {
-  "name": "SKF Karate Fee Tracker",
-  "short_name": "SKF Fees",
+  "name": "SKF FeeTrack",
+  "short_name": "FeeTrack",
   "description": "Fee Management System for SKF Karate",
   "start_url": "/",
   "scope": "/",
@@ -10,12 +10,12 @@
   "orientation": "portrait",
   "icons": [
     {
-      "src": "/logo.png",
+      "src": "/feetrack-192.png",
       "sizes": "192x192",
       "type": "image/png"
     },
     {
-      "src": "/logo.png",
+      "src": "/feetrack-512.png",
       "sizes": "512x512",
       "type": "image/png"
     }

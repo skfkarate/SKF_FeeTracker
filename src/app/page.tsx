@@ -52,13 +52,13 @@ export default function LoginPage() {
         <Image src="/logo.png" alt="" width={56} height={56} priority className="rounded-full" />
         <div>
           <p className="text-lg font-semibold tracking-tight">SKF FeeTrack</p>
-          <p className="text-sm text-[color:var(--text-secondary)]">SKF Karate Academy</p>
+          <p className="text-sm text-[color:var(--text-secondary)]">SKF Academy</p>
         </div>
       </section>
       <section className="login-form" aria-labelledby="login-title" aria-busy={checkingSession || loading}>
         <header className="mb-[24px]">
-          <h1 id="login-title" className="ws-title">Staff sign in</h1>
-          <p className="ws-sub">Use your assigned academy account.</p>
+          <h1 id="login-title" className="ws-title">Welcome back.</h1>
+          <p className="ws-sub">Sign in to your academy workspace.</p>
         </header>
         {checkingSession ? (
           <p className="flex min-h-[212px] items-start gap-[8px] text-sm text-[color:var(--text-secondary)]" role="status">
@@ -76,6 +76,7 @@ export default function LoginPage() {
                 className="input-minimal"
                 autoCapitalize="none"
                 autoComplete="username"
+                enterKeyHint="next"
                 spellCheck={false}
                 required
               />
@@ -91,6 +92,7 @@ export default function LoginPage() {
                   onChange={(event) => { setPassword(event.target.value); setError(""); }}
                   className="input-minimal pr-[52px]"
                   autoComplete="current-password"
+                  enterKeyHint="go"
                   required
                 />
                 <button
@@ -104,7 +106,7 @@ export default function LoginPage() {
               </div>
             </div>
             {error && <p className="inline-notice inline-notice--error" role="alert">{error}</p>}
-            <button type="submit" disabled={loading || !username.trim() || !password} className="btn-primary mt-[4px] w-full">
+            <button type="submit" disabled={loading} className="btn-primary mt-[4px] w-full">
               {loading ? "Signing in…" : "Sign in"}
             </button>
           </form>

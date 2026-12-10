@@ -18,6 +18,7 @@ export type TimelineItem = {
   branch?: "MPSC" | "Herohalli";
   /** Age the student turns on this birthday, when the birth year is valid. */
   turning?: number;
+  studentId?: string;
 };
 
 export function dateKey(date: Date) {
@@ -27,9 +28,12 @@ export function dateKey(date: Date) {
   return `${year}-${month}-${day}`;
 }
 
-export function startOfToday() {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+export function startOfToday(now = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata", year: "numeric", month: "numeric", day: "numeric",
+  }).formatToParts(now);
+  const get = (key: string) => Number(parts.find((part) => part.type === key)?.value);
+  return new Date(get("year"), get("month") - 1, get("day"));
 }
 
 export function daysUntil(date: Date) {
@@ -134,8 +138,8 @@ export function buildBirthdayItems(year: number, branch: "MPSC" | "Herohalli", s
     .filter((student) => String(student.status || "").toLowerCase() !== "discontinued")
     .flatMap((student): TimelineItem[] => {
       if (!student.dateOfBirth) return [];
-      const birthDate = new Date(student.dateOfBirth);
-      if (!Number.isFinite(birthDate.getTime())) return [];
+      const birthDate = parseEventDate(student.dateOfBirth);
+      if (!birthDate) return [];
       const date = makeDate(year, birthDate.getMonth(), birthDate.getDate());
       if (!date) return [];
       const turning = year - birthDate.getFullYear();
@@ -148,10 +152,11 @@ export function buildBirthdayItems(year: number, branch: "MPSC" | "Herohalli", s
         dateKey: dateKey(date),
         category: "Birthday",
         meta: `${branch} • ${student.id}`,
-        detail: student.phone ? `Parent contact ${student.phone}` : "Birthday wish reminder",
+        detail: "",
         status: daysUntil(date) === 0 ? "Today" : daysUntil(date) === 1 ? "Tomorrow" : "Scheduled",
         href: `/students/${branch}`,
         branch,
+        studentId: student.id,
         turning: turning > 0 && turning < 100 ? turning : undefined,
       }];
     });

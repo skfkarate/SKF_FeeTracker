@@ -96,7 +96,7 @@ import {
   type Student,
 } from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
-import { getCurrentFeeYear } from "@/lib/fee-year";
+import { getCurrentFeeYear, normalizeFeeYear } from "@/lib/fee-year";
 import { canCreateEvents } from "@/lib/navigation";
 import { buildTournamentResultDrafts, recordedTournamentResults } from "@/lib/tournament-result-drafts";
 import { normalizeKarateMediaUrl } from "@/lib/media-url";
@@ -417,11 +417,12 @@ export default function EventCollectionsPage() {
 function EventCollections() {
   const params = useSearchParams();
   const requestedEventId = params.get("event") ?? "";
-  const requestedStep = params.get("view") === "results" ? "results" : "details";
+  const view = params.get("view");
+  const requestedStep = view === "results" || view === "fees" ? view : "details";
   const createType = params.get("create");
   const { user, role, checking } = useFeeTrackAuth();
   const canWrite = canCreateEvents(role);
-  const [feeYear, setFeeYear] = useState(getCurrentFeeYear());
+  const [feeYear, setFeeYear] = useState(() => normalizeFeeYear(params.get("year")));
   const [branch, setBranch] = useState("Overall");
   const [typeFilter, setTypeFilter] = useState("all");
   const [navigation, setNavigation] = useState({ eventId: requestedEventId, requestedStep });

@@ -1,6 +1,7 @@
 // SKF Karate FeeTrack API - same-origin proxy to the SKF-Karate backend.
 
 import { getCurrentFeeYear } from "@/lib/fee-year";
+import { isPendingMonthStatus, remindableMonthlyAmount, type OutstandingFee } from "@/lib/fee-status";
 
 const API_URL = "/api/feetrack/data";
 
@@ -73,6 +74,7 @@ export interface Student {
   baseMonthlyFee?: number;
   feeEdited?: boolean;
   creditApplied?: number;
+  pendingFees?: OutstandingFee[];
   trainingMonths?: number;
   trainingExperience?: string;
   receiptId?: string | null;
@@ -1120,27 +1122,26 @@ export async function markEventFeePaid(
   };
 }
 
-export async function getDashboardStats(
-  branch: string,
+export function summarizeMonthlyRoster(
+  students: Student[],
   month: number,
-  forceRefresh = false,
-  year = getCurrentFeeYear(),
-): Promise<DashboardStats> {
-  const students = await getStudents(branch, month, forceRefresh, year);
-  const active = students.filter((s) => s.status === "Active");
+  year: number,
+): DashboardStats {
+  const active = students.filter((student) => student.status === "Active" &&
+    (student.paid || isPendingMonthStatus(student.monthStatus) || remindableMonthlyAmount(student, month, year) > 0));
   const paid = active.filter((s) => s.paid);
+  const payable = active.map((student) => remindableMonthlyAmount(student, month, year));
 
   return {
     totalStudents: students.length,
     activeStudents: active.length,
     paidCount: paid.length,
-    pendingCount: active.length - paid.length,
+    pendingCount: payable.filter((amount) => amount > 0).length,
     collectionRate:
       active.length > 0 ? Math.round((paid.length / active.length) * 100) : 0,
     totalCollected: paid.reduce((sum, s) => sum + s.fee, 0),
-    pendingAmount: active
-      .filter((s) => !s.paid)
-      .reduce((sum, s) => sum + s.fee, 0),
+    pendingAmount: payable.reduce((sum, amount, index) => sum +
+      (active[index].monthStatus === "Pending Verification" ? active[index].fee : amount), 0),
   };
 }
 

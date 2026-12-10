@@ -142,9 +142,9 @@ interface AssessmentDraft {
  * five-month minimum training rule and the Black Belt programme pathway are
  * preserved.
  */
-export default function ExaminationWorkspace({ eventId, role }: { eventId: string; role: string }) {
+export default function ExaminationWorkspace({ eventId, role, initialSection = "overview" }: { eventId: string; role: string; initialSection?: Section }) {
   const { toast } = useToast();
-  const [section, setSection] = useState<Section>("overview");
+  const [section, setSection] = useState<Section>(initialSection);
   const [detail, setDetail] = useState<{
     id: string;
     name: string;

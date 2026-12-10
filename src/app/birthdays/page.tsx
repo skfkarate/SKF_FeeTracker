@@ -1,11 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   AlertCircle,
   CalendarDays,
   ChevronRight,
+  Copy,
+  MessageCircle,
   Gift,
   Loader2,
   RefreshCw,
@@ -23,7 +26,9 @@ import {
   type Student,
 } from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
-import { getCurrentFeeYear } from "@/lib/fee-year";
+import Sheet from "@/components/ui/Sheet";
+import { feeRosterBranch, isGlobalBranchScope } from "@/lib/fee-roster-link";
+import { manualWhatsAppUrl, phoneValue } from "@/lib/fee-reminder-message";
 import {
   buildBirthdayItems,
   buildEventItems,
@@ -62,45 +67,61 @@ function sortByDate(items: TimelineItem[]) {
 }
 
 export default function BirthdaysPage() {
-  const { user, checking } = useFeeTrackAuth();
-  const [year, setYear] = useState(getCurrentFeeYear());
-  const [branch, setBranch] = useState<BranchFilter>("all");
+  return <Suspense fallback={<p role="status">Loading birthdays…</p>}><BirthdayRoute /></Suspense>;
+}
+
+function BirthdayRoute() {
+  const params = useSearchParams();
+  return <BirthdaysContent key={params.toString()} requestedBranch={params.get("branch")} requestedWish={params.get("wish")} />;
+}
+
+function BirthdaysContent({ requestedBranch, requestedWish }: { requestedBranch: string | null; requestedWish: string | null }) {
+  const { user, checking, branchScope } = useFeeTrackAuth();
+  const today = startOfToday();
+  const currentYear = today.getFullYear();
+  const currentMonth = today.getMonth();
+  const [year, setYear] = useState(currentYear);
+  const [branchSelection, setBranch] = useState<BranchFilter>(() => feeRosterBranch(requestedBranch ?? "") ?? "all");
+  const globalScope = isGlobalBranchScope(branchScope);
+  const authorizedBranch = feeRosterBranch(branchScope);
+  const branch = globalScope ? branchSelection : authorizedBranch;
+  const [wish, setWish] = useState<TimelineItem | null | undefined>(undefined);
+  const [wishFeedback, setWishFeedback] = useState("");
   const [events, setEvents] = useState<EventCollectionItem[]>([]);
   const [mpscStudents, setMpscStudents] = useState<Student[]>([]);
   const [herohalliStudents, setHerohalliStudents] = useState<Student[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
-  const requestYearRef = useRef(0);
+  const requestRef = useRef(0);
 
   const loadData = useCallback(async (force = false) => {
-    if (!user) return;
-    requestYearRef.current = year;
+    if (!user || !branch) return;
+    const requestId = ++requestRef.current;
     if (force) setRefreshing(true);
     else setLoading(true);
     setError("");
 
     try {
-      const currentMonth = new Date().getMonth();
       const [eventData, mpsc, herohalli] = await Promise.all([
-        getEventCollections("Overall", year, force),
-        getStudents("MPSC", currentMonth, force, year),
-        getStudents("Herohalli", currentMonth, force, year),
+        getEventCollections(branch === "all" ? "Overall" : branch, year, force),
+        branch === "all" || branch === "MPSC" ? getStudents("MPSC", currentMonth, force, currentYear) : [],
+        branch === "all" || branch === "Herohalli" ? getStudents("Herohalli", currentMonth, force, currentYear) : [],
       ]);
-      if (requestYearRef.current !== year) return;
+      if (requestRef.current !== requestId) return;
       setEvents(eventData.events || []);
       setMpscStudents(mpsc);
       setHerohalliStudents(herohalli);
     } catch (err) {
-      if (requestYearRef.current !== year) return;
+      if (requestRef.current !== requestId) return;
       setError(err instanceof Error ? err.message : "Birthdays could not be loaded.");
     } finally {
-      if (requestYearRef.current === year) {
+      if (requestRef.current === requestId) {
         setLoading(false);
         setRefreshing(false);
       }
     }
-  }, [user, year]);
+  }, [user, year, branch, currentYear, currentMonth]);
 
   useEffect(() => {
     if (checking || !user) return;
@@ -111,6 +132,7 @@ export default function BirthdaysPage() {
     }, 0);
     return () => {
       cancelled = true;
+      requestRef.current += 1;
       window.clearTimeout(timeoutId);
     };
   }, [checking, loadData, user]);
@@ -125,7 +147,7 @@ export default function BirthdaysPage() {
 
   const upcomingEvents = useMemo(() => {
     const items = buildEventItems(events).filter(
-      (item) => item.date >= startOfToday() && eventMatchesBranch(item, branch),
+      (item) => item.date >= startOfToday() && (!branch || eventMatchesBranch(item, branch)),
     );
     return sortByDate(items);
   }, [branch, events]);
@@ -150,17 +172,28 @@ export default function BirthdaysPage() {
     [birthdays],
   );
 
-  const stats = useMemo(() => ({
-    today: todayBirthdays.length,
-    week: weekBirthdays.length,
-    nextThirtyDays: birthdays.filter((item) => {
-      const days = daysUntil(item.date);
-      return days >= 0 && days <= 30;
-    }).length,
-    events: upcomingEvents.length,
-  }), [birthdays, todayBirthdays.length, upcomingEvents.length, weekBirthdays.length]);
+  const chosenWish = wish === undefined
+    ? todayBirthdays.find((item) => item.studentId === requestedWish && item.branch === branch)
+    : wish;
+  const wishStudent = chosenWish && (branch === "all" || branch === chosenWish.branch)
+    ? (chosenWish.branch === "MPSC" ? mpscStudents : herohalliStudents).find((student) => student.id === chosenWish.studentId)
+    : undefined;
+  const wishMessage = wishStudent && chosenWish
+    ? `Dear ${wishStudent.parentName || "Parent"},\n\nHappy birthday to ${chosenWish.title}! Wishing them a wonderful day and a year of health, happiness and progress in karate.\n\n— Team SKF`
+    : "";
+  const whatsAppUrl = wishStudent ? manualWhatsAppUrl(phoneValue(wishStudent), wishMessage) : "";
+
+  async function copyWish() {
+    try {
+      await navigator.clipboard.writeText(wishMessage);
+      setWishFeedback("Wish copied.");
+    } catch {
+      setWishFeedback("Select and copy the wish below.");
+    }
+  }
 
   return (
+    <>
     <PageShell
       hud={{
         title: "Birthdays",
@@ -169,34 +202,19 @@ export default function BirthdaysPage() {
         bell: <NotificationBell />,
       }}
     >
-      <header className="mb-[24px] flex flex-col gap-[20px] lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-[color:var(--color-text-dim)]">
-            Student celebrations
-          </p>
-          <h2 className="mt-[8px] font-sans text-[clamp(1.35rem,1rem+1vw,2rem)] font-semibold text-[color:var(--color-text)]">
-            Wish the athlete, plan the event
-          </h2>
-          <p className="mt-[8px] max-w-xl text-sm text-[color:var(--color-text-dim)]">
-            Every student birthday for {year} alongside the upcoming SKF events.
-          </p>
-        </div>
-        <div className="grid grid-cols-2 gap-[8px] sm:grid-cols-4">
-          <Metric label="Today" value={stats.today} />
-          <Metric label="This week" value={stats.week} />
-          <Metric label="Next 30 days" value={stats.nextThirtyDays} />
-          <Metric label="Upcoming events" value={stats.events} />
-        </div>
+      <header className="mb-[16px]">
+        <h1 className="ws-title">Birthdays</h1>
+        <p className="ws-sub">{year} · {branch === "all" ? "All branches" : branch === "MPSC" ? "MP Sports Club" : branch}</p>
       </header>
 
       <section className="card-panel mb-[24px] p-[16px]">
         <div className="grid min-w-[0px] grid-cols-[minmax(0,1fr)] gap-[12px] md:grid-cols-[minmax(0,1fr)_auto_auto]">
           <div className="flex min-w-[0px] flex-wrap gap-[8px]" role="group" aria-label="Filter by branch">
-            {BRANCH_FILTERS.map((item) => (
+            {BRANCH_FILTERS.filter((item) => globalScope || item.value === branch).map((item) => (
               <button
                 key={item.value}
                 type="button"
-                onClick={() => setBranch(item.value)}
+                onClick={() => { setBranch(item.value); setWish(null); }}
                 aria-pressed={branch === item.value}
                 className={`min-h-[44px] whitespace-nowrap rounded-full border px-[16px] text-xs font-semibold transition-colors ${
                   branch === item.value
@@ -249,6 +267,7 @@ export default function BirthdaysPage() {
               title="Today"
               icon={<Sparkles className="h-[16px] w-[16px]" />}
               items={todayBirthdays}
+              onWish={(item) => { setWish(item); setWishFeedback(""); }}
               emptyText="No birthdays today."
             />
             <BirthdaySection
@@ -300,17 +319,18 @@ export default function BirthdaysPage() {
         </div>
       )}
     </PageShell>
-  );
-}
-
-function Metric({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[16px] py-[12px] text-right">
-      <p className="text-lg font-semibold text-[color:var(--color-text)]">{value}</p>
-      <p className="mt-[4px] text-xs font-semibold uppercase tracking-widest text-[color:var(--color-text-faint)]">
-        {label}
-      </p>
-    </div>
+    <Sheet open={Boolean(wishStudent)} title="Send birthday wishes" onClose={() => setWish(null)} footer={
+      <div className={`wish-actions grid gap-[8px] ${whatsAppUrl ? "grid-cols-2" : "grid-cols-1"}`}>
+        <button type="button" className="btn-ghost justify-center" onClick={() => void copyWish()}><Copy size={16} aria-hidden="true" /> Copy wish</button>
+        {whatsAppUrl && <a className="btn-primary justify-center" href={whatsAppUrl} target="_blank" rel="noopener noreferrer"><MessageCircle size={16} aria-hidden="true" /> Open WhatsApp</a>}
+      </div>
+    }>
+      <div className="birthday-message"><p className="surface-title">{chosenWish?.title}</p><p className="surface-meta">{chosenWish?.branch}</p><p className="reminder-preview">{wishMessage}</p>
+        {!whatsAppUrl && <p className="surface-meta">A valid parent WhatsApp number is needed. You can still copy the wish.</p>}
+        {wishFeedback && <p role="status" className="surface-meta">{wishFeedback}</p>}
+      </div>
+    </Sheet>
+    </>
   );
 }
 
@@ -319,11 +339,13 @@ function BirthdaySection({
   icon,
   items,
   emptyText,
+  onWish,
 }: {
   title: string;
   icon: ReactNode;
   items: TimelineItem[];
   emptyText: string;
+  onWish?: (item: TimelineItem) => void;
 }) {
   return (
     <section className="min-w-[0px]">
@@ -339,7 +361,7 @@ function BirthdaySection({
       {items.length ? (
         <div className="space-y-[12px]">
           {items.map((item) => (
-            <BirthdayRow key={item.id} item={item} />
+            onWish ? <button key={item.id} type="button" onClick={() => onWish(item)} className="surface-card list-row birthday-wish-row"><Gift size={20} aria-hidden="true" /><span className="min-w-0 flex-1 text-left"><span className="list-row-title block">{item.title}</span><span className="list-row-sub block">{item.branch === "MPSC" ? "MP Sports Club" : item.branch}</span></span><span className="today-wishes">Send wishes</span></button> : <BirthdayRow key={item.id} item={item} />
           ))}
         </div>
       ) : (

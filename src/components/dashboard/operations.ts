@@ -1,4 +1,6 @@
 import type { EventCollectionItem, ShopOrder } from "@/lib/api";
+import { listGradingAttempts } from "@/lib/api";
+import { feeRosterBranch } from "@/lib/fee-roster-link";
 import { formatINR } from "@/lib/money";
 import { branchLabel, eventTypeLabel, parseEventDate, startOfToday } from "@/lib/timeline";
 
@@ -95,6 +97,67 @@ export function countEventsWithUnpublishedResults(events: EventCollectionItem[])
   }).length;
 }
 
+export function tournamentResultQueue(events: EventCollectionItem[]): ActionQueueItem[] {
+  return events.flatMap(({ event }) => {
+    if (!isTournamentEvent(event.type) || event.isResultsPublished || event.resultsAppliedAt) return [];
+    const end = parseEventDate(event.endDate || event.date);
+    if (!end || end > startOfToday() || ["cancelled", "canceled", "archived", "draft"].includes(event.status.toLowerCase())) return [];
+    const attended = event.participants.filter((person) => !person.registrationWithdrawn &&
+      person.registrationAttendance === "present");
+    const unfinished = attended.filter((person) => {
+      const results = event.results?.filter((entry) =>
+        (entry.participantId === person.id || (person.skfId && entry.skfId === person.skfId)) &&
+        Boolean(entry.result || entry.medal || entry.position));
+      if (!results?.length) return true;
+      return person.registrationCategories?.some((category) =>
+        !results.some((entry) => entry.category === category ||
+          (category === "kata" || category === "kumite") && entry.category?.startsWith(`${category}-`)));
+    });
+    if (!unfinished.length && !event.results?.length) return [];
+    return [{
+      key: `tournament-${event.id}`,
+      label: unfinished.length ? "Incomplete tournament results" : "Results to publish",
+      detail: event.name,
+      value: unfinished.length ? String(unfinished.length) : "",
+      valueLabel: unfinished.length ? "to enter" : "",
+      href: `/tournaments/${encodeURIComponent(event.id)}`,
+    }];
+  });
+}
+
+export async function examinationApprovalQueue(events: EventCollectionItem[], branch: string) {
+  const exams = events.filter(({ event }) => {
+    const date = parseEventDate(event.date);
+    return isExaminationEvent(event.type) && date && date <= startOfToday() &&
+      !event.isResultsPublished && !event.resultsAppliedAt &&
+      !["cancelled", "canceled", "archived", "draft"].includes(event.status.toLowerCase());
+  });
+  const ids = [...new Set(exams.flatMap(({ event }) => event.participants
+    .filter((person) => !person.registrationWithdrawn && person.registrationAttendance !== "absent" &&
+      (branch === "Overall" || feeRosterBranch(person.branchName || event.hostingBranch) === branch))
+    .map((person) => person.skfId).filter(Boolean)))];
+  const counts = new Map<string, number>();
+  for (let index = 0; index < ids.length; index += 4) {
+    const histories = await Promise.all(ids.slice(index, index + 4).map(listGradingAttempts));
+    for (const history of histories) {
+      for (const attempt of history.attempts) {
+        if (!attempt.eventId || attempt.appliedToQualification || !attempt.awardedBelt ||
+          !attempt.resultStatus.toLowerCase().startsWith("pass") ||
+          (history.promotions ?? []).some((item) => item.attemptKey === attempt.attemptKey &&
+            ["approved", "awarded"].includes(item.promotionState))) continue;
+        counts.set(attempt.eventId, (counts.get(attempt.eventId) ?? 0) + 1);
+      }
+    }
+  }
+  return exams.flatMap(({ event }) => {
+    const count = counts.get(event.id);
+    return count ? [{
+      key: `exam-${event.id}`, label: "Examination approvals", detail: event.name,
+      value: String(count), valueLabel: "to review", href: `/examinations/${encodeURIComponent(event.id)}?section=approval`,
+    }] : [];
+  });
+}
+
 export function countOrdersNeedingAction(orders: ShopOrder[]) {
   return orders.filter((order) => SHOP_ORDER_ACTION_STATUSES.has(order.status)).length;
 }
@@ -111,8 +174,8 @@ export function buildActionQueue(input: ActionQueueInput): ActionQueueItem[] {
   if (input.paymentProofs !== null && input.paymentProofs > 0) {
     items.push({
       key: "payments",
-      label: "Payment proofs",
-      detail: "Parent payments waiting for verification",
+      label: "Verify payment",
+      detail: "Payment proofs waiting for review",
       value: String(input.paymentProofs),
       valueLabel: "to verify",
       href: "/pending-fees",

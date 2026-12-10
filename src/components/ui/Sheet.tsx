@@ -12,12 +12,14 @@ export default function Sheet({
   onClose,
   children,
   footer,
+  fullScreenOnMobile = false,
 }: {
   open: boolean;
   title: string;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
+  fullScreenOnMobile?: boolean;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -39,7 +41,7 @@ export default function Sheet({
         aria-hidden="true"
         tabIndex={-1}
         onClick={onClose}
-        className="absolute inset-[0px] bg-black/75 backdrop-blur-sm"
+        className="absolute inset-[0px] bg-black/75"
       />
       <div
         ref={dialogRef}
@@ -47,7 +49,7 @@ export default function Sheet({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="glass-strong workspace-sheet relative flex max-h-[min(90dvh,780px)] w-full max-w-2xl flex-col"
+        className={`workspace-sheet relative flex max-h-[min(90dvh,780px)] w-full max-w-2xl flex-col border border-[color:var(--border)] bg-[color:var(--surface-elevated)] ${fullScreenOnMobile ? "workspace-sheet--screen" : ""}`}
       >
         <div className="mx-auto mt-[8px] h-[4px] w-[40px] rounded-full bg-[color:var(--color-hairline-strong)] sm:hidden" aria-hidden="true" />
         <header className="flex min-h-[64px] items-center justify-between gap-[12px] px-[16px] sm:px-[24px] pb-[8px] pt-[12px]">

@@ -22,6 +22,8 @@ import {
   FinanceCommandCenterData,
   FinanceLedgerRow,
   getFinanceCommandCenter,
+  getEventCollections,
+  type EventCollectionItem,
 } from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
 import { isPendingMonthStatus, normalizeFeeStatus } from "@/lib/fee-status";
@@ -39,7 +41,7 @@ import StatusPill, { type LedgerStatus } from "@/components/ui/StatusPill";
 import { formatINR } from "@/lib/money";
 import { AddExtraIncomeModal } from "./AddExtraIncomeModal";
 
-type MoneySection = "overview" | "ledger" | "fund";
+type MoneySection = "overview" | "ledger" | "events" | "fund";
 
 const BRANCHES = [
   { value: "Overall", label: "Overall" },
@@ -55,6 +57,7 @@ const BRANCH_TABS: SegmentOption<string>[] = BRANCHES.map((branch) => ({
 const MONEY_SECTIONS: SegmentOption<MoneySection>[] = [
   { value: "overview", label: "Overview" },
   { value: "ledger", label: "Monthly ledger" },
+  { value: "events", label: "Event fees" },
   { value: "fund", label: "Accounts & fund" },
 ];
 
@@ -183,7 +186,7 @@ function FinanceWorkspace() {
   const [error, setError] = useState("");
   const [activeFormula, setActiveFormula] = useState("all");
   const [showAddIncome, setShowAddIncome] = useState(false);
-  const [section, setSection] = useState<MoneySection>(() => params.get("section") === "payments" ? "ledger" : "overview");
+  const [section, setSection] = useState<MoneySection>(() => params.get("section") === "payments" ? "ledger" : params.get("section") === "events" ? "events" : "overview");
   const [ledgerQuery, setLedgerQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState(() => params.get("section") === "payments" ? "due" : "");
   const [ledgerLimit, setLedgerLimit] = useState(30);
@@ -288,16 +291,18 @@ function FinanceWorkspace() {
         </div>
         <SegmentedTabs options={MONEY_SECTIONS} value={section} onChange={(view) => {
           setSection(view); setActiveFormula("all"); setStatusFilter(""); setLedgerQuery(""); setLedgerLimit(30);
-        }} ariaLabel="Finance section" className="mb-[24px]" />
+        }} ariaLabel="Finance section" className="finance-tabs mb-[16px]" />
 
-        {loading && (
+        {section === "events" && <EventFees key={`${branch}-${feeYear}`} branch={branch} year={feeYear} />}
+
+        {section !== "events" && loading && (
           <div className="text-center py-[64px]">
             <div className="spinner mx-auto mb-[16px]" />
             <p className="text-[var(--text-muted)] text-sm">Loading finance command center...</p>
           </div>
         )}
 
-        {error && (
+        {section !== "events" && error && (
           <div className="text-center py-[64px]">
             <p className="text-[color:var(--color-text-dim)] mb-[16px] text-sm">{error}</p>
             <button onClick={() => loadData(true)} className="btn-primary text-sm">
@@ -306,16 +311,15 @@ function FinanceWorkspace() {
           </div>
         )}
 
-        {!loading && !error && data && (
+        {section !== "events" && !loading && !error && data && (
           <div className="space-y-[24px]">
             {section === "overview" && (
               <>
-                <div className="summary-strip">
+                <div className="summary-strip finance-summary-strip">
                   {[
                     { label: "Collected", value: currency(data.summary.collected), note: `${data.summary.paidStudents} students paid`, formula: "monthlyFeeCash" },
                     { label: "Outstanding", value: currency(data.summary.pending), note: `${data.summary.pendingStudents} awaiting payment`, formula: "pending" },
-                    { label: "Expected", value: currency(data.summary.expected), note: `${data.summary.activeStudents} fee-active students`, formula: "expected" },
-                    { label: "Collection rate", value: `${data.summary.collectionRate}%`, note: "Paid students ÷ fee-active students", formula: "all" },
+                    { label: "Collection rate", value: `${data.summary.collectionRate}%`, note: `${data.summary.paidStudents} of ${data.summary.activeStudents} fee-active students`, formula: "all" },
                   ].map((metric) => (
                     <button key={metric.label} type="button" className="metric text-left hover:!bg-[color:var(--surface-raised)]"
                       onClick={() => { setActiveFormula(metric.formula); setStatusFilter(""); setLedgerQuery(""); setSection("ledger"); }}>
@@ -346,7 +350,7 @@ function FinanceWorkspace() {
                   ))}
                 </section>
                 <div className="flex flex-wrap gap-[8px]">
-                  <Link href={`/pending-fees?branch=${encodeURIComponent(branch)}&month=${month}&year=${feeYear}`} className="btn-ghost">Overdue fees &amp; reminders</Link>
+                  <Link href={`/pending-fees?branch=${encodeURIComponent(branch)}&month=${month}&year=${feeYear}`} className="btn-ghost">Fee reminders</Link>
                   <button type="button" className="btn-ghost" onClick={() => window.dispatchEvent(new Event("skf-open-notifications"))}>Payment proofs</button>
                 </div>
               </>
@@ -603,5 +607,40 @@ function FinanceWorkspace() {
         />
       )}
     </>
+  );
+}
+
+
+function EventFees({ branch, year }: { branch: string; year: number }) {
+  const [state, setState] = useState<{ items: EventCollectionItem[]; error: string } | null>(null);
+  useEffect(() => {
+    let active = true;
+    void getEventCollections(branch, year).then((data) => {
+      if (active) setState({
+        items: data.events.filter((item) => item.collection.pending > 0)
+          .sort((a, b) => b.collection.pending - a.collection.pending),
+        error: "",
+      });
+    }).catch(() => {
+      if (active) setState({ items: [], error: "Event fees could not be loaded. Return to Overview and try again." });
+    });
+    return () => { active = false; };
+  }, [branch, year]);
+
+  return (
+    <section className="surface-card" aria-labelledby="finance-event-fees">
+      <div className="surface-head">
+        <div><h2 id="finance-event-fees" className="surface-title">Outstanding event fees</h2><p className="surface-meta">{year}</p></div>
+        {state && !state.error && <span className="numeric">{currency(state.items.reduce((sum, item) => sum + item.collection.pending, 0))}</span>}
+      </div>
+      {state ? state.error ? <p className="p-[16px]" role="alert">{state.error}</p>
+        : state.items.length ? state.items.map(({ event, collection }) => (
+          <Link className="list-row" key={event.id} href={`/events?event=${encodeURIComponent(event.id)}&view=fees&year=${year}`}>
+            <span className="min-w-0 flex-1"><span className="list-row-title block">{event.name}</span><span className="list-row-sub block">{collection.pendingCount} pending</span></span>
+            <span className="numeric text-right">{currency(collection.pending)}</span><ArrowRight size={16} aria-hidden="true" />
+          </Link>
+        )) : <p className="p-[16px] text-sm">No outstanding event fees.</p>
+        : <p className="p-[16px] text-sm" role="status">Loading event fees…</p>}
+    </section>
   );
 }

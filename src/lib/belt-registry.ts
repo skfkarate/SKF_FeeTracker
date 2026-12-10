@@ -81,6 +81,13 @@ export function beltKey(value?: string | null): string {
   return resolved.state === 'verified' ? resolved.belt.key : '';
 }
 
+/** The shared color is known even when a legacy rank within that color is unresolved. */
+export function beltColorKey(value?: string | null): string {
+  const resolved = resolveBelt(value);
+  if (resolved.state === 'verified') return resolved.belt.key;
+  return resolved.state === 'ambiguous' ? compact(resolved.raw) : '';
+}
+
 export function beltLabel(value?: string | null): string {
   const resolved = resolveBelt(value);
   return resolved.state === 'verified' ? resolved.belt.label : String(value || '').trim();

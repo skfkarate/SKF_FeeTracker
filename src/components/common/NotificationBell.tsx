@@ -609,7 +609,7 @@ function urlBase64ToUint8Array(base64String: string) {
 
 const subscribeToMount = () => () => {};
 
-export default function NotificationBell() {
+export default function NotificationBell({ proofBranch = "Overall" }: { proofBranch?: string } = {}) {
   const [user] = useState<string | null>(() => getStoredFeeTrackUser());
   const mounted = useSyncExternalStore(subscribeToMount, () => true, () => false);
   const [open, setOpen] = useState(false);
@@ -648,13 +648,13 @@ export default function NotificationBell() {
       const currentMonth = now.getMonth();
       const currentYear = now.getFullYear();
       const [proofRows, admissionRows, orderRows, websiteRows, eventData, mpscStudents, herohalliStudents] = await Promise.all([
-        getPaymentVerifications("Overall"),
+        getPaymentVerifications(proofBranch),
         getAdmissionApplications("pending", 50),
         getShopOrders(silent),
         getWebsiteNotifications(),
         getEventCollections("Overall", currentYear, silent),
-        getStudents("MPSC", currentMonth, silent),
-        getStudents("Herohalli", currentMonth, silent),
+        getStudents("MPSC", currentMonth),
+        getStudents("Herohalli", currentMonth),
       ]);
 
       setPaymentProofs(proofRows);
@@ -683,7 +683,7 @@ export default function NotificationBell() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [user]);
+  }, [proofBranch, user]);
 
   useEffect(() => {
     if (!user) return;
@@ -879,14 +879,17 @@ export default function NotificationBell() {
 
   useEffect(() => {
     if (!user) return;
-    let cancelled = false;
-    const intervalId = window.setInterval(() => {
-      if (cancelled) return;
+    let lastRefresh = Date.now();
+    const refreshWhileVisible = () => {
+      if (document.visibilityState !== "visible" || Date.now() - lastRefresh < REFRESH_INTERVAL_MS) return;
+      lastRefresh = Date.now();
       void loadNotifications(true);
-    }, REFRESH_INTERVAL_MS);
+    };
+    const intervalId = window.setInterval(refreshWhileVisible, REFRESH_INTERVAL_MS);
+    document.addEventListener("visibilitychange", refreshWhileVisible);
     return () => {
-      cancelled = true;
       window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", refreshWhileVisible);
     };
   }, [loadNotifications, user]);
 

@@ -1,6 +1,7 @@
 "use client";
 
-import { useParams } from "next/navigation";
+import { Suspense } from "react";
+import { useParams, useSearchParams } from "next/navigation";
 
 import ExaminationWorkspace from "@/components/tournament/ExaminationWorkspace";
 import { useFeeTrackAuth } from "@/lib/client-auth";
@@ -13,6 +14,11 @@ import PageShell from "@/components/ui/PageShell";
  * can be reused wherever an examination is opened from.
  */
 export default function ExaminationDetailPage() {
+  return <Suspense fallback={<p role="status">Loading examination…</p>}><ExaminationDetailContent /></Suspense>;
+}
+
+function ExaminationDetailContent() {
+  const searchParams = useSearchParams();
   const params = useParams<{ eventId: string }>();
   const eventId = String(params?.eventId ?? "");
   const { user, role, checking } = useFeeTrackAuth();
@@ -29,7 +35,7 @@ export default function ExaminationDetailPage() {
 
   return (
     <PageShell hud={{ title: "Examination", backHref: "/events" }}>
-      <ExaminationWorkspace eventId={eventId} role={role} />
+      <ExaminationWorkspace eventId={eventId} role={role} initialSection={searchParams.get("section") === "approval" ? "approval" : "overview"} />
     </PageShell>
   );
 }

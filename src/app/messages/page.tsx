@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   Bold,
@@ -28,8 +28,11 @@ import NotificationBell from "@/components/common/NotificationBell";
 import PageShell from "@/components/ui/PageShell";
 import { getStudents, type Student } from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
-import { normalizeFeeStatus } from "@/lib/fee-status";
-import { getCurrentFeeYear } from "@/lib/fee-year";
+import { remindableMonthlyAmount } from "@/lib/fee-status";
+import { normalizeFeeYear, normalizeFeeMonth } from "@/lib/fee-year";
+import { useSearchParams } from "next/navigation";
+import { feeRosterBranch, isGlobalBranchScope } from "@/lib/fee-roster-link";
+import { startOfToday } from "@/lib/timeline";
 import { formatINR } from "@/lib/money";
 import {
   cleanIndianPhone,
@@ -81,12 +84,20 @@ const BATCH_SIZE = 5;
 type ChatOpenResult = "opened" | "navigated" | "blocked";
 
 export default function MessagesPage() {
-  const { user, checking } = useFeeTrackAuth();
-  const [feeYear, setFeeYear] = useState(getCurrentFeeYear());
+  return <Suspense fallback={<p role="status">Loading messages…</p>}><MessagesContent /></Suspense>;
+}
+
+function MessagesContent() {
+  const params = useSearchParams();
+  const { user, checking, branchScope } = useFeeTrackAuth();
+  const allBranches = isGlobalBranchScope(branchScope);
+  const today = startOfToday();
+  const [feeYear, setFeeYear] = useState(() => normalizeFeeYear(params.get("year"), today.getFullYear()));
   const textAreaRef = useRef<HTMLTextAreaElement | null>(null);
   const [messageTemplate, setMessageTemplate] = useState<string>(() => readFeeReminderTemplate());
-  const [selectedBranch, setSelectedBranch] = useState("Herohalli");
-  const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth());
+  const [branchChoice, setSelectedBranch] = useState(() => feeRosterBranch(params.get("branch") ?? "") ?? "Herohalli");
+  const selectedBranch = allBranches ? branchChoice : feeRosterBranch(branchScope);
+  const [selectedMonth, setSelectedMonth] = useState(() => normalizeFeeMonth(params.get("month"), today.getMonth()));
   const [students, setStudents] = useState<Student[]>([]);
   const [selectedStudents, setSelectedStudents] = useState<Set<string>>(() => new Set());
   const [query, setQuery] = useState("");
@@ -103,6 +114,7 @@ export default function MessagesPage() {
   const remindersRequestKeyRef = useRef("");
 
   const loadStudents = useCallback(async (forceRefresh = false) => {
+    if (!selectedBranch) return;
     const requestKey = `${feeYear}-${selectedMonth}-${selectedBranch}`;
     remindersRequestKeyRef.current = requestKey;
     setError("");
@@ -117,7 +129,7 @@ export default function MessagesPage() {
       if (autoSelectPending) {
         setSelectedStudents(new Set(
           rows
-            .filter((student) => normalizeFeeStatus(student.monthStatus) === "pending" && student.status === "Active")
+            .filter((student) => remindableMonthlyAmount(student, selectedMonth, feeYear) > 0)
             .map((student) => student.id),
         ));
       }
@@ -152,8 +164,8 @@ export default function MessagesPage() {
   }, [messageTemplate]);
 
   const pendingStudents = useMemo(
-    () => students.filter((student) => normalizeFeeStatus(student.monthStatus) === "pending" && student.status === "Active"),
-    [students],
+    () => students.filter((student) => remindableMonthlyAmount(student, selectedMonth, feeYear) > 0),
+    [students, selectedMonth, feeYear],
   );
 
   const visibleStudents = useMemo(() => {
@@ -190,15 +202,17 @@ export default function MessagesPage() {
 
   function replacePlaceholders(template: string, student: Student) {
     return replaceFeeReminderPlaceholders(template, student, {
-      branch: selectedBranch,
+      branch: selectedBranch ?? "",
       monthIndex: selectedMonth,
+      year: feeYear,
     });
   }
 
   function whatsAppUrl(student: Student) {
     return feeReminderWhatsAppUrl(messageTemplate, student, {
-      branch: selectedBranch,
+      branch: selectedBranch ?? "",
       monthIndex: selectedMonth,
+      year: feeYear,
     });
   }
 
@@ -272,11 +286,13 @@ export default function MessagesPage() {
       setError(`${studentName(student)} does not have a WhatsApp number.`);
       return "blocked";
     }
-    const opened = window.open(url, "_blank", "noopener,noreferrer");
+    const opened = window.open("", "_blank");
     if (!opened) {
-      window.location.href = url;
+      window.location.assign(url);
       return "navigated";
     }
+    opened.opener = null;
+    opened.location.replace(url);
     return "opened";
   }
 
@@ -463,9 +479,10 @@ export default function MessagesPage() {
                   />
                 </div>
                 <select
-                  value={selectedBranch}
+                  value={selectedBranch ?? ""}
+                  disabled={!allBranches}
                   onChange={(event) => {
-                    setSelectedBranch(event.target.value);
+                    setSelectedBranch(feeRosterBranch(event.target.value) ?? "Herohalli");
                     setQueueIndex(0);
                   }}
                   className="input-minimal min-h-[44px]"
@@ -572,7 +589,7 @@ export default function MessagesPage() {
                             </div>
                           </div>
                           <span className="whitespace-nowrap font-mono text-sm font-semibold text-[color:var(--color-text)]">
-                            {formatINR(student.fee)}
+                            {formatINR(remindableMonthlyAmount(student, selectedMonth, feeYear))}
                           </span>
                         </div>
                       </button>
