@@ -23,9 +23,12 @@ const ACCEPTED_ADVISORIES = new Map([
 
 const FAIL_SEVERITIES = new Set(["high", "critical"]);
 
-const audit = spawnSync("npm", ["audit", "--omit=dev", "--json"], {
+const npmCli = process.env.npm_execpath;
+const auditArgs = ["audit", "--omit=dev", "--json"];
+const audit = spawnSync(npmCli ? process.execPath : "npm", npmCli ? [npmCli, ...auditArgs] : auditArgs, {
   encoding: "utf8",
   maxBuffer: 32 * 1024 * 1024,
+  shell: !npmCli && process.platform === "win32",
 });
 
 if (audit.error) {

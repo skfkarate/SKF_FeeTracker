@@ -1,3 +1,25 @@
+const NOTIFICATION_ROUTES = new Set([
+  "dashboard", "students", "student-workspace", "finances", "pending-fees", "verifications",
+  "admissions", "events", "tournaments", "examinations", "performance", "rankings",
+  "recognition", "management", "notification-timeline",
+]);
+
+function sameOriginUrl(value) {
+  if (typeof value !== "string" || !value.trim()) return null;
+  try {
+    const url = new URL(value, self.location.origin);
+    return /^https?:$/.test(url.protocol) && url.origin === self.location.origin && !url.username && !url.password ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+function notificationDestination(value) {
+  const url = sameOriginUrl(value);
+  const section = url?.pathname.split("/")[1];
+  return url && section && NOTIFICATION_ROUTES.has(section) ? url.href : "/dashboard";
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(self.skipWaiting());
 });
@@ -20,11 +42,11 @@ self.addEventListener("push", (event) => {
   const title = payload.title || "SKF FeeTrack Notification";
   const options = {
     body: payload.body || "New FeeTrack update.",
-    icon: payload.icon || "/logo.png",
-    badge: payload.badge || "/logo.png",
+    icon: sameOriginUrl(payload.icon)?.href || "/logo.png",
+    badge: sameOriginUrl(payload.badge)?.href || "/logo.png",
     tag: payload.tag || "feetrack-update",
     data: {
-      url: payload.url || "/dashboard",
+      url: notificationDestination(payload.url),
       timestamp: payload.timestamp || Date.now(),
     },
     requireInteraction: true,
@@ -35,7 +57,7 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = event.notification?.data?.url || "/dashboard";
+  const url = notificationDestination(event.notification?.data?.url);
 
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {

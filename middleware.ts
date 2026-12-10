@@ -28,6 +28,21 @@ function buildContentSecurityPolicy() {
 
 export function middleware(request: NextRequest) {
   const csp = buildContentSecurityPolicy();
+  const origin = request.headers.get("origin");
+  // Standalone Next can build nextUrl with its internal listener hostname.
+  const host = request.headers.get("host") || request.nextUrl.host;
+  const requestOrigin = `${request.nextUrl.protocol}//${host.toLowerCase()}`;
+  if (
+    request.nextUrl.pathname.startsWith("/api/feetrack/") &&
+    !["GET", "HEAD", "OPTIONS"].includes(request.method) &&
+    origin !== null &&
+    origin !== requestOrigin
+  ) {
+    return NextResponse.json({ success: false, error: "Request origin is not allowed." }, {
+      status: 403,
+      headers: { "Cache-Control": "no-store", "Content-Security-Policy": csp },
+    });
+  }
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("Content-Security-Policy", csp);
 

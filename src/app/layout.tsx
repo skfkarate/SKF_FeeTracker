@@ -4,6 +4,7 @@ import PwaServiceWorker from "@/components/common/PwaServiceWorker";
 import { ToastProvider } from "@/lib/use-toast";
 import { ToastContainer } from "@/components/common/ToastContainer";
 import "./globals.css";
+import "./sumi.css";
 
 const body = Manrope({
   subsets: ["latin"],

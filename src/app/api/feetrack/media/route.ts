@@ -32,6 +32,9 @@ export async function GET(request: Request) {
     }
 
     const backendUrl = karateBackendUrl(path);
+    if (backendUrl.origin !== karateBackendUrl("/").origin || !isAllowedMediaPath(backendUrl.pathname)) {
+      return Response.json({ success: false, error: "Invalid media path." }, { status: 400 });
+    }
     const response = await fetch(backendUrl, { cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!response.ok || !response.body) {
       return Response.json(

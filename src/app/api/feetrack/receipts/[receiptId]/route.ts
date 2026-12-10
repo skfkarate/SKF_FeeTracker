@@ -8,6 +8,7 @@ import { karateBackendUrl } from "@/lib/server/backend";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+const PRIVATE_RESPONSE = { "Cache-Control": "private, no-store" };
 
 function backendReceiptUrl(receiptId: string) {
   return karateBackendUrl(`/api/integrations/feetrack/receipts/${encodeURIComponent(receiptId)}`);
@@ -21,13 +22,13 @@ export async function GET(
     const cookieStore = await cookies();
     const staff = readFeeTrackSession(cookieStore.get(FEETRACK_SESSION_COOKIE)?.value);
     if (!staff) {
-      return Response.json({ success: false, error: "Session expired." }, { status: 401 });
+      return Response.json({ success: false, error: "Session expired." }, { status: 401, headers: PRIVATE_RESPONSE });
     }
 
     const params = await Promise.resolve(context.params);
     const receiptId = String(params.receiptId || "").trim();
     if (!receiptId) {
-      return Response.json({ success: false, error: "Receipt ID is required." }, { status: 400 });
+      return Response.json({ success: false, error: "Receipt ID is required." }, { status: 400, headers: PRIVATE_RESPONSE });
     }
 
     const response = await fetch(backendReceiptUrl(receiptId), {
@@ -42,7 +43,7 @@ export async function GET(
       const data = await response.json().catch(() => null);
       return Response.json(
         { success: false, error: data?.error || "Receipt not available." },
-        { status: response.status || 500 },
+        { status: response.status || 500, headers: PRIVATE_RESPONSE },
       );
     }
 
@@ -50,13 +51,13 @@ export async function GET(
       headers: {
         "Content-Type": response.headers.get("Content-Type") || "application/pdf",
         "Content-Disposition": response.headers.get("Content-Disposition") || "inline",
-        "Cache-Control": response.headers.get("Cache-Control") || "private, no-store",
+        ...PRIVATE_RESPONSE,
       },
     });
   } catch (error) {
     return Response.json(
       { success: false, error: error instanceof Error ? error.message : "Receipt failed." },
-      { status: 500 },
+      { status: 500, headers: PRIVATE_RESPONSE },
     );
   }
 }
