@@ -124,8 +124,11 @@ export default function RankingAdmin() {
     }
   }
 
-  const rows = useMemo(() => preview?.rows ?? [], [preview]);
-  const comparison = useMemo(() => preview?.comparison ?? [], [preview]);
+  const rows = useMemo(() => (Array.isArray(preview?.rows) ? preview.rows : []), [preview]);
+  const comparison = useMemo(
+    () => (Array.isArray(preview?.comparison) ? preview.comparison : []),
+    [preview],
+  );
   const flagged = useMemo(() => comparison.filter((row) => row.divergenceFlag !== "none").length, [comparison]);
   const reviewRows = useMemo(() => rows.filter((row) => row.reviewRequired).length, [rows]);
   const athleteFlags = useMemo(() => (athlete ? reviewFlags(athlete) : []), [athlete]);

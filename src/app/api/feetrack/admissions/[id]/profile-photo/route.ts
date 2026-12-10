@@ -39,7 +39,7 @@ function extensionForContentType(contentType: string) {
 
 export async function GET(
   _request: Request,
-  context: { params: Promise<{ id: string }> | { id: string } },
+  context: { params: Promise<{ id: string }> },
 ) {
   try {
     const cookieStore = await cookies();

@@ -240,7 +240,7 @@ export default function FinancesPage() {
     <>
       <PageShell
         hud={{
-          title: "Money",
+          title: "Finance",
           monthLabel: month === null ? `Season ${feeYear}` : `${MONTHS[month]} ${feeYear}`,
           branchLabel: branch === "Overall" ? "All branches" : branch,
           backHref: "/dashboard",

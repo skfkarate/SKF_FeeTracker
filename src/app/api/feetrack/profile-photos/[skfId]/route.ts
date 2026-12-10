@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(
   request: Request,
-  context: { params: Promise<{ skfId: string }> | { skfId: string } },
+  context: { params: Promise<{ skfId: string }> },
 ) {
   try {
     const params = await Promise.resolve(context.params);

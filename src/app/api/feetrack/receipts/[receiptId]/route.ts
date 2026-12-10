@@ -15,7 +15,7 @@ function backendReceiptUrl(receiptId: string) {
 
 export async function GET(
   _request: Request,
-  context: { params: Promise<{ receiptId: string }> | { receiptId: string } },
+  context: { params: Promise<{ receiptId: string }> },
 ) {
   try {
     const cookieStore = await cookies();

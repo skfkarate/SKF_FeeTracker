@@ -328,7 +328,7 @@ function PendingFeesContent() {
     <>
     <PageShell
       hud={{
-        title: "Fees",
+        title: "Finance",
         monthLabel: `${MONTHS_SHORT[month]} ${feeYear}`,
         branchLabel: branch === "Overall" ? "All branches" : branch,
         backHref: "/dashboard",

@@ -70,27 +70,15 @@ describe("modal focus behavior", () => {
     expect(document.activeElement).toBe(opener);
   });
 
-  it("focuses the GlobalSearch input and returns focus to the trigger on Escape", async () => {
+  it("opens the shared command palette from the global search trigger", () => {
     render(<GlobalSearch />);
-    const trigger = screen.getByRole("button", { name: "Open student search" });
-    trigger.focus();
+    const trigger = screen.getByRole("button", { name: "Open global search" });
+    const onOpen = vi.fn();
+    window.addEventListener("skf-open-search", onOpen);
+
     fireEvent.click(trigger);
 
-    await act(async () => {
-      vi.advanceTimersByTime(80);
-      await Promise.resolve();
-    });
-
-    const input = screen.getByLabelText("Search by name or SKF ID");
-    expect(document.activeElement).toBe(input);
-
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(screen.queryByRole("dialog")).toBeNull();
-
-    await act(async () => {
-      vi.advanceTimersByTime(0);
-      await Promise.resolve();
-    });
-    expect(document.activeElement).toBe(trigger);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    window.removeEventListener("skf-open-search", onOpen);
   });
 });

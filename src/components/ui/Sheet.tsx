@@ -33,7 +33,7 @@ export default function Sheet({
   if (!open || typeof document === "undefined") return null;
 
   return createPortal(
-    <div className="fixed inset-[0px] z-50 flex items-end justify-center">
+    <div className="fixed inset-[0px] z-[100] flex items-end justify-center">
       <button
         type="button"
         aria-hidden="true"

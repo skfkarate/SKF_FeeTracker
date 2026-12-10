@@ -262,7 +262,7 @@ export default function AdmissionsPage() {
   return (
     <PageShell
       hud={{
-        title: "People",
+        title: "Admissions",
         monthLabel: "Admissions",
         backHref: "/dashboard",
         actions: <GlobalSearch />,

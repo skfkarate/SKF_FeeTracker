@@ -21,7 +21,7 @@ function requestTooLarge(request: Request) {
 
 export async function POST(
   request: Request,
-  context: { params: Promise<{ skfId: string }> | { skfId: string } },
+  context: { params: Promise<{ skfId: string }> },
 ) {
   try {
     if (requestTooLarge(request)) {

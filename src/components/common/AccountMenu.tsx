@@ -12,10 +12,20 @@ import { getDisplayName } from "@/lib/display-name";
 
 export default function AccountMenu() {
   const router = useRouter();
-  const [user, setUser] = useState<string | null>(() => getStoredFeeTrackUser());
+  // localStorage is unavailable during SSR, so keep the first client render
+  // identical to the server render before revealing the signed-in menu.
+  const [mounted, setMounted] = useState(false);
+  const [user, setUser] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    // Hydration-safe reveal of localStorage-backed identity.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMounted(true);
+    setUser(getStoredFeeTrackUser());
+  }, []);
 
   useEffect(() => {
     const handlePointerDown = (event: PointerEvent) => {
@@ -33,7 +43,7 @@ export default function AccountMenu() {
     };
   }, []);
 
-  if (!user) return null;
+  if (!mounted || !user) return null;
 
   const displayName = getDisplayName(user);
   const initial = displayName.trim().charAt(0).toUpperCase() || "K";

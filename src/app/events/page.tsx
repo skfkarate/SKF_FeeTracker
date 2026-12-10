@@ -106,8 +106,8 @@ const BRANCHES = [
 
 const EVENT_FILTERS = [
   { value: "all", label: "All" },
-  { value: "belt_exam", label: "Belt Exams" },
   { value: "tournament", label: "Tournaments" },
+  { value: "belt_exam", label: "Belt examinations" },
   { value: "event", label: "Events" },
   { value: "other", label: "Other" },
 ];
@@ -462,6 +462,23 @@ export default function EventCollectionsPage() {
     onConfirm: () => void;
   } | null>(null);
   const collectionsKeyRef = useRef(`${feeYear}-${branch}`);
+
+  // Deep links from Today open the create sheet with the right event type.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const create = params.get("create");
+    if (create !== "tournament" && create !== "examination") return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setEventForm((current) => ({
+      ...current,
+      type: create === "tournament" ? "tournament" : "grading",
+    }));
+    setStep("details");
+    setEventEditorOpen(true);
+    params.delete("create");
+    const query = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+  }, []);
 
   const selectedEvent = useMemo(
     () => data?.events.find((item) => item.event.id === selectedEventId) || null,

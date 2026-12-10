@@ -1,4 +1,5 @@
 import {
+  Award,
   BarChart3,
   BookOpen,
   CalendarDays,
@@ -6,28 +7,33 @@ import {
   Coins,
   Gift,
   GraduationCap,
-  Award,
   HandCoins,
   Images,
   Landmark,
+  LayoutDashboard,
   MessageSquare,
   Settings2,
   ShieldCheck,
   ShoppingBag,
   SlidersHorizontal,
   Trophy,
+  UserPlus,
   Users,
   Wallet,
   type LucideIcon,
 } from "lucide-react";
 
 export type NavigationGroup =
+  | "Primary"
   | "Today"
-  | "People"
+  | "Students"
   | "Finance"
-  | "Operations"
+  | "Events"
   | "Performance"
-  | "Management";
+  | "Management"
+  | "Workspace";
+
+export type NavAccess = "everyone" | "operator" | "manager";
 
 export type NavigationTile = {
   key: string;
@@ -36,21 +42,31 @@ export type NavigationTile = {
   title: string;
   description: string;
   icon: LucideIcon;
-  accent?: string;
   group: NavigationGroup;
+  /** Shown as a primary destination in the desktop sidebar. */
   primary?: boolean;
-  match?: string[];
+  /** Shown in the mobile bottom bar. */
+  mobile?: boolean;
+  /** Grouped into the mobile More sheet. */
   more?: boolean;
+  /** Routes that keep this destination active. */
+  match?: string[];
+  access?: NavAccess;
+  /**
+   * Hidden from navigation but still reachable by URL and search. Used for
+   * compatibility routes that must not compete with a canonical destination.
+   */
+  hidden?: boolean;
+  badge?: "birthdays" | "messages" | "approvals";
 };
 
 /**
- * Single source of truth for every destination. Bottom tabs, the desktop
- * rail and the More sheet derive from this list; there is no hamburger drawer.
+ * Single source of truth for every destination.
  *
- * One route has one home: `/custom`, `/analytics`, `/development`, `/messages`
- * and `/referrals` intentionally appear only once. Tournaments and
- * examinations share the `/events` workspace because the events page does not
- * read query hints; the labels make the intent explicit.
+ * FeeTrack is organised around six workspaces — Today, Students, Finance,
+ * Events, Performance and Management. Entity routes (tournaments,
+ * examinations, rankings, recognition) live *inside* those workspaces rather
+ * than competing with them in the primary navigation.
  */
 export const DESTINATION_TILES: NavigationTile[] = [
   {
@@ -58,73 +74,138 @@ export const DESTINATION_TILES: NavigationTile[] = [
     href: "/dashboard",
     label: "Today",
     title: "Today",
-    description: "Collections, branches and priority work",
-    icon: CalendarDays,
-    group: "Today",
+    description: "Daily command centre, alerts and quick actions",
+    icon: LayoutDashboard,
+    group: "Primary",
     primary: true,
+    mobile: true,
     match: ["/dashboard"],
   },
   {
-    key: "fees",
-    href: "/pending-fees",
-    label: "Fees",
-    title: "Fees",
-    description: "Monthly dues, reminders and calls",
-    icon: HandCoins,
-    group: "Finance",
-    primary: true,
-    match: ["/pending-fees", "/students", "/verifications"],
-  },
-  {
-    key: "people",
-    href: "/admissions",
-    label: "People",
-    title: "People",
-    description: "Admissions and athlete records",
+    key: "students",
+    href: "/students",
+    label: "Students",
+    title: "Students",
+    description: "Directory, admissions and individual workspaces",
     icon: Users,
-    group: "People",
+    group: "Primary",
     primary: true,
-    match: ["/admissions", "/profile-photos"],
+    mobile: true,
+    match: ["/students", "/student-workspace", "/admissions"],
   },
   {
-    key: "money",
+    key: "finance",
     href: "/finances",
-    label: "Money",
-    title: "Money",
-    description: "Master ledger and fund position",
+    label: "Finance",
+    title: "Finance",
+    description: "Collections, ledger, fee setup and recovery",
     icon: Wallet,
-    group: "Finance",
+    group: "Primary",
     primary: true,
-    match: ["/finances"],
+    mobile: true,
+    match: ["/finances", "/pending-fees", "/development", "/referrals"],
+  },
+  {
+    key: "events",
+    href: "/events",
+    label: "Events",
+    title: "Events",
+    description: "Tournaments, belt examinations and academy events",
+    icon: CalendarRange,
+    group: "Primary",
+    primary: true,
+    mobile: true,
+    match: ["/events", "/tournaments", "/examinations", "/blackbelt"],
+  },
+  {
+    key: "performance",
+    href: "/performance",
+    label: "Performance",
+    title: "Performance",
+    description: "Rankings, achievements, recognition and credits",
+    icon: Trophy,
+    group: "Primary",
+    primary: true,
+    more: true,
+    match: ["/performance", "/rankings", "/recognition", "/analytics"],
+  },
+  {
+    key: "management",
+    href: "/management",
+    label: "Management",
+    title: "Management",
+    description: "Branches, staff tools and academy configuration",
+    icon: Settings2,
+    group: "Primary",
+    primary: true,
+    more: true,
+    access: "manager",
+    match: ["/management"],
+  },
+
+  /* Contextual destinations — visible below the six workspaces. */
+  {
+    key: "birthdays",
+    href: "/birthdays",
+    label: "Birthdays",
+    title: "Birthdays",
+    description: "Student wishes and upcoming dates",
+    icon: Gift,
+    group: "Today",
+    more: true,
+    match: ["/birthdays"],
   },
   {
     key: "messages",
     href: "/messages",
     label: "Messages",
     title: "Messages",
-    description: "Parent and student call list",
+    description: "Parent reminder templates and call lists",
     icon: MessageSquare,
-    group: "People",
+    group: "Today",
     more: true,
     match: ["/messages"],
   },
   {
-    key: "birthdays",
-    href: "/birthdays",
-    label: "Birthdays",
-    title: "Birthdays",
-    description: "Student wishes and upcoming events",
-    icon: Gift,
-    group: "People",
+    key: "admissions",
+    href: "/admissions",
+    label: "Admissions",
+    title: "Admissions",
+    description: "Review applications and promote new students",
+    icon: UserPlus,
+    group: "Students",
     more: true,
-    match: ["/birthdays"],
+    access: "operator",
+    match: ["/admissions"],
+  },
+  {
+    key: "student-workspace",
+    href: "/student-workspace",
+    label: "Student workspaces",
+    title: "Student workspaces",
+    description: "Open a student's full record by SKF ID",
+    icon: Users,
+    group: "Students",
+    more: true,
+    match: [],
+  },
+  {
+    key: "collections",
+    href: "/pending-fees",
+    label: "Collections",
+    title: "Monthly collections",
+    description: "Outstanding dues, reminders and recovery",
+    icon: HandCoins,
+    group: "Finance",
+    more: true,
+    match: ["/pending-fees"],
   },
   {
     key: "credits",
     href: "/referrals",
     label: "Credits",
-    title: "Student Credits",
-    description: "Referral credits and adjustments",
+    title: "Referral credits",
+    description: "Source-scoped credits and adjustments",
     icon: Coins,
     group: "Finance",
     more: true,
@@ -133,33 +214,23 @@ export const DESTINATION_TILES: NavigationTile[] = [
   {
     key: "development",
     href: "/development",
-    label: "Development",
-    title: "Development Fund",
-    description: "Allocations, expenses and balance",
+    label: "Development fund",
+    title: "Development fund",
+    description: "Allocations, expenses and fund balance",
     icon: Landmark,
     group: "Finance",
     more: true,
+    access: "manager",
     match: ["/development"],
-  },
-  {
-    key: "events",
-    href: "/events",
-    label: "Events",
-    title: "Events",
-    description: "Full event workspace: fees, students and results",
-    icon: CalendarRange,
-    group: "Operations",
-    more: true,
-    match: ["/events"],
   },
   {
     key: "tournaments",
     href: "/tournaments",
     label: "Tournaments",
-    title: "Tournament workspace",
-    description: "Dedicated tournament creation, entries, fees and results",
+    title: "Tournaments",
+    description: "Tournament workspace, results and medals",
     icon: Trophy,
-    group: "Operations",
+    group: "Events",
     more: true,
     match: ["/tournaments"],
   },
@@ -167,74 +238,31 @@ export const DESTINATION_TILES: NavigationTile[] = [
     key: "examinations",
     href: "/examinations",
     label: "Examinations",
-    title: "Examination workspace",
-    description: "Belt gradings, eligibility, results and certificates",
+    title: "Belt examinations",
+    description: "Grading, approvals, promotions and certificates",
     icon: GraduationCap,
-    group: "Operations",
+    group: "Events",
     more: true,
     match: ["/examinations"],
   },
   {
     key: "blackbelt",
     href: "/blackbelt",
-    label: "Black Belt",
-    title: "Black Belt 2026",
-    description: "Black belt programme readiness and results",
+    label: "Black belt",
+    title: "Black belt programme",
+    description: "Readiness, candidates and programme results",
     icon: ShieldCheck,
-    group: "Operations",
+    group: "Events",
     more: true,
+    access: "operator",
     match: ["/blackbelt"],
-  },
-  {
-    key: "shop",
-    href: "/shop",
-    label: "Shop",
-    title: "Shop",
-    description: "Products, stock and orders",
-    icon: ShoppingBag,
-    group: "Operations",
-    more: true,
-    match: ["/shop"],
-  },
-  {
-    key: "media",
-    href: "/gallery",
-    label: "Media",
-    title: "Media",
-    description: "Photo gallery and public event media",
-    icon: Images,
-    group: "Operations",
-    more: true,
-    match: ["/gallery"],
-  },
-  {
-    key: "practice",
-    href: "/portal-videos",
-    label: "Practice",
-    title: "Practice Library",
-    description: "Portal video library and photos",
-    icon: BookOpen,
-    group: "Performance",
-    more: true,
-    match: ["/portal-videos"],
-  },
-  {
-    key: "student-workspace",
-    href: "/student-workspace",
-    label: "Student",
-    title: "Student workspace",
-    description: "One student: profile, grading, events, fees and ranking",
-    icon: Users,
-    group: "People",
-    more: true,
-    match: ["/student-workspace"],
   },
   {
     key: "rankings",
     href: "/rankings",
     label: "Rankings",
-    title: "Ranking administration",
-    description: "Live ranking, shadow preview and contribution explanations",
+    title: "Rankings",
+    description: "Ranking authority, previews and audit detail",
     icon: Trophy,
     group: "Performance",
     more: true,
@@ -244,66 +272,156 @@ export const DESTINATION_TILES: NavigationTile[] = [
     key: "recognition",
     href: "/recognition",
     label: "Recognition",
-    title: "Outstanding performers",
-    description: "Nomination and approval queue for exceptional performance",
+    title: "Recognition",
+    description: "Outstanding performance nominations and approvals",
     icon: Award,
     group: "Performance",
     more: true,
+    access: "operator",
     match: ["/recognition"],
   },
   {
     key: "insights",
     href: "/website-analytics",
-    label: "Insights",
-    title: "Insights",
-    description: "Website traffic and lead analytics",
+    label: "Website insights",
+    title: "Website insights",
+    description: "Traffic, leads and page performance",
     icon: BarChart3,
     group: "Performance",
     more: true,
+    access: "manager",
     match: ["/website-analytics"],
   },
   {
-    key: "analytics",
-    href: "/analytics",
-    label: "Analytics",
-    title: "Analytics",
-    description: "Athlete and practice performance",
-    icon: BarChart3,
+    key: "practice",
+    href: "/portal-videos",
+    label: "Practice library",
+    title: "Practice library",
+    description: "Videos, folders and student practice activity",
+    icon: BookOpen,
     group: "Performance",
     more: true,
-    match: ["/analytics"],
+    match: ["/portal-videos"],
   },
   {
-    key: "settings",
-    href: "/timetable",
-    label: "Timetable",
-    title: "Settings",
-    description: "Timetable and branch configuration",
-    icon: Settings2,
+    key: "shop",
+    href: "/shop",
+    label: "Shop",
+    title: "Shop",
+    description: "Products, stock and orders",
+    icon: ShoppingBag,
     group: "Management",
     more: true,
+    access: "manager",
+    match: ["/shop"],
+  },
+  {
+    key: "media",
+    href: "/gallery",
+    label: "Media",
+    title: "Media library",
+    description: "Public gallery and event photography",
+    icon: Images,
+    group: "Management",
+    more: true,
+    access: "manager",
+    match: ["/gallery"],
+  },
+  {
+    key: "timetable",
+    href: "/timetable",
+    label: "Timetable",
+    title: "Timetable",
+    description: "Branch schedules and class configuration",
+    icon: CalendarDays,
+    group: "Management",
+    more: true,
+    access: "manager",
     match: ["/timetable"],
   },
   {
     key: "custom",
     href: "/custom",
-    label: "Custom Ops",
-    title: "Custom Ops",
-    description: "Year ledger and manual entries",
+    label: "Year ledger",
+    title: "Year ledger",
+    description: "Manual entries and year-level corrections",
     icon: SlidersHorizontal,
     group: "Management",
     more: true,
+    access: "manager",
     match: ["/custom"],
   },
 ];
 
 export const PRIMARY_TILES = DESTINATION_TILES.filter((tile) => tile.primary);
+export const MOBILE_TILES = DESTINATION_TILES.filter((tile) => tile.mobile);
 export const MORE_TILES = DESTINATION_TILES.filter((tile) => tile.more);
-export const DESTINATION_GROUPS: Array<{ title: NavigationGroup; tiles: NavigationTile[] }> = [
-  { title: "Today", tiles: DESTINATION_TILES.filter((tile) => tile.group === "Today") },
-  { title: "People", tiles: DESTINATION_TILES.filter((tile) => tile.group === "People") },
-  { title: "Finance", tiles: DESTINATION_TILES.filter((tile) => tile.group === "Finance") },
-  { title: "Operations", tiles: DESTINATION_TILES.filter((tile) => tile.group === "Operations") },
-  { title: "Performance", tiles: DESTINATION_TILES.filter((tile) => tile.group === "Performance") },
-  { title: "Management", tiles: DESTINATION_TILES.filter((tile) => tile.group === "Management") },
+
+/**
+ * Secondary sidebar groups. Entity routes that already live *inside* a
+ * workspace (tournaments, examinations, black belt, the student workspace) are
+ * intentionally absent so the sidebar never re-fragments a unified workspace.
+ */
+const SIDEBAR_EXCLUDED = new Set([
+  "tournaments",
+  "examinations",
+  "blackbelt",
+  "student-workspace",
+  "insights",
+]);
+
+export const SIDEBAR_GROUPS: Array<{ title: string; tiles: NavigationTile[] }> = [
+  { title: "Today", tiles: DESTINATION_TILES.filter((t) => t.group === "Today" && !t.primary && !t.hidden) },
+  { title: "Students", tiles: DESTINATION_TILES.filter((t) => t.group === "Students" && !t.hidden && !SIDEBAR_EXCLUDED.has(t.key)) },
+  { title: "Finance", tiles: DESTINATION_TILES.filter((t) => t.group === "Finance" && !t.hidden) },
+  { title: "Events", tiles: DESTINATION_TILES.filter((t) => t.group === "Events" && !t.hidden && !SIDEBAR_EXCLUDED.has(t.key)) },
+  { title: "Performance", tiles: DESTINATION_TILES.filter((t) => t.group === "Performance" && !t.hidden && !SIDEBAR_EXCLUDED.has(t.key)) },
+  { title: "Management", tiles: DESTINATION_TILES.filter((t) => t.group === "Management" && !t.hidden && !SIDEBAR_EXCLUDED.has(t.key)) },
 ];
+
+/** Mobile More sheet grouping. */
+export const MORE_GROUPS: Array<{ title: string; tiles: NavigationTile[] }> = [
+  { title: "Workspaces", tiles: DESTINATION_TILES.filter((t) => t.group === "Primary" && t.more) },
+  { title: "Today", tiles: DESTINATION_TILES.filter((t) => t.group === "Today") },
+  { title: "Students & finance", tiles: DESTINATION_TILES.filter((t) => (t.group === "Students" || t.group === "Finance") && t.more) },
+  { title: "Events", tiles: DESTINATION_TILES.filter((t) => t.group === "Events") },
+  { title: "Performance", tiles: DESTINATION_TILES.filter((t) => t.group === "Performance") },
+  { title: "Management", tiles: DESTINATION_TILES.filter((t) => t.group === "Management") },
+];
+
+export function normalizeRole(role?: string | null) {
+  return String(role || "").trim().toLowerCase();
+}
+
+/** Management tools are admin-only; operators can run events and admissions. */
+export function canAccess(access: NavAccess | undefined, role?: string | null) {
+  if (!access || access === "everyone") return true;
+  const normalized = normalizeRole(role);
+  if (normalized === "admin") return true;
+  if (access === "manager") return false;
+  return normalized === "instructor" || normalized === "fee_manager";
+}
+
+/** Read-only staff should never be offered financial write actions. */
+export function canWriteFinance(role?: string | null) {
+  const normalized = normalizeRole(role);
+  return normalized === "admin" || normalized === "instructor" || normalized === "fee_manager";
+}
+
+export function canCreateEvents(role?: string | null) {
+  const normalized = normalizeRole(role);
+  return normalized === "admin" || normalized === "instructor" || normalized === "fee_manager";
+}
+
+export function visibleTiles(tiles: NavigationTile[], role?: string | null) {
+  return tiles.filter((tile) => !tile.hidden && canAccess(tile.access, role));
+}
+
+export function isActivePath(pathname: string | null, paths: string[]) {
+  if (!pathname) return false;
+  return paths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
+}
+
+export function isActiveTile(pathname: string | null, tile: NavigationTile) {
+  return isActivePath(pathname, tile.match?.length ? tile.match : [tile.href]);
+}
