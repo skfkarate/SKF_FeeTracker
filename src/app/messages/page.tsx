@@ -1,4 +1,5 @@
 "use client";
+import WhatsAppPreview from "@/components/ui/WhatsAppPreview";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -770,7 +771,7 @@ function MessagesContent() {
               </div>
             ) : null}
             <div className="max-h-[55vh] overflow-y-auto rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[16px] text-sm leading-relaxed text-[color:var(--color-text)] whitespace-pre-wrap">
-              {previewMessage}
+              <WhatsAppPreview message={previewMessage} />
             </div>
             <div className="mt-[16px] grid gap-[8px] sm:grid-cols-2">
               <button

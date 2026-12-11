@@ -21,6 +21,7 @@ import FeeYearSelector from "@/components/common/FeeYearSelector";
 import NotificationBell from "@/components/common/NotificationBell";
 import PageShell from "@/components/ui/PageShell";
 import SegmentedTabs, { type SegmentOption } from "@/components/ui/SegmentedTabs";
+import WhatsAppPreview from "@/components/ui/WhatsAppPreview";
 import Sheet from "@/components/ui/Sheet";
 import { getStudents, type Student } from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
@@ -451,7 +452,7 @@ function PendingFeesContent({ searchParams }: { searchParams: Pick<URLSearchPara
           setPreviewPeriod(null);
         }}
         footer={
-          <div className={`wish-actions grid gap-[8px] ${whatsAppUrl ? "grid-cols-2" : "grid-cols-1"}`}>
+          <div className={`wish-actions grid gap-[8px] ${whatsAppUrl ? "grid-cols-[minmax(0,.8fr)_minmax(0,1.2fr)]" : "grid-cols-1"}`}>
             <button
               type="button"
               onClick={() => void copyMessage()}
@@ -461,7 +462,7 @@ function PendingFeesContent({ searchParams }: { searchParams: Pick<URLSearchPara
               Copy
             </button>
             {whatsAppUrl ? (
-              <a href={whatsAppUrl} target="_blank" rel="noopener noreferrer" className="btn-primary justify-center">
+              <a href={whatsAppUrl} target="_blank" rel="noopener noreferrer" className="btn-primary justify-center whitespace-nowrap">
                 <MessageCircle size={16} aria-hidden="true" /> Open WhatsApp
               </a>
             ) : null}
@@ -542,7 +543,7 @@ function PendingFeesContent({ searchParams }: { searchParams: Pick<URLSearchPara
             {!cleanIndianPhone(phoneValue(previewStudent)) && <p className="inline-notice">A valid parent WhatsApp number is needed. You can still copy the message. <Link className="text-link" href={`/student-workspace/${encodeURIComponent(previewStudent.id)}`}>Update contact</Link></p>}
             {previewFeedback && <p role="status" className="surface-meta">{previewFeedback}</p>}
             <div className="whitespace-pre-wrap rounded-[var(--radius-row)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[16px] text-sm leading-relaxed text-[color:var(--color-text)]">
-              {previewMessage}
+              <WhatsAppPreview message={previewMessage} />
             </div>
           </div>
         ) : null}
