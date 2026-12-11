@@ -79,7 +79,7 @@ Rules:
 Current draft or details:
 [paste the rough message or required details here]`;
 
-const BATCH_SIZE = 5;
+const BATCH_SIZE = 1;
 
 type ChatOpenResult = "opened" | "navigated" | "blocked";
 
@@ -810,7 +810,7 @@ function MessagesContent() {
                   className="btn-primary inline-flex min-h-[44px] items-center justify-center gap-[8px] px-[16px] text-sm disabled:opacity-50"
                 >
                   <Send className="h-[16px] w-[16px]" />
-                  Open Next {BATCH_SIZE}
+                  Open next chat
                 </button>
                 <button
                   type="button"
