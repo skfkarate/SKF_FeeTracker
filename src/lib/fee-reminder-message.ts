@@ -76,6 +76,7 @@ export function replaceFeeReminderPlaceholders(
     .replace(/{student_name}/g, studentName(student))
     .replace(/{parent_name}/g, student.parentName || "Parent")
     .replace(/{pending_amount}/g, formatINR(amount))
+    .replace(/{month_and_year}/g, `${MONTHS[context.monthIndex]} ${context.year}`)
     .replace(/{month}/g, `${MONTHS[context.monthIndex]} ${context.year}`)
     .replace(/{branch}/g, branchMessageName(context.branch))
     .replace(/{skf_id}/g, student.id);

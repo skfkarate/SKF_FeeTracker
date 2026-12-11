@@ -50,7 +50,7 @@ const GROUPS: Array<{ title: string; caption: string; tools: Tool[] }> = [
         icon: Landmark,
       },
       {
-        title: "Year ledger",
+        title: "Treasury",
         description: "Manual entries and year-level corrections",
         href: "/custom",
         icon: SlidersHorizontal,

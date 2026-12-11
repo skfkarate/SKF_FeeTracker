@@ -1,13 +1,12 @@
 {
-  "name": "SKF FeeTrack",
-  "short_name": "FeeTrack",
-  "description": "Fee Management System for SKF Karate",
+  "name": "Team SKF",
+  "short_name": "Team SKF",
+  "description": "SKF Academy team workspace",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#0a0a0a",
-  "theme_color": "#0a0a0a",
-  "orientation": "portrait",
+  "background_color": "#f5f4f0",
+  "theme_color": "#f5f4f0",
   "icons": [
     {
       "src": "/feetrack-192.png",

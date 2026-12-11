@@ -315,20 +315,13 @@ function FinanceWorkspace() {
           <div className="space-y-[24px]">
             {section === "overview" && (
               <>
-                <div className="summary-strip finance-summary-strip">
-                  {[
-                    { label: "Collected", value: currency(data.summary.collected), note: `${data.summary.paidStudents} students paid`, formula: "monthlyFeeCash" },
-                    { label: "Outstanding", value: currency(data.summary.pending), note: `${data.summary.pendingStudents} awaiting payment`, formula: "pending" },
-                    { label: "Collection rate", value: `${data.summary.collectionRate}%`, note: `${data.summary.paidStudents} of ${data.summary.activeStudents} fee-active students`, formula: "all" },
-                  ].map((metric) => (
-                    <button key={metric.label} type="button" className="metric text-left hover:!bg-[color:var(--surface-raised)]"
-                      onClick={() => { setActiveFormula(metric.formula); setStatusFilter(""); setLedgerQuery(""); setSection("ledger"); }}>
-                      <span className="metric-label">{metric.label}</span>
-                      <span className="metric-value">{metric.value}</span>
-                      <span className="metric-note">{metric.note}</span>
-                    </button>
-                  ))}
-                </div>
+                <section className="ledger-hero">
+                  <h2>Monthly collections</h2>
+                  <p className="today-collection-value">{currency(data.summary.collected)}</p>
+                  <dl><div><dt>Outstanding</dt><dd>{currency(data.summary.pending)}</dd></div>
+                  <div><dt>Students paid</dt><dd>{data.summary.paidStudents} of {data.summary.activeStudents}</dd></div></dl>
+                  <button className="text-link mt-[16px] text-current" onClick={() => setSection("ledger")}>View monthly ledger →</button>
+                </section>
                 {data.warnings.map((warning) => (
                   <p key={warning.message} className={`inline-notice ${warning.level === "danger" ? "inline-notice--error" : "inline-notice--warning"}`}>
                     <AlertTriangle size={16} className="shrink-0" aria-hidden="true" /> {warning.message}
@@ -336,7 +329,7 @@ function FinanceWorkspace() {
                 ))}
                 <section className="surface-card" aria-labelledby="finance-summary">
                   <div className="surface-head">
-                    <div><h2 id="finance-summary" className="surface-title">Cash position</h2><p className="surface-meta">{data.formulas.availableBalance}</p></div>
+                    <div><h2 id="finance-summary" className="surface-title">Ledger position</h2><p className="surface-meta">{data.formulas.availableBalance}</p></div>
                     <span className="numeric shrink-0 text-[clamp(1rem,3.2vw,1.5rem)]">{currency(data.summary.availableBalance)}</span>
                   </div>
                   {[...data.incomeBreakdown, ...data.expenseBreakdown].map((item) => (
@@ -416,7 +409,8 @@ function FinanceWorkspace() {
               </div>
               <div className="mb-[16px] flex flex-wrap gap-[8px]">
                 {canRecord && <button type="button" className="btn-ghost inline-flex gap-[8px]" onClick={() => setShowAddIncome(true)}><Plus size={15} aria-hidden="true" /> Add income</button>}
-                <Link href="/custom" className="btn-ghost">Year ledger</Link>
+                <Link href="/custom" className="btn-ghost">Treasury</Link>
+                <Link href="/pending-fees" className="btn-ghost">Outstanding dues &amp; reminders</Link>
                 <Link href="/referrals" className="btn-ghost">Referral credits</Link>
               </div>
               <div className="grid grid-cols-2 md:grid-cols-5 gap-[12px]">

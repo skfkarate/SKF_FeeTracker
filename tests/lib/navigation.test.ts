@@ -11,24 +11,24 @@ import {
   SIDEBAR_GROUPS,
 } from "@/lib/navigation";
 
-describe("six-destination navigation model", () => {
-  it("exposes the six canonical workspaces as primary destinations", () => {
+describe("five-destination navigation model", () => {
+  it("exposes the five canonical workspaces as primary destinations", () => {
     expect(PRIMARY_TILES.map((tile) => tile.label)).toEqual([
-      "Today",
+      "Home",
       "Students",
       "Finance",
       "Events",
-      "Performance",
-      "Management",
+      "Academy",
     ]);
   });
 
-  it("keeps the mobile bar to four workspaces plus More", () => {
+  it("keeps the mobile bar to five primary workspaces", () => {
     expect(MOBILE_TILES.map((tile) => tile.label)).toEqual([
-      "Today",
+      "Home",
       "Students",
       "Finance",
       "Events",
+      "Academy",
     ]);
   });
 

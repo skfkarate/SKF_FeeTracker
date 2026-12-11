@@ -266,6 +266,7 @@ export default function AdmissionsPage() {
         bell: <NotificationBell />,
       }}
     >
+      <h1 className="ws-title mb-[24px]">Admissions</h1>
       <p className="mb-[20px] max-w-2xl text-[13px] leading-relaxed text-[color:var(--color-text-dim)]">
         Review branch admission forms, approve students into the SKF portal, and manage branch promo codes.
       </p>

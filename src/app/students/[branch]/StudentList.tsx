@@ -20,7 +20,6 @@ import {
   Search,
   Filter,
   Download,
-  ExternalLink,
   Award,
 
   CheckCircle2,
@@ -124,8 +123,6 @@ const isHiddenFromStudentList = (student: Student) =>
   normalizeStudentStatus(student.monthStatus) === "n/a" ||
   normalizeStudentStatus(student.status) === "waived";
 
-const isLocalPublicUrl = (value: string) =>
-  /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::|\/|$)/i.test(value);
 
 export default function StudentList({ branch }: { branch: string }) {
   const router = useRouter();
@@ -641,20 +638,6 @@ export default function StudentList({ branch }: { branch: string }) {
 
   const branchName =
     branch === "MPSC" ? "MP SPORTS CLUB" : branch?.toUpperCase();
-  const adminStudentsUrl = useMemo(() => {
-    const configuredBase = process.env.NEXT_PUBLIC_SKF_KARATE_URL?.trim();
-    const base =
-      !configuredBase ||
-      (process.env.NODE_ENV === "production" && isLocalPublicUrl(configuredBase))
-        ? "https://www.skfkarate.org"
-        : configuredBase;
-    if (!base) return "";
-    try {
-      return new URL("/admin/students/new", base).toString();
-    } catch {
-      return "";
-    }
-  }, []);
 
   const handleRowKeyDown = (
     event: ReactKeyboardEvent<HTMLDivElement>,
@@ -1056,26 +1039,8 @@ export default function StudentList({ branch }: { branch: string }) {
               <Filter className="w-[12px] h-[12px]" />
               {showPendingOnly ? "Pending View" : "All Students"}
             </button>
-            {adminStudentsUrl ? (
-              <a
-                href={adminStudentsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex-1 px-[16px] min-h-[44px] text-sm rounded-[var(--radius-row)] border border-[color:var(--color-accent-border)] bg-[color:var(--color-well)] text-[color:var(--color-text-dim)] hover:bg-[color:var(--color-accent-strong)] hover:text-[color:var(--color-accent-ink)] transition-all duration-200 font-medium tracking-wide flex items-center justify-center gap-[8px]"
-              >
-                <ExternalLink className="w-[12px] h-[12px]" />
-                <span>Add in Admin</span>
-              </a>
-            ) : (
-              <button
-                disabled
-                className="flex-1 px-[16px] min-h-[44px] text-sm rounded-[var(--radius-row)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] text-[color:var(--color-text-dim)] font-medium tracking-wide flex items-center justify-center gap-[8px] cursor-not-allowed"
-                title="Student creation is managed in SKF-Karate admin."
-              >
-                <ExternalLink className="w-[12px] h-[12px]" />
-                <span>Add in Admin</span>
-              </button>
-            )}
+            <button type="button" className="btn-ghost flex-1" onClick={() => router.push("/admissions")}>Admissions</button>
+
           </div>
           <p className="text-center font-mono text-xs uppercase tracking-[0.16em] text-[color:var(--color-text-dim)]">
             <span className="sm:hidden">Hold a card or press Shift+F10 for actions</span>

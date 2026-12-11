@@ -4,7 +4,7 @@ export const FEE_START_YEAR = 2026;
 export const MAX_FEE_YEAR = 2100;
 
 export function getCurrentFeeYear(date = new Date()) {
-  return Math.min(MAX_FEE_YEAR, Math.max(FEE_START_YEAR, date.getFullYear()));
+  return Math.min(MAX_FEE_YEAR, Math.max(FEE_START_YEAR, Number(new Intl.DateTimeFormat("en-GB", {timeZone:"Asia/Kolkata",year:"numeric"}).format(date))));
 }
 
 export function normalizeFeeYear(
@@ -20,7 +20,7 @@ export function normalizeFeeYear(
 /** Normalize a zero-based fee month query param to 0..11. */
 export function normalizeFeeMonth(
   value: string | number | null | undefined,
-  fallback = new Date().getMonth(),
+  fallback = Number(new Intl.DateTimeFormat("en-GB", {timeZone:"Asia/Kolkata",month:"numeric"}).format(new Date())) - 1,
 ) {
   if (value === null || value === undefined || value === "") return fallback;
   const month = Number(value);

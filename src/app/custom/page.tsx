@@ -8,7 +8,7 @@ export default function CustomPage() {
       fallback={
         <div className="min-h-screen text-[color:var(--color-text)]">
           <div className="flex min-h-screen items-center justify-center text-sm text-[color:var(--color-text-dim)]">
-            Loading custom operations...
+            Loading Treasury…
           </div>
         </div>
       }

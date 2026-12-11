@@ -38,6 +38,7 @@ import {
   getStudents,
   summarizeMonthlyRoster,
   getEventCollections,
+  getShopOrders,
   getPaymentVerifications,
   type DashboardStats,
   type EventCollectionItem,
@@ -65,6 +66,7 @@ type OperationsState = {
   admissions: number | null;
   examApprovals: ActionQueueItem[] | null;
   blackBeltAttention: number | null;
+  orders: number | null;
 };
 
 const num = formatIndianNumber;
@@ -146,6 +148,7 @@ function DashboardContent() {
     admissions: null,
     examApprovals: [],
     blackBeltAttention: null,
+    orders: null,
   });
   const [operationsReloadKey, setOperationsReloadKey] = useState(0);
 
@@ -213,9 +216,10 @@ function DashboardContent() {
         getPaymentVerifications(branch),
         canCreateEvents(role) ? getAdmissionDashboard("pending") : null,
         branch === "Overall" ? getBBCandidates() : [],
+        role === "admin" && branch === "Overall" ? getShopOrders() : [],
       ]);
       if (!active) return;
-      const [eventResult, proofResult, admissionResult, blackBeltResult] = results;
+      const [eventResult, proofResult, admissionResult, blackBeltResult, orderResult] = results;
       setOperations({
         loading: eventResult.status === "fulfilled" && canCreateEvents(role),
         year: selectedYear,
@@ -226,6 +230,7 @@ function DashboardContent() {
         admissions:
           admissionResult.status === "fulfilled" ? (admissionResult.value?.applications ?? [])
             .filter((item) => branch === "Overall" || feeRosterBranch(item.branchName || item.branchSlug) === branch).length : null,
+        orders: orderResult.status === "fulfilled" ? orderResult.value.filter(order => ["payment-pending","pending-approval","processing"].includes(order.status.toLowerCase())).length : null,
         examApprovals: [],
         blackBeltAttention:
           blackBeltResult.status === "fulfilled" ? countBlackBeltAttention(blackBeltResult.value) : null,
@@ -262,13 +267,14 @@ function DashboardContent() {
     eventPendingAmount: operations.eventPendingAmount,
     paymentProofs: operations.paymentProofs,
     admissions: operations.admissions,
-    orders: 0,
+    orders: operations.orders,
     blackBeltAttention: operations.blackBeltAttention,
   }), ...tournamentResultQueue(operations.eventItems ?? []), ...(operations.examApprovals ?? [])];
   const queueIncomplete = [
     operations.eventItems,
     operations.eventPendingAmount,
     operations.paymentProofs,
+    operations.orders,
     operations.admissions,
     operations.examApprovals,
     operations.blackBeltAttention,
@@ -283,7 +289,7 @@ function DashboardContent() {
     <PageTransition>
       <PageShell
         hud={{
-          title: "FeeTrack",
+          title: "Team SKF",
           bell: <NotificationBell proofBranch={branch} />,
         }}
       >
@@ -358,6 +364,7 @@ function DashboardContent() {
             <div className="surface-head items-center">
               <div>
                 <h2 className="surface-title">Needs your attention</h2>
+                <Link href="/notifications" className="text-link min-h-[44px]">View action centre</Link>
 
               </div>
               <button
@@ -373,6 +380,9 @@ function DashboardContent() {
                 <RefreshCw className={operations.loading ? "animate-spin" : undefined} size={15} aria-hidden="true" />
               </button>
             </div>
+            {queueIncomplete && !operations.loading && queue.length > 0 && (
+              <p role="status" className="inline-notice mx-[16px] my-[12px]">Some operational queues could not be loaded. Refresh to try again.</p>
+            )}
             {needsReminders && (
               <Link href={collectionsHref} className="list-row today-task">
                 <span className="today-task-icon"><HandCoins size={18} aria-hidden="true" /></span>
@@ -393,7 +403,7 @@ function DashboardContent() {
                   {queue.map((item) => (
                     <li key={item.key}>
                       <button type="button" onClick={() => {
-                        if (item.key === "payments") window.dispatchEvent(new Event("skf-open-notifications"));
+                        if (item.key === "payments") router.push(`/notifications?branch=${encodeURIComponent(branch)}`);
                         else router.push(item.key === "event-fees" ? `/finances?section=events&year=${selectedYear}&month=${selectedMonth}&branch=${encodeURIComponent(branch)}` : item.href);
                       }} className="list-row w-full text-left">
                         <span className="min-w-[0px] flex-1">
@@ -427,7 +437,7 @@ function DashboardContent() {
           </section>}
           <section className="surface-card self-start" aria-label="Quick actions">
             <div className="surface-head"><h2 className="surface-title">Quick actions</h2></div>
-            {canCreate && <Link href="/admissions" className="list-row"><UserPlus size={16} aria-hidden="true" /><span className="list-row-title flex-1">Add student</span><ArrowRight size={15} aria-hidden="true" /></Link>}
+            {canCreate && <Link href="/admissions" className="list-row"><UserPlus size={16} aria-hidden="true" /><span className="list-row-title flex-1">Admissions</span><ArrowRight size={15} aria-hidden="true" /></Link>}
             <Link href={canCreate ? "/events?create=event" : "/events"} className="list-row"><CalendarDays size={16} aria-hidden="true" /><span className="list-row-title flex-1">{canCreate ? "Create event" : "Browse events"}</span><ArrowRight size={15} aria-hidden="true" /></Link>
             <Link href="/birthdays" className="list-row"><Cake size={16} aria-hidden="true" /><span className="list-row-title flex-1">Birthdays</span><ArrowRight size={15} aria-hidden="true" /></Link>
           </section>

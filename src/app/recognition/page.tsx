@@ -66,7 +66,7 @@ export default function RecognitionPage() {
       <div className="space-y-[16px]">
         <div className="flex items-center gap-[10px]">
           <Award className="h-[18px] w-[18px] text-[color:var(--accent-text)]" />
-          <h1 className="text-lg font-semibold text-[color:var(--color-text)]">Outstanding performers</h1>
+          <h1 className="text-lg font-semibold text-[color:var(--color-text)]">Recognition</h1>
         </div>
 
         {loadError ? <p className="text-xs text-[color:var(--color-text)]">{loadError}</p> : null}

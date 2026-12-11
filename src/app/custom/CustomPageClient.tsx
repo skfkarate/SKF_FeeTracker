@@ -1,19 +1,21 @@
 "use client";
+import { useSearchParams } from "next/navigation";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
-  ArrowDownRight,
-  BadgeCheck,
+
+
   CalendarDays,
-  Clock,
+
   HandCoins,
   Loader2,
   MinusCircle,
   Plus,
   RefreshCw,
   Search,
-  Trash2,
+  ChevronRight,
+  Clock,
   UserRound,
   Wallet,
 } from "lucide-react";
@@ -25,7 +27,7 @@ import { PageTransition } from "@/components/common/PageTransition";
 import PageShell from "@/components/ui/PageShell";
 import Sheet from "@/components/ui/Sheet";
 import SegmentedTabs, { type SegmentOption } from "@/components/ui/SegmentedTabs";
-import StatTile from "@/components/ui/StatTile";
+import { parseTreasuryAmount, treasuryRequest } from "@/lib/treasury";
 import LedgerRow from "@/components/ui/LedgerRow";
 import StatusPill, { type LedgerStatus } from "@/components/ui/StatusPill";
 import {
@@ -33,22 +35,18 @@ import {
   createManualStudentFee,
   deleteRemoval,
   getCustomOperations,
-  getStudents,
+  searchStudents,
   type CustomOperationRemoval,
   type CustomOperationsData,
-  type Student,
+
 } from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
 import { isPaidFeeRecordStatus, normalizeFeeStatus } from "@/lib/fee-status";
+import { startOfToday } from "@/lib/timeline";
 import { getCurrentFeeYear } from "@/lib/fee-year";
 import { amountToIndianWords } from "@/lib/receipts/monthly";
 import { useToast } from "@/lib/use-toast";
 import { formatINR } from "@/lib/money";
-
-const BRANCHES = [
-  { key: "MPSC" as const, label: "MP" },
-  { key: "Herohalli" as const, label: "Herohalli" },
-];
 
 const MONTHS = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -69,15 +67,15 @@ const SCOPE_OPTIONS = [
 
 const PENDING_STATUSES = new Set(["due", "overdue", "rejected", "pending_verification"]);
 
-type BranchKey = (typeof BRANCHES)[number]["key"];
-type SearchableStudent = Student & { branch: BranchKey; branchLabel: string };
-type ActivityFilter = "all" | "out" | "dues";
+type SearchableStudent = { id: string; name: string; branch: string; branchLabel: string };
+type ActivityFilter = "all" | "out" | "pending" | "paid";
 type CustomSheet = "due" | "out" | null;
 
 const ACTIVITY_FILTERS: SegmentOption<ActivityFilter>[] = [
   { value: "all", label: "All" },
   { value: "out", label: "Money out" },
-  { value: "dues", label: "Dues" },
+  { value: "pending", label: "Pending" },
+  { value: "paid", label: "Collected" },
 ];
 
 type ActivityItem = {
@@ -100,35 +98,14 @@ type ActivityGroup = {
   paidDues: number;
 };
 
-function todayInputDate() {
-  const now = new Date();
-  const localDate = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
-  return localDate.toISOString().slice(0, 10);
-}
-
 /** Keep the due date in the selected year and month, matching the month option label. */
 function defaultDueDate(year: number, month: number) {
   const lastDay = new Date(year, month + 1, 0).getDate();
-  const day = Math.min(new Date().getDate(), lastDay);
+  const day = Math.min(startOfToday().getDate(), lastDay);
   return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
 const formatCurrency = formatINR;
-
-function parseAmountInput(value: string) {
-  const normalized = value.toLowerCase().replace(/[₹,\s]/g, "");
-  if (!normalized) return Number.NaN;
-  const match = normalized.match(/^(\d+(?:\.\d+)?)(k|l|lakh|lac|m)?$/);
-  if (!match) return Number.NaN;
-  const base = Number(match[1]);
-  if (!Number.isFinite(base)) return Number.NaN;
-  const unit = match[2];
-  const multiplier =
-    unit === "k" ? 1_000 :
-    unit === "l" || unit === "lakh" || unit === "lac" ? 1_00_000 :
-    unit === "m" ? 10_00_000 : 1;
-  return Math.round(base * multiplier);
-}
 
 function normalize(value: string) {
   return value.trim().toLowerCase();
@@ -156,14 +133,16 @@ function statusLabel(status: string) {
 
 function balanceClass(amount: number | null) {
   if (amount === null) return "text-[color:var(--color-text)]";
-  return amount < 0 ? "text-[color:var(--color-text-dim)]" : "text-[color:var(--color-text-dim)]";
+  return amount < 0 ? "text-[color:var(--color-danger)]" : "text-[color:var(--color-text-dim)]";
 }
 
 export default function CustomPageClient() {
-  const { user, checking } = useFeeTrackAuth();
+  const { user, checking, branchScope } = useFeeTrackAuth();
   const { toast } = useToast();
+  const params = useSearchParams();
+  const targetCharge = params.get("charge");
   const currentFeeYear = getCurrentFeeYear();
-  const currentMonth = new Date().getMonth();
+  const currentMonth = startOfToday().getMonth();
 
   const [year, setYear] = useState(currentFeeYear);
   const [data, setData] = useState<CustomOperationsData | null>(null);
@@ -174,9 +153,12 @@ export default function CustomPageClient() {
   const [search, setSearch] = useState("");
   const [sheet, setSheet] = useState<CustomSheet>(null);
   const [deleteTarget, setDeleteTarget] = useState<CustomOperationRemoval | null>(null);
+  const [correctionReason,setCorrectionReason] = useState("");
   const [deleting, setDeleting] = useState(false);
 
   // === Custom due form ===
+  const [review, setReview] = useState(false);
+  const sending = useRef(false);
   const [students, setStudents] = useState<SearchableStudent[]>([]);
   const [loadingStudents, setLoadingStudents] = useState(false);
   const [studentSearch, setStudentSearch] = useState("");
@@ -196,7 +178,7 @@ export default function CustomPageClient() {
   const [outDescription, setOutDescription] = useState("");
   const [submittingOut, setSubmittingOut] = useState(false);
   const operationsKeyRef = useRef("");
-  const studentsKeyRef = useRef("");
+
 
   const loadData = useCallback(async (forceRefresh = false) => {
     if (!user || checking) return;
@@ -223,42 +205,6 @@ export default function CustomPageClient() {
     }
   }, [checking, user, year]);
 
-  const loadStudents = useCallback(async () => {
-    if (!user || checking) return;
-    const requestKey = `${year}-${currentMonth}`;
-    if (studentsKeyRef.current === requestKey && (students.length > 0 || loadingStudents)) return;
-    studentsKeyRef.current = requestKey;
-    setLoadingStudents(true);
-    try {
-      const rows = await Promise.all(
-        BRANCHES.map(async (branch) => {
-          const branchStudents = await getStudents(branch.key, currentMonth, false, year);
-          return branchStudents.map((student) => ({
-            ...student,
-            branch: branch.key,
-            branchLabel: branch.label,
-          }));
-        }),
-      );
-      if (studentsKeyRef.current !== requestKey) return;
-      const bySkfId = new Map<string, SearchableStudent>();
-      for (const student of rows.flat()) {
-        if (student.status === "Discontinued") continue;
-        if (!bySkfId.has(student.id)) bySkfId.set(student.id, student);
-      }
-      setStudents(
-        Array.from(bySkfId.values()).sort((a, b) =>
-          a.id.localeCompare(b.id, undefined, { numeric: true, sensitivity: "base" }),
-        ),
-      );
-    } catch (studentError) {
-      if (studentsKeyRef.current !== requestKey) return;
-      toast(studentError instanceof Error ? studentError.message : "Unable to load students.", "error");
-    } finally {
-      if (studentsKeyRef.current === requestKey) setLoadingStudents(false);
-    }
-  }, [checking, currentMonth, loadingStudents, students.length, toast, user, year]);
-
   useEffect(() => {
     let cancelled = false;
     const id = window.setTimeout(() => {
@@ -272,32 +218,41 @@ export default function CustomPageClient() {
     };
   }, [loadData]);
 
-  const openDueSheet = () => {
-    setSheet("due");
-    if (students.length === 0 && !loadingStudents) {
-      window.setTimeout(() => {
-        void loadStudents();
-      }, 0);
-    }
-  };
-
-  const studentResults = useMemo(() => {
-    const query = normalize(studentSearch);
-    if (!query) return [];
-    return students
-      .filter((student) => {
-        const id = normalize(student.id);
-        const name = normalize(student.name);
-        return id.includes(query) || name.includes(query);
-      })
-      .sort((a, b) => {
-        const aExact = normalize(a.id) === query ? 0 : 1;
-        const bExact = normalize(b.id) === query ? 0 : 1;
-        if (aExact !== bExact) return aExact - bExact;
-        return a.id.localeCompare(b.id, undefined, { numeric: true, sensitivity: "base" });
-      })
-      .slice(0, 8);
-  }, [studentSearch, students]);
+  const openDueSheet = () => setSheet("due");
+  const scopeOptions = SCOPE_OPTIONS.filter(({ value }) =>
+    /^(all|both|global)$/i.test(branchScope) || value === branchScope ||
+    (value === "MPSC" && /^(mp sports club|mpsc)$/i.test(branchScope)));
+  const scope = scopeOptions.some(o => o.value === outScope) ? outScope : scopeOptions[0]?.value || "";
+  const query = studentSearch.trim();
+  useEffect(() => {
+    if (!user || checking || sheet !== "due" || !query || selectedStudent) return;
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      setLoadingStudents(true);
+      try {
+        const page = await searchStudents({ query, pageSize: 8 });
+        if (active) setStudents(page.items.filter(s => s.status.toLowerCase() !== "discontinued").map(s => ({
+          id: s.skfId, name: s.name, branch: s.branch, branchLabel: s.branch,
+        })));
+      } catch (error) {
+        if (active) toast(error instanceof Error ? error.message : "Student search unavailable.", "error");
+      } finally { if (active) setLoadingStudents(false); }
+    }, 180);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [query, sheet, user, checking, selectedStudent, toast]);
+  useEffect(() => {
+    if (!user || checking || !targetCharge) return;
+    let active = true;
+    void searchStudents({query:targetCharge,pageSize:1}).then(page => {
+      const student = page.items.find(item => item.skfId === targetCharge);
+      if (active && student) {
+        setSelectedStudent({id:student.skfId,name:student.name,branch:student.branch,branchLabel:student.branch});
+        setSheet("due");
+      }
+    }).catch(() => { if (active) toast("Student could not be selected. Use search to try again.","error"); });
+    return () => { active = false; };
+  }, [user,checking,targetCharge,toast]);
+  const studentResults = query ? students : [];
 
   const activityGroups = useMemo<ActivityGroup[]>(() => {
     if (!data) return [];
@@ -336,13 +291,14 @@ export default function CustomPageClient() {
     const query = normalize(search);
     const matching = allItems.filter((item) => {
       if (filter === "out" && item.kind !== "removal") return false;
-      if (filter === "dues" && item.kind !== "due") return false;
+      if (filter === "pending" && (item.kind !== "due" || !PENDING_STATUSES.has(normalizeFeeStatus(item.status)))) return false;
+      if (filter === "paid" && (item.kind !== "due" || !isPaidFeeRecordStatus(item.status))) return false;
       if (!query) return true;
       return `${item.title} ${item.subtitle} ${item.status}`.toLowerCase().includes(query);
     });
 
     const groups = new Map<number, ActivityGroup>();
-    for (const item of allItems) {
+    for (const item of matching) {
       const group = groups.get(item.month) || {
         month: item.month,
         items: [],
@@ -377,8 +333,8 @@ export default function CustomPageClient() {
       .sort((a, b) => b.month - a.month);
   }, [data, filter, search]);
 
-  const parsedDueAmount = parseAmountInput(dueAmount);
-  const parsedOutAmount = parseAmountInput(outAmount);
+  const parsedDueAmount = parseTreasuryAmount(dueAmount);
+  const parsedOutAmount = parseTreasuryAmount(outAmount);
   const monthBalanceByIndex = useMemo(
     () => new Map((data?.monthly || []).map((row) => [row.month, row])),
     [data],
@@ -394,7 +350,7 @@ export default function CustomPageClient() {
     parsedDueAmount > 0 &&
     !submittingDue;
   const canSubmitOut =
-    outTitle.trim().length > 0 &&
+    Boolean(scope) && outTitle.trim().length > 0 &&
     Number.isFinite(parsedOutAmount) &&
     parsedOutAmount > 0 &&
     !submittingOut;
@@ -434,9 +390,8 @@ export default function CustomPageClient() {
     setOutDescription("");
   };
 
-  const handleSubmitDue = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!selectedStudent || submittingDue) return;
+  const handleSubmitDue = async () => {
+    if (!selectedStudent || !user || sending.current) return;
     const trimmedTitle = dueTitle.trim();
     if (!trimmedTitle) {
       toast("Enter the due title", "error");
@@ -447,9 +402,10 @@ export default function CustomPageClient() {
       return;
     }
 
+    sending.current = true;
     setSubmittingDue(true);
     try {
-      await createManualStudentFee({
+      const payload = {
         studentId: selectedStudent.id,
         branch: selectedStudent.branch,
         month: dueMonth,
@@ -458,7 +414,11 @@ export default function CustomPageClient() {
         amount: parsedDueAmount,
         dueDate: dueDate || undefined,
         description: dueNote.trim() || undefined,
-      });
+      };
+      const req = await treasuryRequest(user, "charge", payload);
+      await createManualStudentFee({ ...payload, requestId: req.id });
+      req.confirmed();
+      setReview(false);
       toast(
         `${trimmedTitle} for ${selectedStudent.name} is pending for ${formatCurrency(parsedDueAmount)}.`,
         "success",
@@ -469,13 +429,13 @@ export default function CustomPageClient() {
     } catch (submitError) {
       toast(submitError instanceof Error ? submitError.message : "Failed to create custom due", "error");
     } finally {
+      sending.current = false;
       setSubmittingDue(false);
     }
   };
 
-  const handleSubmitOut = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (submittingOut) return;
+  const handleSubmitOut = async () => {
+    if (!user || !scope || sending.current) return;
     const trimmedTitle = outTitle.trim();
     if (!trimmedTitle) {
       toast("Enter a title", "error");
@@ -486,16 +446,20 @@ export default function CustomPageClient() {
       return;
     }
 
+    sending.current = true;
     setSubmittingOut(true);
     try {
+      const req = await treasuryRequest(user, "out", [scope, outMonth, trimmedTitle, parsedOutAmount, outDescription.trim(), year]);
       await addRemoval(
-        outScope,
+        scope,
         outMonth,
         trimmedTitle,
         parsedOutAmount,
         outDescription.trim() || undefined,
-        year,
+        year, req.id,
       );
+      req.confirmed();
+      setReview(false);
       toast(`Recorded ${formatCurrency(parsedOutAmount)} out for "${trimmedTitle}".`, "success");
       setSheet(null);
       resetOutForm();
@@ -503,16 +467,17 @@ export default function CustomPageClient() {
     } catch (submitError) {
       toast(submitError instanceof Error ? submitError.message : "Failed to record money out", "error");
     } finally {
+      sending.current = false;
       setSubmittingOut(false);
     }
   };
 
   const handleDeleteRemoval = async () => {
-    if (!deleteTarget || deleting) return;
+    if (!deleteTarget || deleting || !correctionReason.trim()) return;
     setDeleting(true);
     try {
-      await deleteRemoval(deleteTarget.scope, deleteTarget.month, deleteTarget.id, year);
-      toast("Custom removal deleted and audited.", "success");
+      await deleteRemoval(deleteTarget.scope, deleteTarget.month, deleteTarget.id, year, correctionReason.trim());
+      toast("Entry voided and audited.", "success");
       setDeleteTarget(null);
       await loadData(true);
     } catch (deleteError) {
@@ -528,12 +493,13 @@ export default function CustomPageClient() {
     <PageTransition>
       <PageShell
         hud={{
-          title: "Custom Operations",
+          title: "Treasury",
           monthLabel: `Season ${year}`,
-          backHref: "/dashboard",
+          backHref: "/finances",
           bell: <NotificationBell />,
         }}
       >
+        <h1 className="ws-title mb-[16px]">Treasury</h1>
         <div className="mb-[24px] flex flex-wrap items-center justify-between gap-[12px]">
           <FeeYearSelector
             year={year}
@@ -557,7 +523,7 @@ export default function CustomPageClient() {
           </button>
         </div>
         <p className="mb-[24px] max-w-xl text-[13px] leading-relaxed text-[color:var(--color-text-dim)]">
-          Every custom due and money-out entry for the year on one screen. No month switching.
+          Academy funds and additional fees.
         </p>
 
           {error ? (
@@ -588,46 +554,16 @@ export default function CustomPageClient() {
             </div>
           ) : data ? (
             <>
-              <section className="mb-[24px] grid grid-cols-2 gap-[12px] lg:grid-cols-4">
-                <StatTile
-                  className="col-span-2 lg:col-span-1"
-                  size="lg"
-                  label="Available balance"
-                  tone="neutral"
-                  icon={<Wallet className="h-[16px] w-[16px]" />}
-                  value={availableBalance === null ? "—" : formatCurrency(availableBalance)}
-                  hint={
-                    data.balance.restricted
-                      ? data.balance.restrictedReason || "Balance is restricted for this account."
-                      : `Opening reserve ${formatCurrency(data.balance.reserveAmount)} included.`
-                  }
-                />
-
-                <StatTile
-                  label="Money out"
-                  tone="neutral"
-                  icon={<ArrowDownRight className="h-[16px] w-[16px]" />}
-                  value={formatCurrency(data.totals.moneyOut)}
-                  hint={`${data.totals.removalCount} removal${data.totals.removalCount === 1 ? "" : "s"} in ${year}`}
-                />
-
-                <StatTile
-                  label="Pending dues"
-                  tone="action"
-                  icon={<Clock className="h-[16px] w-[16px]" />}
-                  value={formatCurrency(data.totals.pendingDues)}
-                  hint={`${data.totals.pendingDueCount} awaiting payment`}
-                />
-
-                <StatTile
-                  className="col-span-2 lg:col-span-1"
-                  label="Paid dues"
-                  tone="settled"
-                  icon={<BadgeCheck className="h-[16px] w-[16px]" />}
-                  value={formatCurrency(data.totals.paidDues)}
-                  hint={`${data.totals.paidDueCount} collected`}
-                />
+              <section className="ledger-hero" aria-label="Treasury balance">
+                <h2>Available ledger balance</h2>
+                <p className="today-collection-value numeric">{availableBalance === null ? "—" : formatCurrency(availableBalance)}</p>
+                {data.balance.restricted && <p>{data.balance.restrictedReason}</p>}
+                <dl><div><dt>Money out this year</dt><dd>{formatCurrency(data.totals.moneyOut)}</dd></div>
+                <div><dt>Additional fees collected</dt><dd>{formatCurrency(data.totals.paidDues)}</dd></div></dl>
               </section>
+              <button className="list-row mb-[16px] w-full" onClick={() => { setFilter("pending"); document.getElementById("year-activity")?.scrollIntoView(); }}>
+                <span className="flex-1 text-left">Outstanding student charges</span><strong>{formatCurrency(data.totals.pendingDues)}</strong><ChevronRight size={16} />
+              </button>
 
               {data.permissions.canWrite ? (
               <section className="mb-[28px] grid gap-[12px] sm:grid-cols-2">
@@ -641,7 +577,7 @@ export default function CustomPageClient() {
                       <HandCoins className="h-[20px] w-[20px]" />
                     </span>
                     <span>
-                      <span className="block text-sm font-semibold text-[color:var(--color-text)]">Add student due</span>
+                      <span className="block text-sm font-semibold text-[color:var(--color-text)]">Student charge</span>
                       <span className="mt-[2px] block text-xs text-[color:var(--color-text-dim)]">One-off fee for a student</span>
                     </span>
                   </span>
@@ -673,14 +609,15 @@ export default function CustomPageClient() {
               )}
 
               {balanceMath ? (
-                <section className="card-panel mb-[28px] p-[16px] sm:p-[20px]">
+                <details className="card-panel mb-[28px] p-[16px] sm:p-[20px]">
+                  <summary className="cursor-pointer py-[8px] font-semibold">Balance breakdown</summary>
                   <div className="flex flex-wrap items-center justify-between gap-[8px]">
                     <div>
-                      <p className="text-xs font-semibold uppercase tracking-widest text-[color:var(--color-text-dim)]">Balance math</p>
+                      <p className="text-xs font-semibold uppercase tracking-widest text-[color:var(--color-text-dim)]">Accounting period</p>
                       <h2 className="mt-[4px] text-sm font-semibold text-[color:var(--color-text)]">January–December {year}</h2>
                     </div>
                     <span className="money text-xs text-[color:var(--color-text-dim)]">
-                      {formatCurrency(balanceMath.computed)} = ledger balance
+                      {availableBalance === null ? "—" : formatCurrency(availableBalance)} = ledger balance
                     </span>
                   </div>
 
@@ -703,17 +640,18 @@ export default function CustomPageClient() {
                     </div>
                     <div className="col-span-2 rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-accent-dim)] px-[12px] py-[10px] sm:col-span-1">
                       <p className="text-xs font-semibold uppercase tracking-wider text-[color:var(--color-text-dim)]">= Available</p>
-                      <p className={`mt-[4px] money text-sm ${balanceClass(availableBalance)}`}>{formatCurrency(balanceMath.computed)}</p>
+                      <p className={`mt-[4px] money text-sm ${balanceClass(availableBalance)}`}>{availableBalance === null ? "—" : formatCurrency(availableBalance)}</p>
                     </div>
                   </div>
 
+                  {Math.abs(balanceMath.computed - (availableBalance ?? balanceMath.computed)) > .01 && <p role="alert" className="inline-notice">The breakdown requires reconciliation. The displayed available balance comes from the ledger.</p>}
                   <p className="mt-[12px] text-xs leading-relaxed text-[color:var(--color-text-faint)]">
                     Money out includes transfers to savings, FDs, and investments. It is still cash leaving the master ledger, so it reduces the available balance.
                   </p>
-                </section>
+                </details>
               ) : null}
 
-              <section className="card-panel overflow-hidden">
+              <section id="year-activity" className="card-panel overflow-hidden">
                 <div className="border-b border-[color:var(--color-hairline)] p-[16px] sm:p-[20px]">
                   <div className="flex flex-col gap-[16px] lg:flex-row lg:items-center lg:justify-between">
                     <div>
@@ -748,9 +686,9 @@ export default function CustomPageClient() {
                     <div className="mb-[16px] flex h-[48px] w-[48px] items-center justify-center rounded-full border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] text-[color:var(--color-text-dim)]">
                       <CalendarDays className="h-[20px] w-[20px]" />
                     </div>
-                    <h3 className="text-base font-semibold text-[color:var(--color-text)]">Nothing recorded yet</h3>
+                    <h3 className="text-base font-semibold text-[color:var(--color-text)]">{search || filter !== "all" ? "No matching entries" : "Nothing recorded yet"}</h3>
                     <p className="mt-[8px] max-w-xs text-sm text-[color:var(--color-text-dim)]">
-                      Add a student due or record money out to start the year ledger.
+                      {search || filter !== "all" ? "Change the filter or search to see other entries." : "Student charges and money out will appear here."}
                     </p>
                   </div>
                 ) : (
@@ -787,7 +725,7 @@ export default function CustomPageClient() {
                           {group.items.map((item, itemIndex) => {
                             const canDelete = item.removal && data.permissions.canWrite && (
                               data.permissions.canDeleteAnyRemoval ||
-                              item.removal.dateAdded === todayInputDate()
+                              Boolean(item.removal.createdAt && Date.now() >= Date.parse(item.removal.createdAt) && Date.now() - Date.parse(item.removal.createdAt) <= data.permissions.deleteWindowHours * 3600000)
                             );
                             const itemStatus = normalizeFeeStatus(item.status);
                             const rowStatus: LedgerStatus =
@@ -833,11 +771,11 @@ export default function CustomPageClient() {
                                       canDelete ? (
                                         <button
                                           type="button"
-                                          onClick={() => setDeleteTarget(item.removal || null)}
-                                          aria-label="Delete removal"
+                                          onClick={() => { setCorrectionReason(""); setDeleteTarget(item.removal || null); }}
+                                          aria-label="Review entry correction"
                                           className="tap-target grid place-items-center rounded-lg border border-[color:var(--color-hairline)] text-[color:var(--color-text-faint)] transition-colors hover:border-[color:var(--color-hairline-strong)] hover:text-[color:var(--color-text-dim)]"
                                         >
-                                          <Trash2 className="h-[16px] w-[16px]" />
+                                          <ChevronRight className="h-[16px] w-[16px]" />
                                         </button>
                                       ) : (
                                         <span
@@ -869,12 +807,13 @@ export default function CustomPageClient() {
       </PageShell>
 
         <Sheet
-          open={Boolean(sheet)}
-          title={sheet === "due" ? "Custom due" : "Money out"}
+          fullScreenOnMobile
+          open={Boolean(sheet) && !review}
+          title={sheet === "due" ? "Student charge" : "Money out"}
           onClose={() => setSheet(null)}
         >
               {sheet === "out" ? (
-                <form onSubmit={handleSubmitOut} className="space-y-[16px]">
+                <form onSubmit={event => { event.preventDefault(); if (canSubmitOut) setReview(true); }} className="space-y-[16px]">
                   <div className={`rounded-xl border p-[16px] ${projectedBalance !== null && projectedBalance < 0 ? "border-[color:var(--color-hairline-strong)] bg-[color:var(--color-well)]" : "border-[color:var(--color-hairline)] bg-[color:var(--color-well)]"}`}>
                     <div className="flex items-center justify-between gap-[12px] text-sm">
                       <span className="text-[color:var(--color-text-dim)]">Available now</span>
@@ -952,11 +891,11 @@ export default function CustomPageClient() {
                     </label>
                     <select
                       id="out-scope"
-                      value={outScope}
+                      value={scope}
                       onChange={(event) => setOutScope(event.target.value)}
                       className="input-minimal min-h-[48px]"
                     >
-                      {SCOPE_OPTIONS.map((option) => (
+                      {scopeOptions.map((option) => (
                         <option key={option.value} value={option.value}>{option.label}</option>
                       ))}
                     </select>
@@ -985,12 +924,12 @@ export default function CustomPageClient() {
                     {submittingOut ? (
                       <><Loader2 className="h-[16px] w-[16px] animate-spin" /> Recording</>
                     ) : (
-                      <><MinusCircle className="h-[16px] w-[16px]" /> Record money out</>
+                      <><MinusCircle className="h-[16px] w-[16px]" /> Review money out</>
                     )}
                   </button>
                 </form>
               ) : (
-                <form onSubmit={handleSubmitDue} className="space-y-[16px]">
+                <form onSubmit={event => { event.preventDefault(); if (canSubmitDue) setReview(true); }} className="space-y-[16px]">
                   <div className="rounded-xl border border-[color:var(--color-due-border)] bg-[color:var(--color-due-dim)] p-[16px]">
                     <div className="flex items-center justify-between gap-[12px] text-sm">
                       <span className="text-[color:var(--color-text)]">Pending dues now</span>
@@ -1042,7 +981,7 @@ export default function CustomPageClient() {
                         <input
                           id="due-student"
                           value={studentSearch}
-                          onChange={(event) => setStudentSearch(event.target.value)}
+                          onChange={(event) => { setStudents([]); setStudentSearch(event.target.value); }}
                           placeholder="Search SKF ID or name"
                           className="input-minimal min-h-[48px] pl-[36px]"
                           autoCapitalize="characters"
@@ -1183,22 +1122,20 @@ export default function CustomPageClient() {
               )}
         </Sheet>
 
-        <ConfirmModal
-          open={Boolean(deleteTarget)}
-          title="Delete custom removal?"
-          message={
-            deleteTarget
-              ? `${deleteTarget.title} for ${formatCurrency(deleteTarget.amount)} will be removed from the ledger. The record and audit trail are kept.`
-              : ""
-          }
-          confirmLabel="Delete removal"
-          variant="danger"
-          loading={deleting}
-          onConfirm={() => void handleDeleteRemoval()}
-          onCancel={() => {
-            if (!deleting) setDeleteTarget(null);
-          }}
-        />
+        <ConfirmModal open={review} title={sheet === "due" ? "Review student charge" : "Review money out"}
+          message={sheet === "due"
+            ? `${selectedStudent?.name} · ${selectedStudent?.id} · ${selectedStudent?.branchLabel}\n${dueTitle} · ${formatCurrency(parsedDueAmount)}\n${MONTHS_FULL[dueMonth]} ${year} · Due ${dueDate}`
+            : `${outTitle} · ${formatCurrency(parsedOutAmount)}\n${scope} · ${MONTHS_FULL[outMonth]} ${year}\n${projectedBalance === null ? "Balance unavailable" : "Projected ledger balance " + formatCurrency(projectedBalance)}\n${projectedBalance !== null && projectedBalance < 0 ? "This entry will leave the ledger balance below zero. Review the amount and scope.\n" : ""}This records money leaving the ledger. No bank transfer is initiated.`}
+          confirmLabel={sheet === "due" ? "Create charge" : "Record money out"}
+          loading={submittingOut || submittingDue}
+          onCancel={() => { if (!sending.current) setReview(false); }}
+          onConfirm={() => void (sheet === "due" ? handleSubmitDue() : handleSubmitOut())} />
+        <Sheet open={Boolean(deleteTarget)} title="Correct money-out entry" onClose={() => {if (!deleting) setDeleteTarget(null);}}
+          footer={<button className="btn-primary w-full" disabled={deleting || !correctionReason.trim()} onClick={() => void handleDeleteRemoval()}>{deleting ? "Saving…" : "Void entry"}</button>}>
+          <p className="mb-[16px]">{deleteTarget?.title} · {deleteTarget ? formatCurrency(deleteTarget.amount) : ""}. Voiding restores this amount to the ledger and retains the audit record.</p>
+          <label className="field-label" htmlFor="correction-reason">Reason for correction</label>
+          <textarea id="correction-reason" className="input-minimal" value={correctionReason} onChange={event => setCorrectionReason(event.target.value)} maxLength={500} required />
+        </Sheet>
     </PageTransition>
   );
 }

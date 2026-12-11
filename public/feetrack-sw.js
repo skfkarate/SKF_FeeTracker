@@ -1,7 +1,7 @@
 const NOTIFICATION_ROUTES = new Set([
   "dashboard", "students", "student-workspace", "finances", "pending-fees", "verifications",
   "admissions", "events", "tournaments", "examinations", "performance", "rankings",
-  "recognition", "management", "notification-timeline",
+  "recognition", "management", "notification-timeline", "notifications", "notification-settings", "shop", "birthdays", "custom",
 ]);
 
 function sameOriginUrl(value) {
@@ -33,23 +33,20 @@ self.addEventListener("push", (event) => {
   try {
     payload = event.data ? event.data.json() : {};
   } catch {
-    payload = {
-      title: "SKF FeeTrack Notification",
-      body: event.data ? event.data.text() : "New FeeTrack update.",
-    };
+    payload = {};
   }
-
-  const title = payload.title || "SKF FeeTrack Notification";
+  if (!payload || typeof payload !== "object") payload = {};
+  const title = "Team SKF";
   const options = {
-    body: payload.body || "New FeeTrack update.",
-    icon: sameOriginUrl(payload.icon)?.href || "/logo.png",
-    badge: sameOriginUrl(payload.badge)?.href || "/logo.png",
+    body: payload.body || "Open Team SKF for an update.",
+    icon: "/feetrack-192.png",
+    badge: "/feetrack-192.png",
     tag: payload.tag || "feetrack-update",
     data: {
       url: notificationDestination(payload.url),
       timestamp: payload.timestamp || Date.now(),
     },
-    requireInteraction: true,
+
   };
 
   event.waitUntil(self.registration.showNotification(title, options));
@@ -60,11 +57,11 @@ self.addEventListener("notificationclick", (event) => {
   const url = notificationDestination(event.notification?.data?.url);
 
   event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (clients) => {
       for (const client of clients) {
         if ("focus" in client) {
-          client.navigate(url);
-          return client.focus();
+          const destination = await client.navigate(url);
+          return (destination || client).focus();
         }
       }
       return self.clients.openWindow(url);

@@ -1,11 +1,12 @@
 "use client";
+import Link from "next/link";
+import { signOutFeeTrack } from "@/lib/client-sign-out";
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, CircleUserRound, LogOut } from "lucide-react";
 
 import {
-  clearFeeTrackSessionStorage,
   getStoredFeeTrackUser,
 } from "@/lib/client-auth";
 import { getDisplayName } from "@/lib/display-name";
@@ -57,8 +58,11 @@ export default function AccountMenu({ compact = false, placement = "below" }: {
   const handleLogout = async () => {
     if (loggingOut) return;
     setLoggingOut(true);
-    await fetch("/api/feetrack/auth/logout", { method: "POST" }).catch(() => null);
-    clearFeeTrackSessionStorage();
+    try { await signOutFeeTrack(user); }
+    catch (error) {
+      window.alert(error instanceof Error ? error.message : "Sign-out failed.");
+      setLoggingOut(false); return;
+    }
     setUser(null);
     router.replace("/");
   };
@@ -85,6 +89,7 @@ export default function AccountMenu({ compact = false, placement = "below" }: {
           <p className="eyebrow text-[color:var(--color-text-faint)]">Signed in as</p>
           <p className="mt-[4px] truncate text-sm font-semibold text-[color:var(--color-text)]">{displayName}</p>
           <div className="my-[12px] h-px bg-[color:var(--color-hairline)]" aria-hidden="true" />
+          <Link href="/account" className="list-row">Account settings</Link>
           <button
             type="button"
             onClick={handleLogout}

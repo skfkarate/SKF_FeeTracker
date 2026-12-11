@@ -25,6 +25,7 @@ export function isPaidFeeRecordStatus(status?: string | null): boolean {
 }
 
 export type OutstandingFee = {
+  id?: string;
   feeType: string;
   status: string;
   monthIndex: number | null;

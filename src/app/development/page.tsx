@@ -310,6 +310,7 @@ export default function DevelopmentFundPage() {
         bell: <NotificationBell />,
       }}
     >
+      <h1 className="ws-title mb-[24px]">Development fund</h1>
         {/* View Toggle & Month Selection */}
         <div className="mb-[24px] space-y-[16px]">
           <div className="flex items-center justify-center gap-[8px]">

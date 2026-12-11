@@ -26,7 +26,7 @@ export default function LoginPage() {
 
   const handleLogin = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    if (!username.trim() || !password) return;
+    if (loading || !username.trim() || !password) return;
 
     setLoading(true);
     setError("");
@@ -48,17 +48,17 @@ export default function LoginPage() {
 
   return (
     <main id="main-content" tabIndex={-1} className="login-layout">
-      <section className="login-brand" aria-label="SKF FeeTrack">
-        <Image src="/logo.png" alt="" width={56} height={56} priority className="rounded-full" />
+      <section className="login-brand" aria-label="Team SKF">
+        <Image src="/logo.png" alt="" width={64} height={64} priority className="rounded-full" />
         <div>
-          <p className="text-lg font-semibold tracking-tight">SKF FeeTrack</p>
-          <p className="text-sm text-[color:var(--text-secondary)]">SKF Academy</p>
+          <p className="text-lg font-semibold tracking-tight">Team SKF</p>
+          <p className="text-sm text-[color:var(--text-secondary)]">Your academy workspace.</p>
         </div>
       </section>
       <section className="login-form" aria-labelledby="login-title" aria-busy={checkingSession || loading}>
         <header className="mb-[24px]">
           <h1 id="login-title" className="ws-title">Welcome back.</h1>
-          <p className="ws-sub">Sign in to your academy workspace.</p>
+          <p className="ws-sub">Sign in to continue.</p>
         </header>
         {checkingSession ? (
           <p className="flex min-h-[212px] items-start gap-[8px] text-sm text-[color:var(--text-secondary)]" role="status">

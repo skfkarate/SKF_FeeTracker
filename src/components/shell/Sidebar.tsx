@@ -47,9 +47,9 @@ export default function Sidebar({
   return (
     <aside className="app-sidebar" data-collapsed={collapsed} aria-label="Application navigation">
       <div className="brand-block">
-        <Link href="/dashboard" aria-label="SKF FeeTrack home" className="flex min-w-0 items-center gap-[8px]">
+        <Link href="/dashboard" aria-label="Team SKF home" className="flex min-w-0 items-center gap-[8px]">
           <Image src="/logo.png" alt="" width={32} height={32} priority className="h-[32px] w-[32px] shrink-0 rounded-full" />
-          {!collapsed && <span className="brand-name">SKF FeeTrack</span>}
+          {!collapsed && <span className="brand-name">Team SKF</span>}
         </Link>
       </div>
 

@@ -103,7 +103,7 @@ export default function PageShell({
             )}
             {!backHref && <Image src="/logo.png" alt="" width={28} height={28} className="shrink-0 object-contain md:hidden" />}
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-[8px] gap-y-[2px]">
-              <span title={title} className="truncate text-sm font-semibold">{title}</span>
+              <span title={title} className="truncate text-sm font-semibold">{backHref ? title : "Team SKF"}</span>
               {monthLabel && <span className="hidden text-xs text-[color:var(--text-secondary)] sm:inline">{monthLabel}</span>}
               {branchLabel && (onBranchClick ? (
                 <button type="button" onClick={onBranchClick} className="inline-flex items-center gap-[4px] text-xs text-[color:var(--text-secondary)]" aria-label={`Change branch. Current: ${branchLabel}`}>

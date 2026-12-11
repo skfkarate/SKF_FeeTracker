@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import postcss from "postcss";
 
 const build = resolve(process.argv[2] ?? ".next");
-const workspaces = ["dashboard", "students", "finances", "events", "performance", "management"];
+const workspaces = ["dashboard", "students", "finances", "events", "performance", "management", "academy"];
 const selectors = [".app-frame", ".app-main", ".app-topbar", ".content-shell", ".surface-card", ".list-row", ".summary-strip"];
 const desktopMedia = /(?:min-width:\s*768px|width\s*>=\s*768px|768px\s*<=\s*width)/;
 

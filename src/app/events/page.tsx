@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import {
   Suspense,
@@ -415,6 +415,7 @@ export default function EventCollectionsPage() {
 }
 
 function EventCollections() {
+  const router = useRouter();
   const params = useSearchParams();
   const requestedEventId = params.get("event") ?? "";
   const view = params.get("view");
@@ -1108,7 +1109,7 @@ function EventCollections() {
   if (checking || !user) return null;
 
   return (
-    <PageShell
+    <PageShell className={requestedEventId ? "event-workspace event-focused" : "event-workspace"}
       hud={{
         title: "Events",
       }}
@@ -1120,6 +1121,7 @@ function EventCollections() {
               <p className="ws-sub">{data ? `${data.events.length} ${data.events.length === 1 ? "event" : "events"} · ${feeYear}` : `Event calendar · ${feeYear}`}</p>
             </div>
             <div className="flex flex-wrap items-center gap-[8px]">
+              <Link href="/notification-timeline" className="btn-ghost">Calendar</Link>
               <FeeYearSelector
                 year={feeYear}
                 onChange={(nextYear) => {
@@ -1174,7 +1176,7 @@ function EventCollections() {
             <Loader2 className="h-[24px] w-[24px] animate-spin text-[color:var(--color-text-dim)]" />
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-[20px] xl:grid-cols-[360px_1fr]">
+          <div className="event-layout grid grid-cols-1 gap-[20px] xl:grid-cols-[360px_1fr]">
             <aside className="hud-panel h-fit overflow-hidden">
               <div className="surface-head"><h2 className="surface-title">Event list</h2></div>
               <div className="divide-y divide-[color:var(--border)]">
@@ -1194,7 +1196,13 @@ function EventCollections() {
                       trailing={<StatusPill status={rowStatus} label={rowLabel} />}
                       className="event-list-row"
                       selected={selectedEventId === item.event.id}
-                      onClick={() => selectEvent(item)}
+                      onClick={() => {
+                        if (isTournament(item.event.type) || isBeltEvent(item.event.type)) {
+                          router.push(`/${isTournament(item.event.type) ? "tournaments" : "examinations"}/${encodeURIComponent(item.event.id)}`);
+                        } else {
+                          selectEvent(item); router.push(`/events?event=${encodeURIComponent(item.event.id)}&year=${feeYear}`);
+                        }
+                      }}
                     />
                   );
                 })}
@@ -1204,7 +1212,7 @@ function EventCollections() {
               </div>
             </aside>
 
-            <section className="space-y-[20px]">
+            <section className="event-detail space-y-[20px]">
               <div className="hud-panel p-[20px]">
                 <div className="flex flex-col gap-[16px] lg:flex-row lg:items-start lg:justify-between">
                   <div className="min-w-[0px]">
@@ -1345,7 +1353,7 @@ function EventCollections() {
           </div>
         )}
 
-        <Sheet
+        <Sheet fullScreenOnMobile
           open={eventEditorOpen && canWrite}
           title={editingEventId ? "Edit Event" : "Create Event"}
           onClose={closeEventEditor}

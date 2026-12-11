@@ -29,7 +29,7 @@ describe("FeeTrack push notification destinations", () => {
       waitUntil: vi.fn(),
     });
     expect(showNotification).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
-      icon: "/logo.png",
+      icon: "/feetrack-192.png",
       data: expect.objectContaining({ url: `${origin}/finances?month=11` }),
     }));
   });

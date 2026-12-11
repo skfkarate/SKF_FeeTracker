@@ -1004,6 +1004,7 @@ export async function editMonthlyFee(input: {
 
 export async function createManualStudentFee(input: {
   studentId: string;
+  requestId?: string;
   branch: string;
   month: number;
   year?: number;
@@ -1030,6 +1031,7 @@ export async function createManualStudentFee(input: {
     };
   }>("create_manual_student_fee", {
     id: input.studentId,
+    requestId: input.requestId,
     branch: input.branch,
     month: input.month,
     year: input.year ?? getCurrentFeeYear(),
@@ -1246,11 +1248,21 @@ export async function getPushConfig(): Promise<{ publicKey: string }> {
   return data.data;
 }
 
-export async function savePushSubscription(subscription: PushSubscriptionJSON): Promise<void> {
-  await apiAction("save_push_subscription", {
-    subscription,
-    userAgent: typeof navigator !== "undefined" ? navigator.userAgent : "",
-  });
+export type DevicePreferences = { categories: string[]; quietStart: number; quietEnd: number };
+export async function savePushSubscription(subscription: PushSubscriptionJSON, preferences: DevicePreferences) {
+  const result = await apiAction<{ data: { saved: boolean } }>("save_push_subscription", {subscription, preferences});
+  if (!result.data?.saved) throw new Error("This device could not be registered.");
+}
+export async function deviceStatus(endpoint: string) {
+  const result = await apiAction<{data:{registered:boolean;preferences:DevicePreferences}}>("get_push_device",{endpoint});
+  return result.data;
+}
+export async function disableDevice(endpoint: string) {
+  await apiAction("disable_push_device",{endpoint});
+}
+export async function testDevice(endpoint: string) {
+  const result = await apiAction<{data:{accepted:boolean}}>("test_push_device",{endpoint});
+  return result.data.accepted;
 }
 
 // ============================================
@@ -2524,6 +2536,7 @@ export interface CustomOperationRemoval {
   scope: string;
   amount: number;
   dateAdded: string;
+  createdAt?: string;
 }
 
 export interface CustomOperationDue {
@@ -2677,6 +2690,7 @@ export async function addRemoval(
   amount: number,
   description?: string,
   year = getCurrentFeeYear(),
+  requestId?: string,
 ) {
   const data = await apiAction<{ data: Record<string, unknown> }>("add_removal", {
     branch,
@@ -2686,6 +2700,7 @@ export async function addRemoval(
     amount,
     description,
     scope: branch,
+    requestId,
   });
   invalidateCache(`financeCommand:${branch}:${year}:${month}`);
   invalidateCache(`financial:${branch}:${year}:${month}`);
@@ -2698,12 +2713,14 @@ export async function deleteRemoval(
   month: number,
   removalId: string,
   year = getCurrentFeeYear(),
+  reason?: string,
 ) {
   const data = await apiAction<{ data: Record<string, unknown> }>("delete_removal", {
     branch,
     month,
     year,
     removalId,
+    reason,
   });
   invalidateCache(`financeCommand:${branch}:${year}:${month}`);
   invalidateCache(`financial:${branch}:${year}:${month}`);
@@ -3521,4 +3538,14 @@ export async function getBBCandidates(): Promise<BlackBeltCandidateRecord[]> {
 export async function updateBBCandidate(candidateId: string, updates: Record<string, unknown>): Promise<BlackBeltCandidateRecord> {
   const data = await apiAction<{ data: BlackBeltCandidateRecord }>("update_bb_candidate", { candidateId, updates });
   return data.data;
+}
+
+export async function readNoticeState(noticeKey?: string) {
+  const result = await apiAction<{data:Array<{notice_key:string;read_at:string}>}>("read_notices",{noticeKey});
+  return result.data;
+}
+
+export async function getStaffActivity() {
+  const result = await apiAction<{data:Array<{id:string;actor_name:string|null;action:string;skf_id:string|null;created_at:string}>}>("get_staff_activity");
+  return result.data;
 }

@@ -27,7 +27,7 @@ import { useFeeTrackAuth } from "@/lib/client-auth";
 import { remindableMonthlyAmount } from "@/lib/fee-status";
 import {
   cleanIndianPhone,
-  feeReminderWhatsAppUrl,
+  manualWhatsAppUrl,
   MONTHS,
   MONTHS_SHORT,
   phoneValue,
@@ -47,6 +47,7 @@ type PendingMonthDue = {
   year: number;
   label: string;
   shortLabel: string;
+  sourceId?: string;
   amount: number;
 };
 type PendingStudent = Student & {
@@ -55,7 +56,7 @@ type PendingStudent = Student & {
   totalPending: number;
 };
 
-type FeeScope = "month" | "overdue" | "no_phone";
+type FeeScope = "month" | "overdue" | "no_phone" | "additional" | "events";
 
 const BRANCH_OPTIONS: Array<{ value: BranchFilter; label: string }> = [
   { value: "Overall", label: "All branches" },
@@ -66,6 +67,8 @@ const BRANCH_OPTIONS: Array<{ value: BranchFilter; label: string }> = [
 const FEE_SCOPES: SegmentOption<FeeScope>[] = [
   { value: "month", label: "This month" },
   { value: "overdue", label: "Previous dues" },
+  { value: "additional", label: "Student charges" },
+  { value: "events", label: "Event fees" },
   { value: "no_phone", label: "Missing contact" },
 ];
 
@@ -154,7 +157,10 @@ function PendingFeesContent({ searchParams }: { searchParams: Pick<URLSearchPara
 
       rows.forEach(({ branchName, monthIndex, year, students: branchStudents }) => {
         for (const student of branchStudents) {
-          const amount = remindableMonthlyAmount(student, monthIndex, year);
+          const sourceDues = (scope === "additional" || scope === "events") ? (student.pendingFees || []).filter(due =>
+            due.year === year && due.monthIndex === monthIndex && ["due","overdue","rejected","partial"].includes(due.status) &&
+            (scope === "additional" ? due.feeType === "other" : ["tournament","event","belt_exam"].includes(due.feeType))) : null;
+          const amount = sourceDues ? sourceDues.reduce((sum,due)=>sum+(due.remainingAmount ?? due.amount),0) : remindableMonthlyAmount(student, monthIndex, year);
           if (!amount) continue;
             const key = `${branchName}-${student.id}`;
             const entry = pendingByStudent.get(key) || {
@@ -164,7 +170,13 @@ function PendingFeesContent({ searchParams }: { searchParams: Pick<URLSearchPara
             };
 
             entry.student = student;
-            entry.pendingMonths.push({
+            if (sourceDues) {
+              for (const due of sourceDues) {
+                const label = student.eventDues?.find(event => event.id === due.id)?.label;
+                if (label && Number.isFinite(due.remainingAmount ?? due.amount) && (due.remainingAmount ?? due.amount) > 0)
+                  entry.pendingMonths.push({monthIndex, year, sourceId: due.id, label, shortLabel: label, amount: due.remainingAmount ?? due.amount});
+              }
+            } else entry.pendingMonths.push({
               monthIndex,
               year,
               label: `${MONTHS[monthIndex]} ${year}`,
@@ -211,7 +223,14 @@ function PendingFeesContent({ searchParams }: { searchParams: Pick<URLSearchPara
       void loadPendingStudents(false);
     }, 0);
 
-    return () => { window.clearTimeout(timeoutId); requestId.current += 1; };
+    const resume = () => { if (document.visibilityState === "visible") void loadPendingStudents(true); };
+    window.addEventListener("pageshow", resume);
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      window.clearTimeout(timeoutId); requestId.current += 1;
+      window.removeEventListener("pageshow", resume);
+      document.removeEventListener("visibilitychange", resume);
+    };
   }, [checking, loadPendingStudents, user]);
 
   const filteredStudents = useMemo(() => {
@@ -241,21 +260,23 @@ function PendingFeesContent({ searchParams }: { searchParams: Pick<URLSearchPara
 
   const openPreview = (student: PendingStudent) => {
     setMessageTemplate(readFeeReminderTemplate());
-    setPreviewPeriod(student.pendingMonths[0].label);
+    setPreviewPeriod(student.pendingMonths[0].sourceId || student.pendingMonths[0].label);
     setPreviewFeedback("");
     setPreviewStudent(student);
   };
 
-  const previewDue = previewStudent?.pendingMonths.find((due) => due.label === previewPeriod);
+  const previewDue = previewStudent?.pendingMonths.find((due) => (due.sourceId || due.label) === previewPeriod);
   const reminder = previewStudent && previewDue ? {
     branch: previewStudent.branch, monthIndex: previewDue.monthIndex, year: previewDue.year, amount: previewDue.amount,
   } : null;
   const previewMessage = previewStudent && reminder
-    ? replaceFeeReminderPlaceholders(messageTemplate, previewStudent, reminder)
+    ? previewDue?.sourceId
+      ? `Dear ${previewStudent.parentName?.trim() ? "*" + previewStudent.parentName.trim() + "*" : "Parent"},\n\nThis is a gentle reminder that *${formatINR(reminder.amount)}* for *${previewDue.label}* for *${studentName(previewStudent)}* is pending for ${MONTHS[reminder.monthIndex]} ${reminder.year}.\n\nKindly clear the pending amount at your earliest convenience.\n\nThank you for your continued support.\n\n— Team SKF`
+      : replaceFeeReminderPlaceholders(messageTemplate, previewStudent, reminder)
     : "";
   const previewIssues = unresolvedPlaceholders(previewMessage);
   const whatsAppUrl = previewStudent && reminder && !previewIssues.length
-    ? feeReminderWhatsAppUrl(messageTemplate, previewStudent, reminder)
+    ? manualWhatsAppUrl(phoneValue(previewStudent), previewMessage)
     : "";
 
   async function copyMessage() {
@@ -287,7 +308,7 @@ function PendingFeesContent({ searchParams }: { searchParams: Pick<URLSearchPara
         title: "Finance",
         monthLabel: `${MONTHS_SHORT[month]} ${feeYear}`,
         branchLabel: branch === "Overall" ? "All branches" : branch ?? undefined,
-        backHref: "/dashboard",
+        backHref: "/finances",
         bell: <NotificationBell />,
       }}
     >
@@ -486,10 +507,10 @@ function PendingFeesContent({ searchParams }: { searchParams: Pick<URLSearchPara
               <p className="mb-[8px] eyebrow text-[color:var(--color-text-dim)]">Select pending month</p>
               <div className="grid gap-[8px] sm:grid-cols-2">
                 {previewStudent.pendingMonths.map((due) => {
-                  const selected = due.label === previewPeriod;
+                  const selected = (due.sourceId || due.label) === previewPeriod;
                   return (
                     <button
-                      key={due.label}
+                      key={due.sourceId || due.label}
                       type="button"
                       onClick={() => setPreviewPeriod(due.label)}
                       className={`tap-target rounded-[var(--radius-row)] border px-[12px] py-[8px] text-left transition-colors ${
@@ -518,7 +539,7 @@ function PendingFeesContent({ searchParams }: { searchParams: Pick<URLSearchPara
               </div>
             ) : null}
 
-            {!cleanIndianPhone(phoneValue(previewStudent)) && <p className="inline-notice">A valid parent WhatsApp number is needed. You can still copy the message.</p>}
+            {!cleanIndianPhone(phoneValue(previewStudent)) && <p className="inline-notice">A valid parent WhatsApp number is needed. You can still copy the message. <Link className="text-link" href={`/student-workspace/${encodeURIComponent(previewStudent.id)}`}>Update contact</Link></p>}
             {previewFeedback && <p role="status" className="surface-meta">{previewFeedback}</p>}
             <div className="whitespace-pre-wrap rounded-[var(--radius-row)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[16px] text-sm leading-relaxed text-[color:var(--color-text)]">
               {previewMessage}

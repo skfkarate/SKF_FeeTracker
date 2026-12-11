@@ -773,9 +773,7 @@ export default function WebsiteAnalyticsPage() {
             <Globe2 className="h-[16px] w-[16px] text-[color:var(--color-brand)]" />
             <p className="eyebrow text-[color:var(--color-text-faint)]">Website intelligence</p>
           </div>
-          <h2 className="font-display text-[clamp(1.2rem,1.05rem+0.7vw,1.6rem)] text-[color:var(--color-text)]">
-            What is happening on the website
-          </h2>
+          <h1 className="ws-title">Website insights</h1>
           <p className="mt-[4px] max-w-2xl text-sm leading-relaxed text-[color:var(--color-text-dim)]">
             Attention first, then the funnel, traffic and signals behind it.
           </p>

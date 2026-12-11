@@ -18,6 +18,10 @@ describe("fee year helpers", () => {
     expect(getCurrentFeeYear(new Date(2027, 0, 1))).toBe(2027);
   });
 
+  it("uses the India business year across a UTC year boundary", () => {
+    expect(getCurrentFeeYear(new Date("2026-12-31T20:00:00Z"))).toBe(2027);
+  });
+
   it("accepts valid years as strings or numbers", () => {
     expect(normalizeFeeYear("2027", 2026)).toBe(2027);
     expect(normalizeFeeYear(2026, 2027)).toBe(2026);

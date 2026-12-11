@@ -565,8 +565,9 @@ export default function StudentWorkspace({
                 {financeYear} fee records
               </span>
             </label>
+            {["admin","instructor","fee_manager"].includes(role) && <Link className="btn-ghost inline-flex mb-[16px]" href={`/custom?charge=${encodeURIComponent(skfId)}`}>Add student charge</Link>}
             {financeLoading ? (
-              <div className="flex items-center gap-[8px] text-sm text-[color:var(--color-text-dim)]">
+          <div className="flex items-center gap-[8px] text-sm text-[color:var(--color-text-dim)]">
                 <Loader2 className="h-[15px] w-[15px] animate-spin" aria-hidden="true" /> Loading financial history…
               </div>
             ) : financeError || !finance ? (

@@ -1,16 +1,18 @@
 import {
   Award,
+  History,
   BarChart3,
   BookOpen,
   CalendarDays,
-  CalendarRange,
+
   Coins,
   Gift,
   GraduationCap,
   HandCoins,
   Images,
   Landmark,
-  LayoutDashboard,
+  House,
+  Layers,
   MessageSquare,
   Settings2,
   ShieldCheck,
@@ -18,7 +20,7 @@ import {
   SlidersHorizontal,
   Trophy,
   UserPlus,
-  Users,
+  UsersRound,
   Wallet,
   type LucideIcon,
 } from "lucide-react";
@@ -63,23 +65,25 @@ export type NavigationTile = {
 /**
  * Single source of truth for every destination.
  *
- * FeeTrack is organised around six workspaces — Today, Students, Finance,
- * Events, Performance and Management. Entity routes (tournaments,
+ * Team SKF uses Home, Students, Finance, Events and Academy. Entity routes (tournaments,
  * examinations, rankings, recognition) live *inside* those workspaces rather
  * than competing with them in the primary navigation.
  */
 export const DESTINATION_TILES: NavigationTile[] = [
+  {key:"activity",href:"/activity",label:"Financial activity",title:"Financial activity",
+    description:"Authorized financial audit history",icon:History,group:"Management",access:"manager",more:true},
+
   {
     key: "today",
     href: "/dashboard",
-    label: "Today",
-    title: "Today",
+    label: "Home",
+    title: "Home",
     description: "Daily command centre, alerts and quick actions",
-    icon: LayoutDashboard,
+    icon: House,
     group: "Primary",
     primary: true,
     mobile: true,
-    match: ["/dashboard", "/birthdays"],
+    match: ["/dashboard", "/birthdays", "/notifications"],
   },
   {
     key: "students",
@@ -87,7 +91,7 @@ export const DESTINATION_TILES: NavigationTile[] = [
     label: "Students",
     title: "Students",
     description: "Directory, admissions and individual workspaces",
-    icon: Users,
+    icon: UsersRound,
     group: "Primary",
     primary: true,
     mobile: true,
@@ -103,7 +107,7 @@ export const DESTINATION_TILES: NavigationTile[] = [
     group: "Primary",
     primary: true,
     mobile: true,
-    match: ["/finances", "/pending-fees", "/development", "/referrals"],
+    match: ["/finances", "/pending-fees", "/development", "/referrals", "/custom", "/verifications"],
   },
   {
     key: "events",
@@ -111,11 +115,17 @@ export const DESTINATION_TILES: NavigationTile[] = [
     label: "Events",
     title: "Events",
     description: "Tournaments, belt examinations and academy events",
-    icon: CalendarRange,
+    icon: CalendarDays,
     group: "Primary",
     primary: true,
     mobile: true,
-    match: ["/events", "/tournaments", "/examinations", "/blackbelt"],
+    match: ["/events", "/tournaments", "/examinations", "/blackbelt", "/recognition", "/notification-timeline"],
+  },
+  {
+    key: "academy", href: "/academy", label: "Academy", title: "Academy",
+    description: "Sporting development, communication and administration",
+    icon: Layers, group: "Primary", primary: true, mobile: true,
+    match: ["/academy", "/performance", "/management", "/rankings", "/portal-videos", "/timetable", "/gallery", "/shop", "/messages", "/website-analytics", "/notification-settings", "/account", "/activity"],
   },
   {
     key: "performance",
@@ -125,7 +135,6 @@ export const DESTINATION_TILES: NavigationTile[] = [
     description: "Rankings, achievements, recognition and credits",
     icon: Trophy,
     group: "Primary",
-    primary: true,
     more: true,
     match: ["/performance", "/rankings", "/recognition", "/analytics"],
   },
@@ -137,7 +146,6 @@ export const DESTINATION_TILES: NavigationTile[] = [
     description: "Branches, staff tools and academy configuration",
     icon: Settings2,
     group: "Primary",
-    primary: true,
     more: true,
     access: "manager",
     match: ["/management"],
@@ -162,7 +170,7 @@ export const DESTINATION_TILES: NavigationTile[] = [
     title: "Messages",
     description: "Parent reminder templates and call lists",
     icon: MessageSquare,
-    group: "Today",
+    group: "Management",
     more: true,
     match: ["/messages"],
   },
@@ -184,7 +192,7 @@ export const DESTINATION_TILES: NavigationTile[] = [
     label: "Student workspaces",
     title: "Student workspaces",
     description: "Open a student's full record by SKF ID",
-    icon: Users,
+    icon: UsersRound,
     group: "Students",
     more: true,
     match: [],
@@ -209,7 +217,7 @@ export const DESTINATION_TILES: NavigationTile[] = [
     icon: Coins,
     group: "Finance",
     more: true,
-    match: ["/referrals"],
+    match: ["/referrals", "/custom", "/verifications"],
   },
   {
     key: "development",
@@ -255,7 +263,7 @@ export const DESTINATION_TILES: NavigationTile[] = [
     group: "Events",
     more: true,
     access: "operator",
-    match: ["/blackbelt"],
+    match: ["/blackbelt", "/recognition"],
   },
   {
     key: "rankings",
@@ -287,7 +295,7 @@ export const DESTINATION_TILES: NavigationTile[] = [
     title: "Website insights",
     description: "Traffic, leads and page performance",
     icon: BarChart3,
-    group: "Performance",
+    group: "Management",
     more: true,
     access: "manager",
     match: ["/website-analytics"],
@@ -342,11 +350,11 @@ export const DESTINATION_TILES: NavigationTile[] = [
   {
     key: "custom",
     href: "/custom",
-    label: "Year ledger",
-    title: "Year ledger",
+    label: "Treasury",
+    title: "Treasury",
     description: "Manual entries and year-level corrections",
     icon: SlidersHorizontal,
-    group: "Management",
+    group: "Finance",
     more: true,
     access: "manager",
     match: ["/custom"],
@@ -371,7 +379,7 @@ const SIDEBAR_EXCLUDED = new Set([
 ]);
 
 export const SIDEBAR_GROUPS: Array<{ title: string; tiles: NavigationTile[] }> = [
-  { title: "Today", tiles: DESTINATION_TILES.filter((t) => t.group === "Today" && !t.primary && !t.hidden) },
+  { title: "Home", tiles: DESTINATION_TILES.filter((t) => t.group === "Today" && !t.primary && !t.hidden) },
   { title: "Students", tiles: DESTINATION_TILES.filter((t) => t.group === "Students" && !t.hidden && !SIDEBAR_EXCLUDED.has(t.key)) },
   { title: "Finance", tiles: DESTINATION_TILES.filter((t) => t.group === "Finance" && !t.hidden) },
   { title: "Events", tiles: DESTINATION_TILES.filter((t) => t.group === "Events" && !t.hidden && !SIDEBAR_EXCLUDED.has(t.key)) },

@@ -1,4 +1,5 @@
 "use client";
+import { feeRosterBranch, isGlobalBranchScope } from "@/lib/fee-roster-link";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -7,7 +8,6 @@ import {
   AlertCircle,
   Bell,
   CalendarDays,
-  CheckCircle2,
   Gift,
   Loader2,
   Megaphone,
@@ -81,21 +81,16 @@ function stylesForKind(kind: TimelineKind) {
   };
 }
 
-function notificationCapability() {
-  if (typeof window === "undefined" || !("Notification" in window)) return "unsupported";
-  if (!(window.isSecureContext || window.location.hostname === "localhost")) return "needs-secure-context";
-  return window.Notification.permission;
-}
 
 export default function NotificationTimelinePage() {
-  const { user, checking } = useFeeTrackAuth();
+  const { user, checking, branchScope } = useFeeTrackAuth();
   const [year, setYear] = useState(getCurrentFeeYear());
   const [filter, setFilter] = useState<TimelineFilter>("upcoming");
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
-  const [permission, setPermission] = useState<string>(() => notificationCapability());
+
   const [events, setEvents] = useState<EventCollectionItem[]>([]);
   const [mpscStudents, setMpscStudents] = useState<Student[]>([]);
   const [herohalliStudents, setHerohalliStudents] = useState<Student[]>([]);
@@ -111,9 +106,9 @@ export default function NotificationTimelinePage() {
     try {
       const currentMonth = new Date().getMonth();
       const [eventData, mpsc, herohalli] = await Promise.all([
-        getEventCollections("Overall", year, force),
-        getStudents("MPSC", currentMonth, force, year),
-        getStudents("Herohalli", currentMonth, force, year),
+        getEventCollections(isGlobalBranchScope(branchScope) ? "Overall" : feeRosterBranch(branchScope) || branchScope, year, force),
+        isGlobalBranchScope(branchScope) || feeRosterBranch(branchScope) === "MPSC" ? getStudents("MPSC", currentMonth, force, year) : [],
+        isGlobalBranchScope(branchScope) || feeRosterBranch(branchScope) === "Herohalli" ? getStudents("Herohalli", currentMonth, force, year) : [],
       ]);
       if (timelineRequestYearRef.current !== year) return;
       setEvents(eventData.events || []);
@@ -128,7 +123,7 @@ export default function NotificationTimelinePage() {
         setRefreshing(false);
       }
     }
-  }, [user, year]);
+  }, [user, year, branchScope]);
 
   useEffect(() => {
     if (checking || !user) return;
@@ -179,19 +174,6 @@ export default function NotificationTimelinePage() {
     upcoming: allItems.filter((item) => item.date >= startOfToday()).length,
   }), [allItems, events.length, herohalliStudents, mpscStudents, year]);
 
-  const requestDeviceAlerts = async () => {
-    if (typeof window === "undefined" || !("Notification" in window)) {
-      setPermission("unsupported");
-      return;
-    }
-    if (!(window.isSecureContext || window.location.hostname === "localhost")) {
-      setPermission("needs-secure-context");
-      return;
-    }
-    const next = await window.Notification.requestPermission();
-    setPermission(next);
-  };
-
   if (checking || !user) {
     return (
       <div className="min-h-screen text-[color:var(--color-text)]">
@@ -205,7 +187,7 @@ export default function NotificationTimelinePage() {
   return (
     <PageShell
       hud={{
-        title: "Notification Timeline",
+        title: "Calendar",
         monthLabel: `Season ${year}`,
         backHref: "/dashboard",
         bell: <NotificationBell />,
@@ -213,9 +195,9 @@ export default function NotificationTimelinePage() {
     >
         <header className="mb-[24px] flex flex-col gap-[20px] lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-[color:var(--color-text-dim)]">Admin Timeline</p>
+            <p className="text-xs font-semibold uppercase tracking-widest text-[color:var(--color-text-dim)]">Calendar</p>
             <h2 className="mt-[8px] font-sans text-[clamp(1.35rem,1rem+1vw,2rem)] font-semibold text-[color:var(--color-text)]">
-              Notifications and calendar
+              Academy calendar
             </h2>
           </div>
           <div className="grid grid-cols-2 gap-[8px] sm:grid-cols-4">
@@ -279,28 +261,10 @@ export default function NotificationTimelinePage() {
               <div className="min-w-[0px] flex-1">
                 <p className="break-words text-sm font-semibold text-[color:var(--color-text)]">Device Alerts</p>
                 <p className="mt-[4px] break-words text-xs text-[color:var(--color-text-dim)]">
-                  {permission === "granted"
-                    ? "Enabled on this browser."
-                    : permission === "denied"
-                      ? "Blocked in browser settings."
-                      : permission === "needs-secure-context"
-                        ? "Needs HTTPS or localhost."
-                        : permission === "unsupported"
-                          ? "Not supported on this browser."
-                          : "Permission has not been requested."}
+                  Manage notifications for this device.
                 </p>
               </div>
-              {permission !== "granted" ? (
-                <button
-                  type="button"
-                  onClick={requestDeviceAlerts}
-                  className="min-h-[44px] rounded-lg bg-[color:var(--color-accent)] px-[12px] text-xs font-semibold text-[color:var(--color-accent-ink)] hover:bg-[color:var(--color-panel-strong)]"
-                >
-                  Enable
-                </button>
-              ) : (
-                <CheckCircle2 className="mt-[8px] h-[16px] w-[16px] text-[color:var(--color-text-dim)]" />
-              )}
+              <Link href="/notification-settings" className="btn-ghost">Settings</Link>
             </div>
           </div>
         </section>

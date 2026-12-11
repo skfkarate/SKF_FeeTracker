@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Loader2, RefreshCw, Search, UserPlus } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, RefreshCw, Search, SlidersHorizontal, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
@@ -17,6 +17,7 @@ import {
 } from "@/lib/api";
 import { BELT_REGISTRY, beltLabel, beltColorKey } from "@/lib/belt-registry";
 import { canAccess } from "@/lib/navigation";
+import Sheet from "@/components/ui/Sheet";
 import NotificationBell from "@/components/common/NotificationBell";
 
 const PAGE_SIZE = 20;
@@ -58,6 +59,7 @@ function StudentDirectoryContent() {
   const searchParams = useSearchParams();
   const initialQuery = searchParams.get("q") || "";
   const { user, role, checking } = useFeeTrackAuth();
+  const [filtersOpen,setFiltersOpen] = useState(false);
   const [query, setQuery] = useState(initialQuery);
   const [debouncedQuery, setDebouncedQuery] = useState(initialQuery);
   const [branch, setBranch] = useState(searchParams.get("branch") || "");
@@ -197,7 +199,7 @@ function StudentDirectoryContent() {
           </div>
           {canAccess("operator", role) && (
             <Link href="/admissions" className="btn-primary inline-flex items-center gap-[8px]">
-              <UserPlus size={16} aria-hidden="true" /> Add student
+              <UserPlus size={16} aria-hidden="true" /> Admissions
             </Link>
           )}
         </header>
@@ -221,6 +223,11 @@ function StudentDirectoryContent() {
             />
           </div>
 
+          <button className="btn-ghost inline-flex items-center gap-[8px]" onClick={() => setFiltersOpen(true)}>
+            <SlidersHorizontal size={18} aria-hidden="true" /> Filters{hasFilters ? " applied" : ""}
+          </button>
+          <Sheet open={filtersOpen} title="Student filters" onClose={() => setFiltersOpen(false)}
+            footer={<button className="btn-primary w-full" onClick={() => setFiltersOpen(false)}>Show students</button>}>
           <div className="grid grid-cols-2 gap-[8px] sm:grid-cols-3">
             <label className="block min-w-0">
               <span className="sr-only">Branch</span>
@@ -286,6 +293,7 @@ function StudentDirectoryContent() {
             </label>
           </div>
 
+          </Sheet>
           <div className="flex flex-wrap items-center justify-between gap-[8px] text-xs text-[color:var(--color-text-dim)]">
             <span aria-live="polite">
               {loading

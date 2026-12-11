@@ -198,6 +198,7 @@ export default function StudentCreditsPage() {
         bell: <NotificationBell />,
       }}
     >
+      <h1 className="ws-title mb-[24px]">Referral credits</h1>
         {/* Branch Toggle */}
         <div className="flex p-[4px] bg-[color:var(--color-well)] rounded-xl w-full max-w-md mx-auto border border-[color:var(--color-hairline)] mb-[24px]">
           <button
