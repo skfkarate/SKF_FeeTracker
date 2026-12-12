@@ -34,6 +34,7 @@ import {
   X,
   ChevronDown,
   Loader2,
+  UserRound,
 } from "lucide-react";
 
 import {
@@ -1354,6 +1355,14 @@ export default function StudentList({ branch }: { branch: string }) {
                   <MessageCircle className="w-[16px] h-[16px]" /> WhatsApp
                 </a>
               </div>
+
+              <Link
+                href={`/student-workspace/${encodeURIComponent(detailStudent.id)}`}
+                className="tap-target mb-[16px] flex items-center justify-center gap-[8px] rounded-lg border border-[color:var(--color-accent-border)] bg-[color:var(--color-glass-strong)] text-sm font-semibold text-[color:var(--accent-text)]"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <UserRound className="w-[16px] h-[16px]" /> Open student workspace
+              </Link>
 
               <div className="surface-glass p-[16px] space-y-[12px]">
                 <div className="flex justify-between border-b border-[color:var(--color-hairline)] pb-[8px]">

@@ -464,6 +464,363 @@ export async function getStudents(
   });
 }
 
+/**
+ * Resolve one student by SKF ID through the authoritative backend. Branch scope
+ * is enforced server-side, so callers never have to guess a branch list.
+ */
+export async function findStudent(
+  skfId: string,
+  month = new Date().getMonth(),
+  year = getCurrentFeeYear(),
+): Promise<Student | null> {
+  const data = await apiAction<{ success: boolean; student?: Student | null }>(
+    "find_student",
+    { skfId, month, year },
+  );
+  return data.student ?? null;
+}
+
+export interface StudentProfileUpdate {
+  name?: string;
+  parentName?: string;
+  phone?: string;
+  email?: string;
+  dateOfBirth?: string;
+  gender?: string;
+}
+
+export interface StudentProfileExpected {
+  first_name?: string | null;
+  last_name?: string | null;
+  parent_name?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  date_of_birth?: string | null;
+  gender?: string | null;
+}
+
+export interface StudentProfile {
+  skfId: string;
+  name: string;
+  firstName: string;
+  lastName: string;
+  parentName: string;
+  phone: string;
+  email: string;
+  dateOfBirth: string;
+  gender: string;
+  branch: string;
+  belt: string;
+  status: string;
+  joinDate: string;
+  batch: string;
+  photoPath: string | null;
+  hasPhoto: boolean;
+  updatedAt: string;
+  meta: {
+    rowVersion: string;
+    expected: StudentProfileExpected;
+  };
+}
+
+/**
+ * Update ordinary profile fields only. The backend rejects belt, branch,
+ * status, fee and sporting fields, so this can never overwrite earned history.
+ * The optional snapshot guards the exact fields being changed, so an
+ * administrator cannot silently overwrite a concurrent correction while an
+ * unrelated tournament publication remains safe.
+ */
+export async function updateStudentProfile(
+  skfId: string,
+  patch: StudentProfileUpdate,
+  expected?: StudentProfileExpected,
+): Promise<StudentProfile | null> {
+  const response = await apiAction<{ success: boolean; data?: { profile?: StudentProfile } }>(
+    "update_student_profile",
+    { skfId, ...patch, ...(expected ? { expected } : {}) },
+  );
+  invalidateCache("students:");
+  invalidateCache("student:");
+  return response.data?.profile ?? null;
+}
+
+export interface StudentDirectoryBranch {
+  value: string;
+  label: string;
+}
+
+export interface StudentDirectoryItem {
+  skfId: string;
+  name: string;
+  branch: string;
+  belt: string;
+  status: string;
+  hasPhoto: boolean;
+}
+
+export interface StudentDirectoryPage {
+  items: StudentDirectoryItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  hasMore: boolean;
+  branches: StudentDirectoryBranch[];
+}
+
+export interface StudentDirectoryFilters {
+  query?: string;
+  branch?: string;
+  belt?: string;
+  status?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+/**
+ * Authorized, server-paginated student search. It is anchored on permanent
+ * athlete identity rather than the monthly fee matrix, so a new joiner or a
+ * student on break remains discoverable.
+ */
+export async function searchStudents(
+  filters: StudentDirectoryFilters = {},
+): Promise<StudentDirectoryPage> {
+  const response = await apiAction<{ success: boolean; data?: StudentDirectoryPage }>(
+    "search_students",
+    {
+      query: filters.query || "",
+      branch: filters.branch || "",
+      belt: filters.belt || "",
+      status: filters.status || "",
+      page: filters.page || 1,
+      pageSize: filters.pageSize || 25,
+    },
+  );
+  if (!response.data) {
+    throw new Error("The student directory response was incomplete.");
+  }
+  return response.data;
+}
+
+export async function listStudentBranches(): Promise<StudentDirectoryBranch[]> {
+  const response = await apiAction<{
+    success: boolean;
+    data?: { branches?: StudentDirectoryBranch[] };
+  }>("list_student_branches");
+  return response.data?.branches ?? [];
+}
+
+export async function getStudentProfile(skfId: string): Promise<StudentProfile> {
+  const response = await apiAction<{ success: boolean; data?: StudentProfile }>(
+    "get_student_profile",
+    { skfId },
+  );
+  if (!response.data) throw new Error("The student profile response was incomplete.");
+  return response.data;
+}
+
+export interface StudentFinanceEntry {
+  id: string;
+  feeType: string;
+  month: string;
+  monthIndex: number | null;
+  year: number;
+  amount: number;
+  status: string;
+  paidDate: string | null;
+  receiptId: string | null;
+  dueDate: string | null;
+  sourceLabel: string | null;
+  branch: string;
+  notes: string | null;
+}
+
+export interface StudentFinanceReceipt {
+  id: string;
+  label: string;
+  feeType: string;
+  month: string;
+  year: number;
+  paidDate: string | null;
+  amount: number;
+  href: string;
+}
+
+export interface StudentFinance {
+  available: boolean;
+  year: number;
+  profile: Record<string, unknown>;
+  billingProfile: Record<string, unknown> | null;
+  summary: {
+    monthlyBilled: number;
+    eventBilled: number;
+    obligationsTotal: number;
+    paidTotal: number;
+    outstandingTotal: number;
+    outstandingPayableTotal: number;
+    outstandingCount: number;
+    outstandingByStatus: Record<string, { count: number; total: number }>;
+    currentMonthApplicable: boolean;
+    currentMonth: {
+      month: string;
+      year: number;
+      amount: number;
+      status: string;
+      receiptId: string | null;
+    } | null;
+    currentMonthRecorded: boolean;
+  };
+  monthly: StudentFinanceEntry[];
+  events: StudentFinanceEntry[];
+  payments: StudentFinanceEntry[];
+  receipts: StudentFinanceReceipt[];
+  auditTrail: Array<Record<string, unknown>>;
+}
+
+export async function getStudentFinance(
+  skfId: string,
+  year = getCurrentFeeYear(),
+): Promise<StudentFinance> {
+  const response = await apiAction<{ success: boolean; data?: StudentFinance }>(
+    "get_student_finance",
+    { skfId, year },
+  );
+  if (!response.data) throw new Error("The student finance response was incomplete.");
+  return response.data;
+}
+
+export interface StudentSportingAchievement {
+  id: string;
+  type: string;
+  date: string;
+  title: string;
+  description: string;
+  points: number;
+  result: string | null;
+  medal: string | null;
+  beltEarned: string | null;
+  eventCategory: string | null;
+  ageGroup: string | null;
+  recognitionType: string | null;
+  sourceEventId: string | null;
+  sourceEventSlug: string | null;
+  publicationState: string;
+  verified: boolean;
+}
+
+export interface StudentSportingAttempt {
+  id: string;
+  attemptKey: string;
+  skfId: string;
+  eventId: string | null;
+  eventName: string;
+  examDate: string;
+  previousBelt: string | null;
+  attemptedBelt: string;
+  awardedBelt: string | null;
+  beltRankOrder: number | null;
+  examinerName: string | null;
+  assessmentScore: number | null;
+  grade: string | null;
+  remarks: string | null;
+  resultStatus: string;
+  promotionType: string;
+  needsReview: boolean;
+  certificateNumber: string | null;
+  appliedToQualification: boolean;
+  recognitionType: string | null;
+  createdAt: string;
+}
+
+export interface StudentSporting {
+  qualification: {
+    available: boolean;
+    awardedBelt: string | null;
+    beltRankOrder: number | null;
+    attemptId: string | null;
+    examDate: string | null;
+  };
+  attempts: StudentSportingAttempt[];
+  attemptsAvailable: boolean;
+  tournaments: StudentSportingAchievement[];
+  examinations: StudentSportingAchievement[];
+  recognitions: StudentSportingAchievement[];
+  otherEvents: StudentSportingAchievement[];
+  /**
+   * Each value is a different authority and must stay distinguishable.
+   * `durableLedger.available === false` means the ledger could not be read; the
+   * value is then null, never a fabricated zero.
+   */
+  pointsAuthorities: {
+    canonicalStored: { available: boolean; points: number | null };
+    durableLedger: { available: boolean; points: number | null };
+    reward: { available: boolean; points: number | null };
+    lifetimeReward: { available: boolean; points: number | null };
+  };
+  storedAchievementPoints: number;
+  sportingHistoryScope: string;
+}
+
+export async function getStudentSporting(skfId: string): Promise<StudentSporting> {
+  const response = await apiAction<{ success: boolean; data?: StudentSporting }>(
+    "get_student_sporting",
+    { skfId },
+  );
+  if (!response.data) throw new Error("The student sporting response was incomplete.");
+  return response.data;
+}
+
+export interface StudentDocumentReceipt {
+  id: string;
+  label: string;
+  feeType: string;
+  month: string;
+  year: number;
+  amount: number;
+  paidDate: string | null;
+  href: string;
+}
+
+export interface StudentDocumentCertificate {
+  id: string;
+  label: string;
+  certificateType: string;
+  certificateNumber: string | null;
+  issuedAt: string | null;
+  publishedAt: string | null;
+  status: string;
+  verificationCode: string | null;
+  /** Relative path on the SKF-Karate site, kept for internal navigation. */
+  verifyPath: string | null;
+  /**
+   * Absolute public verification URL built from the trusted SKF-Karate base,
+   * never from a client-supplied origin. Null when no code exists.
+   */
+  verifyUrl: string | null;
+}
+
+export type StudentDocumentSourceState = "ok" | "error" | "unavailable";
+
+export interface StudentDocuments {
+  available: boolean;
+  partial: boolean;
+  /** Per-source read state. A failed read is never presented as an empty list. */
+  sources: {
+    receipts: StudentDocumentSourceState;
+    certificates: StudentDocumentSourceState;
+  };
+  receipts: StudentDocumentReceipt[];
+  certificates: StudentDocumentCertificate[];
+}
+
+export async function getStudentDocuments(skfId: string): Promise<StudentDocuments> {
+  const response = await apiAction<{ success: boolean; data?: StudentDocuments }>(
+    "get_student_documents",
+    { skfId },
+  );
+  if (!response.data) throw new Error("The student documents response was incomplete.");
+  return response.data;
+}
+
 export interface StudentProfilePhotoUploadResult {
   skfId: string;
   photoUrl: string;

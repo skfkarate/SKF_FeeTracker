@@ -1,59 +1,49 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { User } from "lucide-react";
-import { useParams } from "next/navigation";
+import { Suspense } from "react";
+import { useParams, useSearchParams } from "next/navigation";
 
 import PageShell from "@/components/ui/PageShell";
 import StudentWorkspace from "@/components/student/StudentWorkspace";
 import { useFeeTrackAuth } from "@/lib/client-auth";
-import { getStudents } from "@/lib/api";
 
 /**
  * Administrative student workspace.
  *
- * Opens by SKF ID (or the internal student id). The screen reads the same
- * authoritative services the rest of FeeTrack uses and never duplicates a
- * student record or recomputes a financial total.
+ * The workspace resolves the student by SKF ID through the authoritative
+ * backend and reads existing services for finance, journey and documents. It
+ * never duplicates a student record or recomputes a financial total.
  */
 export default function StudentWorkspacePage() {
+  return (
+    <Suspense
+      fallback={(
+        <PageShell hud={{ title: "Student" }}>
+          <p className="text-sm text-[color:var(--color-text-dim)]">Opening the student record…</p>
+        </PageShell>
+      )}
+    >
+      <StudentWorkspaceContent />
+    </Suspense>
+  );
+}
+
+function StudentWorkspaceContent() {
   const params = useParams<{ skfId: string }>();
   const skfId = String(params?.skfId ?? "");
-  const { user, checking } = useFeeTrackAuth();
-  const [branch, setBranch] = useState<"MPSC" | "Herohalli" | undefined>(undefined);
+  const searchParams = useSearchParams();
+  const { user, capabilities, checking } = useFeeTrackAuth();
 
-  useEffect(() => {
-    if (!user || !skfId) return;
-    let active = true;
-
-    async function detectBranch() {
-      const id = skfId.trim();
-      try {
-        for (const candidate of ["MPSC", "Herohalli"] as const) {
-          const students = await getStudents(candidate, new Date().getMonth(), false);
-          const match = (students || []).find((entry) =>
-            entry.id.toUpperCase() === id.toUpperCase()
-          );
-          if (match && active) {
-            setBranch(candidate);
-            return;
-          }
-        }
-      } catch {
-        // Leave the branch undetected; the workspace still resolves by SKF ID.
-      }
-    }
-
-    void detectBranch();
-    return () => {
-      active = false;
-    };
-  }, [user, skfId]);
+  // The directory passes its exact search/filter/page state in `from`, so the
+  // Back control returns to the same list instead of a reset one. Only the
+  // student-workspace path is accepted, so this cannot become an open redirect.
+  const from = searchParams.get("from") || "";
+  const backHref = /^\/student-workspace(?:\?|$)/.test(from) ? from : "/student-workspace";
 
   if (checking) {
     return (
       <PageShell hud={{ title: "Student" }}>
-        <p className="text-xs text-[color:var(--color-text-faint)]">Checking your session…</p>
+        <p className="text-sm text-[color:var(--color-text-dim)]">Checking your session…</p>
       </PageShell>
     );
   }
@@ -61,12 +51,8 @@ export default function StudentWorkspacePage() {
   if (!user) return null;
 
   return (
-    <PageShell hud={{ title: "Student" }}>
-      <div className="mb-[12px] flex items-center gap-[10px]">
-        <User className="h-[18px] w-[18px] text-[color:var(--accent-text)]" />
-        <h1 className="text-lg font-semibold text-[color:var(--color-text)]">Student workspace</h1>
-      </div>
-      <StudentWorkspace skfId={skfId} branch={branch} />
+    <PageShell hud={{ title: "Student", backHref }}>
+      <StudentWorkspace skfId={skfId} canEditProfile={capabilities.canEditStudentProfile} />
     </PageShell>
   );
 }
