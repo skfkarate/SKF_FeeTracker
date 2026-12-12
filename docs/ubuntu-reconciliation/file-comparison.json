@@ -1,0 +1,337 @@
+{
+  "qualified_release": "93fcc64b02c4ff3545233348754f3c6f7abaf6a2",
+  "ubuntu_backup": "922f9c82786a76a14dde32cffe6fc5d6f0ff9214",
+  "ubuntu_stash": "559e01d161823cbe753e17e99b9395876fc91a59",
+  "files": [
+    {
+      "path": "src/app/admissions/page.tsx",
+      "ubuntu_blob": "75196566492e3e2e06e102acbe4bafdbf03a04e4",
+      "qualified_release_blob": "7e4593f35e525904f13b7b0be6698679395dfc5f",
+      "comparison": "later_release_retained"
+    },
+    {
+      "path": "src/app/api/feetrack/admissions/[id]/approve/route.ts",
+      "ubuntu_blob": "8b0e43022f1c90c8a6bfbe56d10f91112ae15074",
+      "qualified_release_blob": "8b0e43022f1c90c8a6bfbe56d10f91112ae15074",
+      "comparison": "identical"
+    },
+    {
+      "path": "src/app/api/feetrack/auth/login/route.ts",
+      "ubuntu_blob": "172189e2ae75e2ca7b70724734f510c258b5cbe8",
+      "qualified_release_blob": "172189e2ae75e2ca7b70724734f510c258b5cbe8",
+      "comparison": "identical"
+    },
+    {
+      "path": "src/app/api/feetrack/auth/session/route.ts",
+      "ubuntu_blob": "c4d954afe4646f405bf0e37ca1e857265a8566eb",
+      "qualified_release_blob": "c4d954afe4646f405bf0e37ca1e857265a8566eb",
+      "comparison": "identical"
+    },
+    {
+      "path": "src/app/api/feetrack/gallery/upload/route.ts",
+      "ubuntu_blob": "009d38a8afc6c147232243ddf985d61246673c42",
+      "qualified_release_blob": "009d38a8afc6c147232243ddf985d61246673c42",
+      "comparison": "identical"
+    },
+    {
+      "path": "src/app/api/feetrack/practice-photos/preview/route.ts",
+      "ubuntu_blob": "233f03f52620c8fcc3ad214e7f04ce497b1cc8b6",
+      "qualified_release_blob": "330c3f2c8e68824d16bc7784e2792f4ffb4beeef",
+      "comparison": "later_release_retained"
+    },
+    {
+      "path": "src/app/api/feetrack/practice-photos/upload/route.ts",
+      "ubuntu_blob": "dc04eb1ac5f494a639e194fb75295427f75cf09e",
+      "qualified_release_blob": "dc04eb1ac5f494a639e194fb75295427f75cf09e",
+      "comparison": "identical"
+    },
+    {
+      "path": "src/app/api/feetrack/profile-photos/[skfId]/route.ts",
+      "ubuntu_blob": "8dda5f8ca5306a9df84728addce0d80e8863e313",
+      "qualified_release_blob": "b4c39a2971465a655b20944ef660ef3273ec6029",
+      "comparison": "later_release_retained"
+    },
+    {
+      "path": "src/app/api/feetrack/ranking-admin/route.ts",
+      "ubuntu_blob": "e1f76758172570d721cdfaa858f928accd74d17a",
+      "qualified_release_blob": "e1f76758172570d721cdfaa858f928accd74d17a",
+      "comparison": "identical"
+    },
+    {
+      "path": "src/app/api/feetrack/ranking/route.ts",
+      "ubuntu_blob": "e621ad0883e5cf7fec704cad162b12410274f39d",
+      "qualified_release_blob": "b11d2dc79ba6b9e68d60e6e4f32af461b1644456",
+      "comparison": "later_release_retained"
+    },
+    {
+      "path": "src/app/api/feetrack/receipts/[receiptId]/route.ts",
+      "ubuntu_blob": "6abd08d67323b866270e9ef68b1f0853aed4a211",
+      "qualified_release_blob": "fb387d5645a4d6244d9ab42689ede60bb9bb729e",
+      "comparison": "later_release_retained"
+    },
+    {
+      "path": "src/app/api/feetrack/recognition/route.ts",
+      "ubuntu_blob": "f7012edaebc79d155d134d9912df422e2207a440",
+      "qualified_release_blob": "f7012edaebc79d155d134d9912df422e2207a440",
+      "comparison": "identical"
+    },
+    {
+      "path": "src/app/api/feetrack/students/[skfId]/profile-photo/route.ts",
+      "ubuntu_blob": "9970b34a29ce0eb199413ec35f597cd5c108d06b",
+      "qualified_release_blob": "f73b20fdc9d317655320f1666da8e7346303b745",
+      "comparison": "later_release_retained"
+    },
+    {
+      "path": "src/app/api/feetrack/timetables/upload/route.ts",
+      "ubuntu_blob": "9785f588bdbb18fc48c1f85e05b1119e18f0e753",
+      "qualified_release_blob": "9785f588bdbb18fc48c1f85e05b1119e18f0e753",
+      "comparison": "identical"
+    },
+    {
+      "path": "src/app/dashboard/page.tsx",
+      "ubuntu_blob": "6d1d1a57d11b95568ecc3b0af01a7f6b454df20b",
+      "qualified_release_blob": "a930d711e3686842bde7ea229c89422a9f9f74d9",
+      "comparison": "later_release_retained"
+    },
+    {
+      "path": "src/app/events/page.tsx",
+      "ubuntu_blob": "7351d7c08d1552f83b02001c939deb690ab6611d",
+      "qualified_release_blob": "aa292d5f87183cd6d483262fc9a417f1cbb6becf",
+      "comparison": "later_release_retained"
+    },
+    {
+      "path": "src/app/examinations/[eventId]/page.tsx",
+      "ubuntu_blob": "bedfd6a99ed828c546cc7031e121867a218c7942",
+      "qualified_release_blob": "03f8fc55d2354c3040e04d099a1a6cd6d25382cd",
+      "comparison": "later_release_retained"
+    },
+    {
+      "path": "src/app/examinations/page.tsx",
+      "ubuntu_blob": "e8395aeb98abd3e072c491273ef799a369eddad1",
+      "qualified_release_blob": "f22d8a8c77c84210a78598a20aec906555b36c3d",
+      "comparison": "later_release_retained"
+    },
+    {
+      "path": "src/app/pending-fees/page.tsx",
+      "ubuntu_blob": "a84dce85782fd4a80f27b403fb93c1e6e7d09e54",
+      "qualified_release_blob": "7c240b4707576cdf08717dbd28b1b1eb2da81cc5",
+      "comparison": "later_release_retained"
+    },
+    {
+      "path": "src/app/rankings/page.tsx",
+      "ubuntu_blob": "2e69a2a1b209976f530b37ddd790f050edda6338",
+      "qualified_release_blob": "a8c4991991805afeaa5c4f8733f1c31986d4ac7d",
+      "comparison": "later_release_retained"
+    },
+    {
+      "path": "src/app/recognition/page.tsx",
+      "ubuntu_blob": "cdfe231461cc381e0bc530759917c3824b5d8ef1",
+      "qualified_release_blob": "7fa877fb84667d19abab74adfd7285f8e3cb1ca9",
+      "comparison": "later_release_retained"
+    },
+    {
+      "path": "src/app/student-workspace/[skfId]/page.tsx",
+      "ubuntu_blob": "bddcf9d66cf2f82aff3f86e1a948fe166e76ad5e",
+      "qualified_release_blob": "38b3a9a4adf5363b1d87ed2770824a987766b8af",
+      "comparison": "later_release_retained"
+    },
+    {
+      "path": "src/app/student-workspace/page.tsx",
+      "ubuntu_blob": "29cff01004155a5eee4545ce1c5162899d5ff914",
+      "qualified_release_blob": "af2ea0f57c48f81b8d11fc6d21ba4703f9b70f05",
+      "comparison": "later_release_retained"
+    },
+    {
+      "path": "src/app/students/[branch]/StudentList.tsx",
+      "ubuntu_blob": "610cd5c6336f054e8062628ff08c6f49b1aa1ad6",
+      "qualified_release_blob": "8e4040b10990f457a18b0c056c2a341fa5d3d76e",
+      "comparison": "later_release_retained"
+    },
+    {
+      "path": "src/app/tournaments/[eventId]/page.tsx",
+      "ubuntu_blob": "6fbc060dc4183caafb6e7524c4fb867c42c54327",
+      "qualified_release_blob": "338a5a907858dbf95d058c9a4993963056d8dba5",
+      "comparison": "later_release_retained"
+    },
+    {
+      "path": "src/app/tournaments/page.tsx",
+      "ubuntu_blob": "cc255af53f7a4dc8f6657bde1f14dd2ad5341889",
+      "qualified_release_blob": "658ac966f0c3a4b8fc68c9b67d437bf1c3edd7a7",
+      "comparison": "later_release_retained"
+    },
+    {
+      "path": "src/components/dashboard/OperationsSection.tsx",
+      "ubuntu_blob": "638c232826d0838008370576cbc9206c5c4bb312",
+      "qualified_release_blob": "638c232826d0838008370576cbc9206c5c4bb312",
+      "comparison": "identical"
+    },
+    {
+      "path": "src/components/dashboard/operations.ts",
+      "ubuntu_blob": "2f1f2bb71f1a1d5bd412a365acfa9a0e22ee76b3",
+      "qualified_release_blob": "706e6b78bba4c27fd1edca232bd6c1563e676ef1",
+      "comparison": "later_release_retained"
+    },
+    {
+      "path": "src/components/ranking/ContributionBreakdown.tsx",
+      "ubuntu_blob": "a606f12ed7eba50b6c59530b34e175898addc80f",
+      "qualified_release_blob": "a606f12ed7eba50b6c59530b34e175898addc80f",
+      "comparison": "identical"
+    },
+    {
+      "path": "src/components/ranking/LedgerPanel.tsx",
+      "ubuntu_blob": "c36e24a4c7f026d47ee263d459fcf9d8f953b75d",
+      "qualified_release_blob": "dfc95305da0f54a10f271ed516fec9b0e3d0f9f9",
+      "comparison": "later_release_retained"
+    },
+    {
+      "path": "src/components/ranking/RankingAdmin.tsx",
+      "ubuntu_blob": "8dc7512941480a334a2b00088c4f9aaceea9420e",
+      "qualified_release_blob": "3d83f8e0b41abc02cb552a5b02f73f983bfc5c4a",
+      "comparison": "later_release_retained"
+    },
+    {
+      "path": "src/components/ranking/RecognitionReview.tsx",
+      "ubuntu_blob": "e37443e599ef7f053b05a22f342f9e19de2ffba9",
+      "qualified_release_blob": "e37443e599ef7f053b05a22f342f9e19de2ffba9",
+      "comparison": "identical"
+    },
+    {
+      "path": "src/components/student/StudentWorkspace.tsx",
+      "ubuntu_blob": "03ee202f6a9fcd889165eb6d8e14082d7ea6dc6b",
+      "qualified_release_blob": "85b5e0d64dc2eab6ed991ccf7194148e9614e514",
+      "comparison": "later_release_retained"
+    },
+    {
+      "path": "src/components/tournament/ExaminationWorkspace.tsx",
+      "ubuntu_blob": "c3778296ce2f1bad2b4a084240cbac6ea0c54086",
+      "qualified_release_blob": "938b15b62005b5ed4fe466d05c54e46a9ef3564e",
+      "comparison": "later_release_retained"
+    },
+    {
+      "path": "src/components/tournament/workspace-model.ts",
+      "ubuntu_blob": "a9041ace1d06a04c24a2b7f1df8589f4e3938f4e",
+      "qualified_release_blob": "a9041ace1d06a04c24a2b7f1df8589f4e3938f4e",
+      "comparison": "identical"
+    },
+    {
+      "path": "src/components/ui/BottomNav.tsx",
+      "ubuntu_blob": "510e9d016604ab1eca2e09ad3896333b5b1b3b97",
+      "qualified_release_blob": "4c956504dabb125c6ad56e3c77a989f2db7593e4",
+      "comparison": "later_release_retained"
+    },
+    {
+      "path": "src/components/ui/StatTile.tsx",
+      "ubuntu_blob": "6d76b3646a1007f31c9ad5b6441c386187f6e68f",
+      "qualified_release_blob": "6d76b3646a1007f31c9ad5b6441c386187f6e68f",
+      "comparison": "identical"
+    },
+    {
+      "path": "src/lib/api.ts",
+      "ubuntu_blob": "07e457c4ce282f1142dba781e7411caf7676d7e0",
+      "qualified_release_blob": "374508174df88841d142882335a5ed39c315aa71",
+      "comparison": "later_release_retained"
+    },
+    {
+      "path": "src/lib/belt-registry.ts",
+      "ubuntu_blob": "a12d8da31542f1c728af67bf2cec41485adb0e5c",
+      "qualified_release_blob": "118c1e39a298260a5239ffff8598f13bb8fef596",
+      "comparison": "later_release_retained"
+    },
+    {
+      "path": "src/lib/client-auth.ts",
+      "ubuntu_blob": "71a970a119b2033e75b06fd0b82287abeb9a381c",
+      "qualified_release_blob": "3e297c1032ba3ee411483994218f371d110cfc4c",
+      "comparison": "later_release_retained"
+    },
+    {
+      "path": "src/lib/exam-policy.ts",
+      "ubuntu_blob": "9bdfd8fd9ce20e26cab6efed9cfa2efd6eec71a5",
+      "qualified_release_blob": "9bdfd8fd9ce20e26cab6efed9cfa2efd6eec71a5",
+      "comparison": "identical"
+    },
+    {
+      "path": "src/lib/navigation.ts",
+      "ubuntu_blob": "28c93d9f9e1f6894bcbc05c38fd2efc3635855ab",
+      "qualified_release_blob": "6d279736a9add167012123911c3ad6c42b7881be",
+      "comparison": "later_release_retained"
+    },
+    {
+      "path": "src/lib/ranking-admin-api.ts",
+      "ubuntu_blob": "4fc671bcac078eea24b5fa9deea84aef477cdfce",
+      "qualified_release_blob": "bc9976d11b6d540e9bbeae9a06d81b538a4b0876",
+      "comparison": "later_release_retained"
+    },
+    {
+      "path": "src/lib/ranking-admin-helpers.ts",
+      "ubuntu_blob": "03dff1ab324cbd2bccbcb0fb412accb4ebf808c2",
+      "qualified_release_blob": "03dff1ab324cbd2bccbcb0fb412accb4ebf808c2",
+      "comparison": "identical"
+    },
+    {
+      "path": "src/lib/server/backend.ts",
+      "ubuntu_blob": "459623991b10cc671d1b52758b2d5ef1dc41f163",
+      "qualified_release_blob": "b1e5f00c1d7f5c5dbc38125cb35727509b3b693a",
+      "comparison": "later_release_retained"
+    },
+    {
+      "path": "src/lib/server/session.ts",
+      "ubuntu_blob": "7a48b811ea5e9f30fa0c6d0894aaf5f260296512",
+      "qualified_release_blob": "7a48b811ea5e9f30fa0c6d0894aaf5f260296512",
+      "comparison": "identical"
+    },
+    {
+      "path": "src/lib/student-profile-edit.ts",
+      "ubuntu_blob": "5ec4e071046b53174c6ae76f5a6931faa1bb9efe",
+      "qualified_release_blob": "5ec4e071046b53174c6ae76f5a6931faa1bb9efe",
+      "comparison": "identical"
+    },
+    {
+      "path": "src/lib/tournament-workspace-api.ts",
+      "ubuntu_blob": "fea3644ff5278115f03ce09de7bbe982a16b3c92",
+      "qualified_release_blob": "fea3644ff5278115f03ce09de7bbe982a16b3c92",
+      "comparison": "identical"
+    },
+    {
+      "path": "tests/lib/belt-registry.test.ts",
+      "ubuntu_blob": "a86ca4c972bda00be3cf516cdd08d133a155e273",
+      "qualified_release_blob": "a86ca4c972bda00be3cf516cdd08d133a155e273",
+      "comparison": "identical"
+    },
+    {
+      "path": "tests/lib/dashboard-operations.test.ts",
+      "ubuntu_blob": "d6b0b5816877dac32e17a26289349ec04df286d2",
+      "qualified_release_blob": "d6b0b5816877dac32e17a26289349ec04df286d2",
+      "comparison": "identical"
+    },
+    {
+      "path": "tests/lib/ranking-admin.test.ts",
+      "ubuntu_blob": "47b03e6601d4b3f1eeefebd31a9bdd1db49f013a",
+      "qualified_release_blob": "47b03e6601d4b3f1eeefebd31a9bdd1db49f013a",
+      "comparison": "identical"
+    },
+    {
+      "path": "tests/lib/session.test.ts",
+      "ubuntu_blob": "a3fe02beb8c097b0b477e0d1f75c5d1caa2e1ff1",
+      "qualified_release_blob": "a3fe02beb8c097b0b477e0d1f75c5d1caa2e1ff1",
+      "comparison": "identical"
+    },
+    {
+      "path": "tests/lib/student-profile-edit.test.ts",
+      "ubuntu_blob": "11a32ec6ce040ec4d2a7f657f88665bfdd95e62d",
+      "qualified_release_blob": "caa6d5c338fc1081481d0181dd24969c4dcb1005",
+      "comparison": "later_release_retained"
+    },
+    {
+      "path": "tests/lib/student-workspace-api.test.ts",
+      "ubuntu_blob": "03f0519cd365600992a34359436aa60c244c25b3",
+      "qualified_release_blob": "03f0519cd365600992a34359436aa60c244c25b3",
+      "comparison": "identical"
+    },
+    {
+      "path": "tests/lib/tournament-workspace.test.ts",
+      "ubuntu_blob": "53e6c4883f87b2469a2ec3f10b612a7415a20ab2",
+      "qualified_release_blob": "53e6c4883f87b2469a2ec3f10b612a7415a20ab2",
+      "comparison": "identical"
+    }
+  ]
+}
