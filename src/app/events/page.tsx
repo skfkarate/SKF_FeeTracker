@@ -733,7 +733,7 @@ function EventCollections() {
     setConfirmState({
       open: true,
       title: "Delete Event",
-      message: `Delete ${selectedEvent.event.name}? Events with FeeTrack financial activity will be blocked.`,
+      message: `Delete ${selectedEvent.event.name}? Events with Team SKF financial activity will be blocked.`,
       variant: "danger",
       onConfirm: async () => {
         setDeletingEventId(selectedEvent.event.id);

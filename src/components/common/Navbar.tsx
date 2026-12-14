@@ -44,7 +44,7 @@ export default function Navbar({
               />
               <span className="min-w-0">
                 <span className="font-display block text-[13px] font-semibold tracking-[0.14em] text-[color:var(--text-primary)]">
-                  SKF <span className="text-[color:var(--text-muted)]">FEETRACK</span>
+                  Team <span className="text-[color:var(--text-muted)]">SKF</span>
                 </span>
                 <span className="hidden text-[11px] text-[color:var(--text-muted)] sm:block">Operations workspace</span>
               </span>

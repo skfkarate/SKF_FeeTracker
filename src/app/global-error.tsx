@@ -20,7 +20,7 @@ export default function GlobalError({
         <main className="min-h-dvh text-[color:var(--color-text)] flex items-center justify-center px-[24px]">
           <section className="max-w-md text-center">
             <h1 className="text-2xl font-semibold mb-[12px]">Something went wrong</h1>
-            <p className="text-[color:var(--color-text-dim)] mb-[24px]">FeeTrack hit an unexpected error and the team has been notified.</p>
+            <p className="text-[color:var(--color-text-dim)] mb-[24px]">Team SKF hit an unexpected error and the team has been notified.</p>
             <button
               type="button"
               onClick={() => reset()}
