@@ -47,7 +47,7 @@ export default function HudBar({
 
         <div className="min-w-[0px] flex-1">
           <p className="hidden text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--color-text-faint)] sm:block">
-            SKF FeeTrack
+            Team SKF
           </p>
           <h1
             title={title}

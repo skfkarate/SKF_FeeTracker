@@ -208,7 +208,7 @@ export default function CommandPalette({
       className="command-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label="Search FeeTrack"
+      aria-label="Search Team SKF"
       onKeyDown={handleKeyDown}
     >
       <button type="button" aria-hidden="true" tabIndex={-1} onClick={onClose} className="absolute inset-0 cursor-default" />

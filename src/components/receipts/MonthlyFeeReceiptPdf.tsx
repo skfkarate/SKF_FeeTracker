@@ -517,8 +517,8 @@ export default function MonthlyFeeReceiptPdf({
   return (
     <Document
       author="SKF Karate"
-      creator="SKF FeeTrack"
-      producer="SKF FeeTrack"
+      creator="Team SKF"
+      producer="Team SKF"
       subject={`${purpose} receipt`}
       title={`${student.id} ${purpose} ${year || RECEIPT_YEAR}`}
     >

@@ -33,7 +33,7 @@ export default function Navbar({
               <ArrowLeft className="h-[16px] w-[16px]" aria-hidden="true" />
             </Link>
           ) : (
-            <Link href="/dashboard" className="flex min-h-[44px] min-w-0 items-center gap-[12px]" aria-label="SKF FeeTrack dashboard">
+            <Link href="/dashboard" className="flex min-h-[44px] min-w-0 items-center gap-[12px]" aria-label="Team SKF dashboard">
               <Image
                 src="/logo.png"
                 alt="SKF"

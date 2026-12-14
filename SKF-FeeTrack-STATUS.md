@@ -1,3 +1,20 @@
+# Team SKF - Current release status
+
+**Updated:** 14 December 2026. **Application:** Team SKF. **Local folder:** `Team-SKF`.
+**Repository:** `skfkarate/SKF_FeeTracker`. **Production branch:** `main`.
+
+The current application is the light SUMI workspace shipped in the December 10-11 commits through `93fcc64`, with the December 12 source reconciliation at `b2bee8f`. The dark Liquid Glass sections below describe the historical November release and do not define the current appearance.
+
+The December 12 production deployment compiled successfully but failed in `scripts/check-production-css.mjs`: the Vercel adapter had moved prerendered HTML into `.next/output/functions/*.prerender-fallback.html`, and the verifier still tried `.next/server/app/*.html`. The release fix validates the linked stylesheets in either output format and retains the responsive layout checks. Regression tests cover both standard and adapter builds and reject missing HTML, CSS and responsive rules.
+
+Current design: [DESIGN.md](./DESIGN.md). Branch comparison and release validation: [release reconciliation](./docs/releases/2026-12-14-team-skf.md).
+
+Existing uncommitted certificate work is preserved locally and is not included in this release because it depends on uncommitted SKF-Karate backend changes.
+
+---
+
+## Historical status - November 2026
+
 # SKF FeeTrack — Master Status Document
 
 **Last updated:** 28 Nov 2026  

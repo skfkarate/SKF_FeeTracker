@@ -831,7 +831,7 @@ function SettingsTab({
                 Dress is not billed as a separate admission due. Herohalli includes it inside admission; MP dress is ordered through Shop.
               </p>
             </> : <p className="mb-[12px] rounded-lg border border-[color:var(--color-accent-border)] bg-[color:var(--color-well)] px-[12px] py-[8px] text-xs leading-relaxed text-[color:var(--color-text)]">
-              Kunigal collects fees directly. This form only captures student and guardian information; no payment, batch, or FeeTrack billing fields are used.
+              Kunigal collects fees directly. This form only captures student and guardian information; no payment, batch, or Team SKF billing fields are used.
             </p>}
             <Field label="Admission note">
               <textarea
