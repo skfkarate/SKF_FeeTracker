@@ -1,6 +1,7 @@
 // SKF Karate FeeTrack API - same-origin proxy to the SKF-Karate backend.
 
 import { getCurrentFeeYear } from "@/lib/fee-year";
+import { clearFeeTrackSessionStorage, FEETRACK_SESSION_EXPIRED_EVENT } from "@/lib/client-auth";
 import { isPendingMonthStatus, remindableMonthlyAmount, type OutstandingFee } from "@/lib/fee-status";
 
 const API_URL = "/api/feetrack/data";
@@ -213,8 +214,9 @@ async function readJsonResponse(response: Response): Promise<ApiEnvelope> {
 
 function clearExpiredClientSession() {
   if (typeof window === "undefined") return;
-  localStorage.removeItem("skf_user");
-  localStorage.removeItem("skf_login_time");
+  invalidateCache();
+  clearFeeTrackSessionStorage();
+  window.dispatchEvent(new Event(FEETRACK_SESSION_EXPIRED_EVENT));
 }
 
 async function apiAction<T>(

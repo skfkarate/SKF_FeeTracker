@@ -19,7 +19,7 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
     const username = String(body.username || "").trim();
-    const password = String(body.password || "").trim();
+    const password = String(body.password || "");
 
     if (!username || !password) {
       return Response.json(

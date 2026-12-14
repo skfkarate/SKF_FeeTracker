@@ -51,11 +51,28 @@ function sign(payload: string) {
   );
 }
 
+function backendTokenExpiry(token: unknown): number | null {
+  if (typeof token !== "string") return null;
+  const parts = token.split(".");
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
+  try {
+    const payload = JSON.parse(fromBase64url(parts[0]).toString("utf8"));
+    // This is only an expiry check on the token inside our authenticated
+    // cookie. SKF-Karate still verifies its signature and current staff role.
+    return typeof payload.exp === "number" && Number.isFinite(payload.exp)
+      ? payload.exp
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export function createFeeTrackSession(staff: FeeTrackStaff) {
+  const tokenExpiry = backendTokenExpiry(staff.sessionToken);
   const payload = base64url(
     JSON.stringify({
       staff,
-      exp: Date.now() + FEETRACK_SESSION_TTL_MS,
+      exp: Math.min(Date.now() + FEETRACK_SESSION_TTL_MS, tokenExpiry ?? 0),
     } satisfies SessionPayload)
   );
 
@@ -64,7 +81,9 @@ export function createFeeTrackSession(staff: FeeTrackStaff) {
 
 export function readFeeTrackSession(value?: string | null): FeeTrackStaff | null {
   if (!value) return null;
-  const [payload, signature] = value.split(".");
+  const parts = value.split(".");
+  if (parts.length !== 2) return null;
+  const [payload, signature] = parts;
   if (!payload || !signature) return null;
 
   let expected: string;
@@ -86,7 +105,9 @@ export function readFeeTrackSession(value?: string | null): FeeTrackStaff | null
 
   try {
     const parsed = JSON.parse(fromBase64url(payload).toString("utf8")) as SessionPayload;
-    if (!parsed.staff?.id || !parsed.staff.role || !parsed.staff.sessionToken || parsed.exp < Date.now()) {
+    const tokenExpiry = backendTokenExpiry(parsed.staff?.sessionToken);
+    if (!parsed.staff?.id || !parsed.staff.role || !tokenExpiry ||
+        !Number.isFinite(parsed.exp) || parsed.exp <= Date.now() || tokenExpiry <= Date.now()) {
       return null;
     }
     return parsed.staff;

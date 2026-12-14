@@ -19,7 +19,12 @@ export default function LoginPage() {
     let active = true;
     fetchFeeTrackSession().then((session) => {
       if (active && session) router.replace("/dashboard");
-      if (active && !session) setCheckingSession(false);
+      if (active && !session) {
+        if (new URLSearchParams(window.location.search).get("reason") === "session-expired") {
+          setError("Your session expired. Sign in again to continue.");
+        }
+        setCheckingSession(false);
+      }
     }).catch(() => { if (active) setCheckingSession(false); });
     return () => { active = false; };
   }, [router]);

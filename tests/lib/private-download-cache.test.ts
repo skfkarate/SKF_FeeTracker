@@ -30,7 +30,8 @@ describe("authenticated FeeTrack downloads", () => {
   });
 
   it.each([getImage, getPdf])("keeps downloads private even when an upstream response is cacheable", async (download) => {
-    readCookie.mockReturnValue({ value: createFeeTrackSession({ id: "test", name: "Test", role: "admin", sessionToken: "test-token" }) });
+    const sessionToken = `${Buffer.from(JSON.stringify({ exp: Date.now() + 3600_000 })).toString("base64url")}.backend-signature`;
+    readCookie.mockReturnValue({ value: createFeeTrackSession({ id: "test", name: "Test", role: "admin", sessionToken }) });
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("synthetic file", {
       headers: { "Cache-Control": "public, max-age=3600" },
     })));

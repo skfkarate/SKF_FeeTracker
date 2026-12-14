@@ -36,6 +36,10 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     const status = error instanceof KarateBackendError ? error.status : 500;
+    if (status === 401) {
+      const cookieStore = await cookies();
+      cookieStore.delete(FEETRACK_SESSION_COOKIE);
+    }
 
     return Response.json(
       {

@@ -52,6 +52,10 @@ export function middleware(request: NextRequest) {
     },
   });
   response.headers.set("Content-Security-Policy", csp);
+  if (request.nextUrl.pathname.startsWith("/api/feetrack/")) {
+    response.headers.set("Cache-Control", "private, no-store");
+    response.headers.set("Vary", "Cookie, Authorization");
+  }
   return response;
 }
 
