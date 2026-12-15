@@ -14,7 +14,7 @@ import {
 } from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
 import { useToast } from "@/lib/use-toast";
-import { getCurrentFeeYear } from "@/lib/fee-year";
+import { getCurrentFeeYear, getCurrentFeeMonth } from "@/lib/fee-year";
 import { formatINR } from "@/lib/money";
 import FeeYearSelector from "@/components/common/FeeYearSelector";
 import NotificationBell from "@/components/common/NotificationBell";
@@ -97,7 +97,7 @@ export default function StudentCreditsPage() {
     setShowAddModal(true);
     setLoadingStudents(true);
     try {
-      const studentList = await getStudents(branch, new Date().getMonth(), false, feeYear);
+      const studentList = await getStudents(branch, getCurrentFeeMonth(), false, feeYear);
       setStudents(studentList.filter((s) => s.status === "Active"));
     } catch {
       toast("Failed to load students", "error");
@@ -257,7 +257,7 @@ export default function StudentCreditsPage() {
                 <p className="font-sans text-lg sm:text-xl text-[color:var(--color-text-dim)]">
                   {formatINR(stats.totalAmount)}
                 </p>
-                <p className="text-[10px] text-[var(--text-muted)] mt-[4px] opacity-70">
+                <p className="text-xs text-[var(--text-muted)] mt-[4px]">
                   {stats.total} credits total
                 </p>
               </div>
@@ -272,7 +272,7 @@ export default function StudentCreditsPage() {
                 <p className="font-sans text-lg sm:text-xl text-[color:var(--color-text-dim)]">
                   {formatINR(stats.activeAmount)}
                 </p>
-                <p className="text-[10px] text-[var(--text-muted)] mt-[4px] opacity-70">
+                <p className="text-xs text-[var(--text-muted)] mt-[4px]">
                   {stats.active} available to use
                 </p>
               </div>
@@ -287,7 +287,7 @@ export default function StudentCreditsPage() {
                 <p className="font-sans text-lg sm:text-xl text-[color:var(--color-text-dim)]">
                   {formatINR(stats.redeemedAmount)}
                 </p>
-                <p className="text-[10px] text-[var(--text-muted)] mt-[4px] opacity-70">
+                <p className="text-xs text-[var(--text-muted)] mt-[4px]">
                   {stats.redeemed} credits used
                 </p>
               </div>
@@ -301,7 +301,7 @@ export default function StudentCreditsPage() {
                 </p>
                 <button
                   onClick={openAddModal}
-                  className="px-[16px] py-[8px] text-xs sm:text-sm rounded-lg border border-[color:var(--color-accent-border)] text-[color:var(--color-text-dim)] hover:bg-[color:var(--color-accent-strong)] hover:text-[color:var(--color-accent-ink)] transition-all duration-200 font-medium tracking-wide flex items-center gap-[4px]"
+                  className="min-h-[44px] min-w-[44px] px-[16px] py-[8px] text-xs sm:text-sm rounded-lg border border-[color:var(--color-accent-border)] text-[color:var(--color-text-dim)] hover:bg-[color:var(--color-accent-strong)] hover:text-[color:var(--color-accent-ink)] transition-all duration-200 font-medium tracking-wide flex items-center gap-[4px]"
                 >
                   <Plus className="w-[16px] h-[16px]" /> Add Credit
                 </button>
@@ -328,7 +328,7 @@ export default function StudentCreditsPage() {
                           setIsEditing(false);
                         }}
                         className={`glass-card p-[16px] transition-all duration-200 cursor-pointer group ${credit.isUsed
-                          ? "opacity-60 hover:opacity-80 border-[color:var(--color-hairline)]"
+                          ? "bg-[color:var(--color-well)] border-[color:var(--color-hairline)]"
                           : "hover:border-[color:var(--color-accent-border)] border-[color:var(--color-hairline)]"
                           }`}
                       >

@@ -7,7 +7,6 @@ import {
   getBranchName,
   getReceiptAmounts,
   getReceiptFileName,
-  getReceiptNumber,
   getReceiptPurpose,
 } from "@/lib/receipts/monthly";
 import { formatIndianNumber } from "@/lib/money";
@@ -23,14 +22,6 @@ interface MonthlyFeeReceiptProps {
   year: number;
   branch: string;
   onClose: () => void;
-}
-
-function inputDateValue(date: Date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
-
-function inputTimeValue(date: Date) {
-  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 }
 
 function parseReceiptDate(value?: string | null) {
@@ -60,7 +51,7 @@ function PreviewField({
         style={{
           color: "#667085",
           fontWeight: 700,
-          fontSize: "10px",
+          fontSize: "12px",
           textTransform: "uppercase",
           letterSpacing: "0.05em",
           marginBottom: "3px",
@@ -144,13 +135,9 @@ export default function MonthlyFeeReceipt({
   branch,
   onClose,
 }: MonthlyFeeReceiptProps) {
-  const [showDatePicker, setShowDatePicker] = useState(false);
-  const [receiptDate, setReceiptDate] = useState<Date | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const { toast } = useToast();
-  const [pickerDate, setPickerDate] = useState(() => inputDateValue(new Date()));
-  const [pickerTime, setPickerTime] = useState(() => inputTimeValue(new Date()));
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
 
@@ -158,23 +145,23 @@ export default function MonthlyFeeReceipt({
     open: true,
     containerRef: dialogRef,
     initialFocusRef: closeRef,
-    onEscape: () => { if (showDatePicker) setShowDatePicker(false); else onClose(); },
+    onEscape: onClose,
     lockScroll: true,
   });
 
   const officialReceiptId = student.receiptId?.trim();
-  const previewDate = receiptDate || parseReceiptDate(student.paidDate) || new Date();
+  const previewDate = parseReceiptDate(student.paidDate);
   const branchName = getBranchName(branch);
-  const receiptNo = getReceiptNumber(student, branch, month, year);
+  const receiptNo = officialReceiptId || "Not yet issued";
   const purpose = getReceiptPurpose(month);
   const { baseFee, creditApplied, amountReceived, amountWords } = useMemo(
     () => getReceiptAmounts(student),
     [student],
   );
-  const date = formatReceiptDate(previewDate);
-  const timeStr = formatReceiptTime(previewDate);
+  const date = previewDate ? formatReceiptDate(previewDate) : "Not recorded";
+  const timeStr = previewDate ? formatReceiptTime(previewDate) : "Not recorded";
 
-  const executeDownload = async (dateToUse?: Date) => {
+  const executeDownload = async () => {
     setDownloadError(null);
     setIsDownloading(true);
 
@@ -188,8 +175,6 @@ export default function MonthlyFeeReceipt({
               branch,
               month: String(month),
               year: String(year),
-              paidDate: inputDateValue(dateToUse || new Date()),
-              paidTime: inputTimeValue(dateToUse || new Date()),
               studentId: student.id,
             })}`,
             { cache: "no-store" },
@@ -211,40 +196,13 @@ export default function MonthlyFeeReceipt({
     }
   };
 
-  const handleDownloadClick = () => {
-    if (officialReceiptId) {
-      void executeDownload();
-      return;
-    }
-
-    if (!receiptDate) {
-      setShowDatePicker(true);
-      return;
-    }
-
-    void executeDownload(receiptDate);
-  };
-
-  const confirmDateAndDownload = () => {
-    if (!pickerDate || !pickerTime) {
-      const message = "Select a receipt date and time.";
-      setDownloadError(message);
-      toast(message, "error");
-      return;
-    }
-
-    const [year, mon, day] = pickerDate.split("-").map(Number);
-    const [hours, minutes] = pickerTime.split(":").map(Number);
-    const chosen = new Date(year, mon - 1, day, hours, minutes);
-    setReceiptDate(chosen);
-    setShowDatePicker(false);
-    void executeDownload(chosen);
-  };
+  const handleDownloadClick = () => { void executeDownload(); };
 
   return (
     <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Monthly fee receipt" tabIndex={-1} className="glass-modal-overlay">
       <div className="flex max-h-[min(92dvh,100%)] w-full max-w-[640px] flex-col gap-[8px]">
-        <div className="custom-scrollbar min-h-0 overflow-y-auto overscroll-contain">
+        <p className="rounded-lg bg-[color:var(--surface-elevated)] p-[12px] text-sm text-[color:var(--text-primary)]">Ledger preview. Download the issued PDF for the official receipt and payment details.</p>
+        <div tabIndex={0} role="region" aria-label="Receipt ledger preview" className="custom-scrollbar min-h-0 overflow-y-auto overscroll-contain">
         <div
           style={{
             backgroundColor: "#ffffff",
@@ -276,7 +234,7 @@ export default function MonthlyFeeReceipt({
               }}
             >
               <NextImage
-                src="/logo.png"
+                src="/brand/skf-karate.webp"
                 alt="SKF"
                 width={54}
                 height={54}
@@ -298,7 +256,7 @@ export default function MonthlyFeeReceipt({
                 <p
                   style={{
                     color: "#ffb703",
-                    fontSize: "10px",
+                    fontSize: "12px",
                     fontWeight: 700,
                     letterSpacing: "0.05em",
                     lineHeight: 1.3,
@@ -328,7 +286,7 @@ export default function MonthlyFeeReceipt({
                   borderRadius: "4px",
                   color: "#ffb703",
                   display: "inline-block",
-                  fontSize: "10px",
+                  fontSize: "12px",
                   fontWeight: 800,
                   letterSpacing: "0.04em",
                   marginTop: "7px",
@@ -352,7 +310,7 @@ export default function MonthlyFeeReceipt({
                 border: "1px solid #d8dee8",
                 borderRadius: "8px",
                 display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                gridTemplateColumns: "repeat(auto-fit, minmax(min(220px, 100%), 1fr))",
                 overflow: "hidden",
                 marginBottom: "14px",
               }}
@@ -366,7 +324,7 @@ export default function MonthlyFeeReceipt({
                 <div
                   style={{
                     color: "#667085",
-                    fontSize: "10px",
+                    fontSize: "12px",
                     fontWeight: 800,
                     letterSpacing: "0.07em",
                     textTransform: "uppercase",
@@ -391,7 +349,7 @@ export default function MonthlyFeeReceipt({
                     borderRadius: "4px",
                     color: "#ffffff",
                     display: "inline-block",
-                    fontSize: "10px",
+                    fontSize: "12px",
                     fontWeight: 800,
                     letterSpacing: "0.04em",
                     marginTop: "8px",
@@ -426,7 +384,7 @@ export default function MonthlyFeeReceipt({
                 <div
                   style={{
                     color: "#667085",
-                    fontSize: "10px",
+                    fontSize: "12px",
                     fontWeight: 800,
                     letterSpacing: "0.07em",
                     textTransform: "uppercase",
@@ -463,7 +421,7 @@ export default function MonthlyFeeReceipt({
               style={{
                 display: "grid",
                 gap: "12px",
-                gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                gridTemplateColumns: "repeat(auto-fit, minmax(min(220px, 100%), 1fr))",
                 marginBottom: "14px",
               }}
             >
@@ -635,7 +593,7 @@ export default function MonthlyFeeReceipt({
                 <div
                   style={{
                     color: "#667085",
-                    fontSize: "10px",
+                    fontSize: "12px",
                     fontWeight: 800,
                     letterSpacing: "0.04em",
                     marginTop: "6px",
@@ -656,7 +614,7 @@ export default function MonthlyFeeReceipt({
               textAlign: "center",
             }}
           >
-            <p style={{ color: "#c8d0d8", fontSize: "10px", margin: 0 }}>
+            <p style={{ color: "#c8d0d8", fontSize: "12px", margin: 0 }}>
               This receipt is issued for confirmation and record purposes only.
             </p>
           </div>
@@ -702,68 +660,7 @@ export default function MonthlyFeeReceipt({
         </div>
       </div>
 
-      {showDatePicker && (
-        <div
-          className="fixed inset-[0px] z-[200] flex items-center justify-center bg-[color:var(--color-well)] backdrop-blur-md p-[16px]"
-          onClick={() => setShowDatePicker(false)}
-        >
-          <div
-            className="bg-[color:var(--color-well)] border border-[color:var(--color-hairline)] rounded-2xl w-full max-w-sm p-[24px] shadow-[0_0_40px_var(--color-accent-dim)]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="text-center mb-[24px]">
-              <h3 className="font-sans text-lg font-bold text-[color:var(--color-text)] tracking-wider">
-                RECEIPT DATE & TIME
-              </h3>
-              <p className="text-[color:var(--color-text)] text-xs mt-[4px]">
-                Set the payment date & time for this receipt
-              </p>
-            </div>
 
-            <div className="mb-[16px]">
-              <label className="text-[color:var(--color-text)] text-[10px] uppercase tracking-wider font-bold block mb-[8px]">
-                Payment Date
-              </label>
-              <input
-                type="date"
-                value={pickerDate}
-                onChange={(e) => setPickerDate(e.target.value)}
-                className="w-full px-[16px] py-[12px] rounded-xl bg-[color:var(--color-well)] border border-[color:var(--color-hairline)] text-[color:var(--color-text)] text-sm font-medium focus:outline-none focus:border-[color:var(--color-accent-border)] focus:ring-1 focus:ring-[color:var(--color-accent)] transition-all"
-                style={{ colorScheme: "dark" }}
-              />
-            </div>
-
-            <div className="mb-[24px]">
-              <label className="text-[color:var(--color-text)] text-[10px] uppercase tracking-wider font-bold block mb-[8px]">
-                Payment Time
-              </label>
-              <input
-                type="time"
-                value={pickerTime}
-                onChange={(e) => setPickerTime(e.target.value)}
-                className="w-full px-[16px] py-[12px] rounded-xl bg-[color:var(--color-well)] border border-[color:var(--color-hairline)] text-[color:var(--color-text)] text-sm font-medium focus:outline-none focus:border-[color:var(--color-accent-border)] focus:ring-1 focus:ring-[color:var(--color-accent)] transition-all"
-                style={{ colorScheme: "dark" }}
-              />
-            </div>
-
-            <div className="flex gap-[12px]">
-              <button
-                onClick={() => setShowDatePicker(false)}
-                className="flex-1 py-[12px] rounded-xl bg-[color:var(--color-well)] hover:bg-[color:var(--color-well)] text-[color:var(--color-text)] hover:text-[color:var(--color-text)] text-sm font-sans tracking-wider transition-all border border-[color:var(--color-hairline)] hover:border-[color:var(--color-hairline)]"
-              >
-                CANCEL
-              </button>
-              <button
-                onClick={confirmDateAndDownload}
-                disabled={isDownloading}
-                className="flex-1 py-[12px] rounded-xl bg-[color:var(--color-accent)] hover:bg-[color:var(--color-accent-strong)] disabled:opacity-60 disabled:cursor-not-allowed text-[color:var(--color-accent-ink)] text-sm font-sans tracking-wider transition-all font-bold shadow-lg shadow-[0_18px_45px_rgba(0,0,0,0.28)]"
-              >
-                CONFIRM & DOWNLOAD
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

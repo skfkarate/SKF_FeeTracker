@@ -1,4 +1,6 @@
 "use client";
+import { getCurrentFeeYear } from "@/lib/fee-year";
+
 
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, GraduationCap, Loader2 } from "lucide-react";
@@ -180,7 +182,7 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
     setLoading(true);
     setError("");
     try {
-      const data = await getEventCollections("Overall", new Date().getFullYear());
+      const data = await getEventCollections("Overall", getCurrentFeeYear());
       const item = (data?.events ?? []).find((entry) => entry.event.id === eventId);
       if (!item) {
         setError("This examination could not be found in the current fee year.");

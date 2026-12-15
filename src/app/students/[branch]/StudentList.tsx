@@ -640,7 +640,7 @@ export default function StudentList({ branch }: { branch: string }) {
     branch === "MPSC" ? "MP SPORTS CLUB" : branch?.toUpperCase();
 
   const handleRowKeyDown = (
-    event: ReactKeyboardEvent<HTMLDivElement>,
+    event: ReactKeyboardEvent<HTMLElement>,
     student: Student,
   ) => {
     if (event.target !== event.currentTarget) return;
@@ -674,16 +674,12 @@ export default function StudentList({ branch }: { branch: string }) {
     return (
       <div
         key={student.id}
-        role="button"
-        tabIndex={0}
-        aria-label={`Open profile for ${student.name}. ${rowStatus.statusLabel}`}
-        aria-haspopup="dialog"
-        aria-expanded={showStatusMenu && longPressStudent?.id === student.id}
+        role="group"
+        aria-label={`Fee record for ${student.name}`}
         onClick={() => {
           if (isLongPressActive.current) return;
           openStudentProfile(student);
         }}
-        onKeyDown={(event) => handleRowKeyDown(event, student)}
         onMouseDown={() => handleLongPressStart(student)}
         onMouseUp={handleLongPressEnd}
         onMouseLeave={handleLongPressEnd}
@@ -692,7 +688,7 @@ export default function StudentList({ branch }: { branch: string }) {
         onTouchMove={handleLongPressEnd}
         onContextMenu={(event) => {
           event.preventDefault();
-          openStatusMenu(student, event.currentTarget);
+          openStatusMenu(student, event.currentTarget.querySelector<HTMLButtonElement>("[data-student-profile]"));
         }}
         title="Hold, right-click, or press Shift+F10 for actions"
         className="card-panel p-[16px] animate-slide-up hover:border-[color:var(--color-hairline)] group cursor-pointer select-none"
@@ -703,17 +699,27 @@ export default function StudentList({ branch }: { branch: string }) {
             <StudentAvatar name={student.name} photoUrl={photoUrl} className="h-[44px] w-[44px]" />
             <div className="min-w-[0px] flex-1">
             <div className="flex items-center gap-[8px] mb-[4px]">
-              <h3 className={`font-sans text-base tracking-wide transition-colors truncate ${
+              <h3 className={`min-w-0 font-sans text-base tracking-wide transition-colors ${
                 isBreak
                   ? "text-[color:var(--color-text)] group-hover:text-[color:var(--color-text)]"
                   : "text-[color:var(--color-text)] group-hover:text-[color:var(--color-text-dim)]"
               }`}>
-                {student.name}
+                <button
+                  type="button"
+                  data-student-profile
+                  className="min-h-[44px] min-w-[44px] max-w-full break-words text-left"
+                  aria-label={`Open profile for ${student.name}. ${rowStatus.statusLabel}`}
+                  aria-haspopup="dialog"
+                  aria-expanded={showStatusMenu && longPressStudent?.id === student.id}
+                  onKeyDown={(event) => handleRowKeyDown(event, student)}
+                >
+                  {student.name}
+                </button>
               </h3>
             </div>
 
-            <div className="flex items-center gap-[8px] text-[color:var(--color-text-dim)] text-xs">
-              <span className="font-mono opacity-70">{student.id}</span>
+            <div className="flex flex-wrap items-center gap-x-[8px] gap-y-[4px] text-[color:var(--color-text-dim)] text-xs">
+              <span className="font-mono">{student.id}</span>
               <span className="flex items-center gap-[4px]">
                 <IndianRupee className="w-[12px] h-[12px]" /> {student.fee}
                 {student.isExamInstallment && (

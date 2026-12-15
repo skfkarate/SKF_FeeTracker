@@ -26,7 +26,7 @@ import {
   type Student,
 } from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
-import { getCurrentFeeYear } from "@/lib/fee-year";
+import { getCurrentFeeYear, getCurrentFeeMonth } from "@/lib/fee-year";
 import { POSTER_EVENTS } from "@/lib/reminder-calendar";
 import { formatIndianNumber } from "@/lib/money";
 import {
@@ -104,7 +104,7 @@ export default function NotificationTimelinePage() {
     setError("");
 
     try {
-      const currentMonth = new Date().getMonth();
+      const currentMonth = getCurrentFeeMonth();
       const [eventData, mpsc, herohalli] = await Promise.all([
         getEventCollections(isGlobalBranchScope(branchScope) ? "Overall" : feeRosterBranch(branchScope) || branchScope, year, force),
         isGlobalBranchScope(branchScope) || feeRosterBranch(branchScope) === "MPSC" ? getStudents("MPSC", currentMonth, force, year) : [],

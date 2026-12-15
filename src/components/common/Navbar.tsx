@@ -35,7 +35,7 @@ export default function Navbar({
           ) : (
             <Link href="/dashboard" className="flex min-h-[44px] min-w-0 items-center gap-[12px]" aria-label="Team SKF dashboard">
               <Image
-                src="/logo.png"
+                src="/brand/skf-karate.webp"
                 alt="SKF"
                 width={28}
                 height={28}

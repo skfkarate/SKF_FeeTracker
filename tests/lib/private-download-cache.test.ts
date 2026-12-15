@@ -33,7 +33,7 @@ describe("authenticated FeeTrack downloads", () => {
     const sessionToken = `${Buffer.from(JSON.stringify({ exp: Date.now() + 3600_000 })).toString("base64url")}.backend-signature`;
     readCookie.mockReturnValue({ value: createFeeTrackSession({ id: "test", name: "Test", role: "admin", sessionToken }) });
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("synthetic file", {
-      headers: { "Cache-Control": "public, max-age=3600" },
+      headers: { "Cache-Control": "public, max-age=3600", "Content-Type": download === getPdf ? "application/pdf" : "image/png" },
     })));
 
     const response = await download();

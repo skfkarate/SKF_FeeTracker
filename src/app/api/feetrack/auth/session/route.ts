@@ -23,9 +23,10 @@ export async function GET() {
     return Response.json({
       authenticated: true,
       success: true,
+      staffId: staff.id,
       user: staff.name || staff.id,
       role: staff.role,
-      branchScope: staff.branchScope || "all",
+      branchScope: staff.branchScope ?? "",
       capabilities: {
         // Informational only. SKF-Karate independently enforces the role and
         // branch scope on every write.

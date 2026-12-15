@@ -65,3 +65,12 @@ describe("fee year helpers", () => {
     });
   });
 });
+
+describe("India fee-period defaults", () => {
+  it("uses the same India calendar year and month across the UTC year boundary", async () => {
+    const { getCurrentFeeMonth, getCurrentFeeYear } = await import("@/lib/fee-year");
+    const date = new Date("2026-12-31T20:00:00Z");
+    expect(getCurrentFeeYear(date)).toBe(2027);
+    expect(getCurrentFeeMonth(date)).toBe(0);
+  });
+});

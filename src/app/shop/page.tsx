@@ -529,6 +529,7 @@ export default function ShopPage() {
                 </div>
 
                 <select
+                  aria-label="Filter products by category"
                   value={categoryFilter}
                   onChange={(event) => setCategoryFilter(event.target.value as "all" | ShopProductCategory)}
                   className="input-minimal min-w-[0px] max-w-full"

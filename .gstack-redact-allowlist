@@ -1,0 +1,4 @@
+# Deliberately invalid URL in media-url-safety.test.ts, used to prove that
+# credential-bearing destinations are rejected. Reserved example.test host;
+# these are synthetic test values, not an account or a credential.
+https://user:password@example.test

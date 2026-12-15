@@ -54,7 +54,7 @@ export default function LoginPage() {
   return (
     <main id="main-content" tabIndex={-1} className="login-layout">
       <section className="login-brand" aria-label="Team SKF">
-        <Image src="/logo.png" alt="" width={64} height={64} priority className="rounded-full" />
+        <Image src="/brand/skf-karate.webp" alt="" width={64} height={64} priority className="rounded-full" />
         <div>
           <p className="text-lg font-semibold tracking-tight">Team SKF</p>
           <p className="text-sm text-[color:var(--text-secondary)]">Your academy workspace.</p>

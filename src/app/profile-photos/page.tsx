@@ -1,4 +1,6 @@
 "use client";
+import { getCurrentFeeMonth, getCurrentFeeYear } from "@/lib/fee-year";
+
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -88,7 +90,7 @@ export default function ProfilePhotosPage() {
     }
 
     try {
-      const currentMonth = new Date().getMonth();
+      const currentMonth = getCurrentFeeMonth();
       const branchResults = await Promise.all(
         BRANCHES.map(async (branch) => {
           const rows = await getStudents(branch, currentMonth, forceRefresh);
@@ -424,7 +426,7 @@ export default function ProfilePhotosPage() {
                       </button>
 
                       <Link
-                        href={`/students/${student.branch}/${encodeURIComponent(student.id)}?month=${new Date().getMonth()}&year=${new Date().getFullYear()}`}
+                        href={`/students/${student.branch}/${encodeURIComponent(student.id)}?month=${getCurrentFeeMonth()}&year=${getCurrentFeeYear()}`}
                         className="col-span-2 inline-flex min-h-[44px] items-center justify-center gap-[8px] rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[16px] text-sm font-semibold text-[color:var(--color-text-dim)] transition-colors hover:border-[color:var(--color-hairline)] hover:text-[color:var(--color-text)] md:col-span-1"
                       >
                         Profile

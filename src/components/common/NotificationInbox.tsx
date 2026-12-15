@@ -61,6 +61,7 @@ export default function NotificationInbox({
   const [items, setItems] = useState<Notice[]>([]);
   const [reads, setReads] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
+  const [readAvailable, setReadAvailable] = useState(false);
   const [error, setError] = useState("");
   const [view, setView] = useState<View>("all");
   const [lead, setLead] = useState<WebsiteNotification | null>(null);
@@ -240,11 +241,11 @@ export default function NotificationInbox({
         }
       }
       setItems(next);
-      if (read.status === "fulfilled")
-        setReads(new Set(read.value.map((r) => r.notice_key)));
+      setReadAvailable(read.status === "fulfilled");
+      setReads(read.status === "fulfilled" ? new Set(read.value.map((r) => r.notice_key)) : new Set());
       if (examFailed || results.some((r) => r.status === "rejected"))
         setError(
-          "Some queues or read states are unavailable. Refresh to try again.",
+          read.status === "rejected" ? "Unread status is temporarily unavailable. You can still review and act on the updates below." : "Some queues are unavailable. Refresh to try again.",
         );
     } catch (e) {
       if (request === requestVersion.current)
@@ -268,6 +269,7 @@ export default function NotificationInbox({
   }, [load]);
 
   async function markRead(item: Notice) {
+    if (!readAvailable) return;
     try {
       await readNoticeState(
         item.id.replace(/[^a-zA-Z0-9:_-]/g, "_").slice(0, 160),
@@ -326,6 +328,8 @@ export default function NotificationInbox({
           <button
             key={v}
             className="tap-target"
+            disabled={v === "unread" && !readAvailable}
+            aria-pressed={v === view}
             data-active={v === view}
             onClick={() => setView(v)}
           >
@@ -379,6 +383,7 @@ export default function NotificationInbox({
                   className="min-w-0 flex-1 text-left"
                   onClick={() => {
                     void markRead(item);
+                    setReason("");
                     setProof(item.proof!);
                   }}
                 >
@@ -395,7 +400,7 @@ export default function NotificationInbox({
                   <span className="list-row-sub block">{item.detail}</span>
                 </Link>
               )}
-              {!reads.has(item.id) && <span className="text-xs">Unread</span>}
+              {readAvailable && !reads.has(item.id) && <span className="text-xs">Unread</span>}
               <ArrowRight size={16} aria-hidden="true" />
             </div>
           ))

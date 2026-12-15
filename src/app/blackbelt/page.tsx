@@ -119,13 +119,20 @@ export default function BlackBeltPage() {
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!selectedCandidate) return;
+    if (!selectedCandidate || saving) return;
+    const updates = Object.fromEntries(Object.entries(editForm).filter(([key, value]) =>
+      JSON.stringify(value) !== JSON.stringify(selectedCandidate[key as keyof BBCandidate]),
+    ));
+    if (!Object.keys(updates).length) {
+      toast("No changes to save.", "info");
+      return;
+    }
 
     setSaving(true);
     setError("");
 
     try {
-      const updated = await updateBBCandidate(selectedCandidate.id, editForm);
+      const updated = await updateBBCandidate(selectedCandidate.id, updates);
       setCandidates((current) =>
         current.map((c) => (c.id === updated.id ? updated : c))
       );
@@ -346,8 +353,10 @@ export default function BlackBeltPage() {
                         <input
                           type="number"
                           step="0.1"
+                          min={0}
+                          max={100}
                           className="input-minimal"
-                          value={editForm.exam_score || ""}
+                          value={editForm.exam_score ?? ""}
                           onChange={(e) => handleFieldChange("exam_score", e.target.value ? Number(e.target.value) : null)}
                         />
                       </label>

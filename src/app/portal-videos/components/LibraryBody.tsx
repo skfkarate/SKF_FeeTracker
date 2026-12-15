@@ -132,7 +132,7 @@ export function LibraryBody({
               <button
                 key={photo.id}
                 type="button"
-                onClick={() => window.open(practicePhotoUrl(photo.storagePath), "_blank")}
+                onClick={() => window.open(practicePhotoUrl(photo.storagePath), "_blank", "noopener,noreferrer")}
                 onContextMenu={(event) => { event.preventDefault(); onPhotoContext(photo, event.clientX, event.clientY); }}
                 className="flex min-h-[48px] w-full items-center gap-[12px] rounded-xl border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] text-left transition-colors hover:border-[color:var(--color-hairline)]"
               >

@@ -96,7 +96,7 @@ import {
   type Student,
 } from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
-import { getCurrentFeeYear, normalizeFeeYear } from "@/lib/fee-year";
+import { getCurrentFeeYear, normalizeFeeYear, getCurrentFeeMonth } from "@/lib/fee-year";
 import { canCreateEvents } from "@/lib/navigation";
 import { buildTournamentResultDrafts, recordedTournamentResults } from "@/lib/tournament-result-drafts";
 import { normalizeKarateMediaUrl } from "@/lib/media-url";
@@ -178,7 +178,7 @@ function today() {
 
 /** Seed a form date inside the selected fee year, never in the calendar year by accident. */
 function seedDateForYear(year: number) {
-  if (year === new Date().getFullYear()) return today();
+  if (year === getCurrentFeeYear()) return today();
   return `${year}-01-01`;
 }
 
@@ -587,7 +587,7 @@ function EventCollections() {
     setLoadingRoster(true);
     try {
       const branches = branchNameForRoster(selectedEvent.event.hostingBranch);
-      const currentMonth = new Date().getMonth();
+      const currentMonth = getCurrentFeeMonth();
       const rows = await Promise.all(
         branches.map(async (branchName) => {
           const students = await getStudents(branchName, currentMonth, false, feeYear);

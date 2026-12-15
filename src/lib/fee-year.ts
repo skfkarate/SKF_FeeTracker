@@ -7,6 +7,10 @@ export function getCurrentFeeYear(date = new Date()) {
   return Math.min(MAX_FEE_YEAR, Math.max(FEE_START_YEAR, Number(new Intl.DateTimeFormat("en-GB", {timeZone:"Asia/Kolkata",year:"numeric"}).format(date))));
 }
 
+export function getCurrentFeeMonth(date = new Date()) {
+  return Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", month: "numeric" }).format(date)) - 1;
+}
+
 export function normalizeFeeYear(
   value: string | number | null | undefined,
   fallback = getCurrentFeeYear(),
@@ -20,7 +24,7 @@ export function normalizeFeeYear(
 /** Normalize a zero-based fee month query param to 0..11. */
 export function normalizeFeeMonth(
   value: string | number | null | undefined,
-  fallback = Number(new Intl.DateTimeFormat("en-GB", {timeZone:"Asia/Kolkata",month:"numeric"}).format(new Date())) - 1,
+  fallback = getCurrentFeeMonth(),
 ) {
   if (value === null || value === undefined || value === "") return fallback;
   const month = Number(value);

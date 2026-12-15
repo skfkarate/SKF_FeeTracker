@@ -14,7 +14,7 @@ function buildContentSecurityPolicy() {
     "form-action 'self'",
     "frame-ancestors 'none'",
     "object-src 'none'",
-    "img-src 'self' data: blob:",
+    "img-src 'self' data: blob: https://i.ytimg.com https://img.youtube.com",
     "media-src 'self' blob:",
     "worker-src 'self' blob:",
     `script-src ${scriptSrc.join(" ")}`,

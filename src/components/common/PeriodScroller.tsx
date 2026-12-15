@@ -4,11 +4,9 @@ import { useEffect, useRef } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { cx } from "@/lib/cx";
-import {
-  FEE_START_YEAR,
+import { FEE_START_YEAR,
   MAX_FEE_YEAR,
-  getCurrentFeeYear,
-} from "@/lib/fee-year";
+  getCurrentFeeYear, getCurrentFeeMonth } from "@/lib/fee-year";
 
 const MONTHS_SHORT = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -38,7 +36,7 @@ export default function PeriodScroller({
   const selectedYearRef = useRef<HTMLButtonElement>(null);
 
   const currentYear = getCurrentFeeYear();
-  const currentMonth = new Date().getMonth();
+  const currentMonth = getCurrentFeeMonth();
   const maxMonth = year === currentYear ? Math.min(11, currentMonth + 1) : 11;
   const lastYear = Math.min(MAX_FEE_YEAR, Math.max(currentYear + 4, year + 1));
   const years = Array.from(
@@ -114,7 +112,7 @@ export default function PeriodScroller({
                 className={cx(
                   "money tap-target shrink-0 snap-center rounded-[var(--radius-row)] border px-[12px] text-[12px] transition-colors",
                   selected
-                    ? "border-[color:var(--color-text)] bg-[color:var(--color-text)] text-[color:var(--color-ink)] shadow-[inset_0_-2px_0_rgba(0,0,0,0.18)]"
+                    ? "border-[color:var(--color-text)] bg-[color:var(--color-text)] text-[color:var(--color-accent-ink)] shadow-[inset_0_-2px_0_rgba(0,0,0,0.18)]"
                     : "border-transparent text-[color:var(--color-text-dim)] hover:border-[color:var(--color-hairline)] hover:bg-[color:var(--color-panel)] hover:text-[color:var(--color-text)]",
                 )}
               >
@@ -155,7 +153,7 @@ export default function PeriodScroller({
               className={cx(
                 "tap-target rounded-[var(--radius-row)] border px-[2px] text-[12px] font-medium transition-colors",
                 selected
-                  ? "border-[color:var(--color-text)] bg-[color:var(--color-text)] text-[color:var(--color-ink)] shadow-[inset_0_-2px_0_rgba(0,0,0,0.18)]"
+                  ? "border-[color:var(--color-text)] bg-[color:var(--color-text)] text-[color:var(--color-accent-ink)] shadow-[inset_0_-2px_0_rgba(0,0,0,0.18)]"
                   : disabled
                     ? "cursor-not-allowed border-transparent text-[color:var(--color-text-faint)] opacity-30"
                     : "border-transparent text-[color:var(--color-text-dim)] hover:border-[color:var(--color-hairline)] hover:bg-[color:var(--color-panel)] hover:text-[color:var(--color-text)]",

@@ -1,3 +1,5 @@
+
+import { getCurrentFeeYear } from "@/lib/fee-year";
 /**
  * Tournament workspace API client.
  *
@@ -34,7 +36,7 @@ export interface TournamentWorkspaceItem {
 }
 
 export async function listTournamentWorkspace(year?: number): Promise<TournamentWorkspaceItem[]> {
-  const data = await getEventCollections("Overall", year ?? new Date().getFullYear());
+  const data = await getEventCollections("Overall", year ?? getCurrentFeeYear());
   return (data?.events ?? [])
     .filter((item) => item?.event?.type === "tournament")
     .map(mapItem)

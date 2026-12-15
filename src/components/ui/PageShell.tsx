@@ -46,10 +46,11 @@ export default function PageShell({
   const collapsed = sidebarPreference ?? compactScreen;
   const [commandOpen, setCommandOpen] = useState(false);
   const [role, setRole] = useState("");
-  const [branchScope, setBranchScope] = useState("all");
+  const [branchScope, setBranchScope] = useState("");
 
   useEffect(() => {
-    const stored = window.localStorage.getItem(SIDEBAR_KEY);
+    let stored: string | null = null;
+    try { stored = window.localStorage.getItem(SIDEBAR_KEY); } catch { /* Use responsive defaults when storage is blocked. */ }
     if (stored !== null) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setSidebarPreference(stored === "true");
@@ -86,7 +87,7 @@ export default function PageShell({
 
   function toggleSidebar() {
     const next = !collapsed;
-    window.localStorage.setItem(SIDEBAR_KEY, String(next));
+    try { window.localStorage.setItem(SIDEBAR_KEY, String(next)); } catch { /* The visible preference still applies to this page. */ }
     setSidebarPreference(next);
   }
 
@@ -101,7 +102,7 @@ export default function PageShell({
                 <ArrowLeft size={17} aria-hidden="true" />
               </Link>
             )}
-            {!backHref && <Image src="/logo.png" alt="" width={28} height={28} className="shrink-0 object-contain md:hidden" />}
+            {!backHref && <Image src="/brand/skf-karate.webp" alt="" width={28} height={28} className="shrink-0 object-contain md:hidden" />}
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-[8px] gap-y-[2px]">
               <span title={title} className="truncate text-sm font-semibold">{backHref ? title : "Team SKF"}</span>
               {monthLabel && <span className="hidden text-xs text-[color:var(--text-secondary)] sm:inline">{monthLabel}</span>}

@@ -7,7 +7,7 @@ import NotificationBell from "@/components/common/NotificationBell";
 import PageShell from "@/components/ui/PageShell";
 import { getDevelopmentFundData, MonthlyDevFund } from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
-import { getCurrentFeeYear } from "@/lib/fee-year";
+import { getCurrentFeeYear, getCurrentFeeMonth } from "@/lib/fee-year";
 import { formatINR } from "@/lib/money";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -220,8 +220,8 @@ export default function AnalyticsPage() {
                       {monthlyData.map((monthData, i) => {
                         const height = monthData.collected > 0 ? (monthData.collected / stats.maxCollected) * 100 : 0;
                         const isCurrent =
-                          year === new Date().getFullYear() &&
-                          i === new Date().getMonth();
+                          year === getCurrentFeeYear() &&
+                          i === getCurrentFeeMonth();
                         
                         return (
                           <div key={i} className="group relative flex h-full min-w-[0px] flex-1 flex-col items-center gap-[8px]">

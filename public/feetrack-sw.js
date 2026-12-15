@@ -39,8 +39,8 @@ self.addEventListener("push", (event) => {
   const title = "Team SKF";
   const options = {
     body: payload.body || "Open Team SKF for an update.",
-    icon: "/feetrack-192.png",
-    badge: "/feetrack-192.png",
+    icon: "/brand/team-skf-icon-192.png",
+    badge: "/brand/team-skf-icon-192.png",
     tag: payload.tag || "feetrack-update",
     data: {
       url: notificationDestination(payload.url),

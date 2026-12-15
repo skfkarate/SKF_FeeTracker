@@ -1,6 +1,6 @@
 // SKF Karate FeeTrack API - same-origin proxy to the SKF-Karate backend.
 
-import { getCurrentFeeYear } from "@/lib/fee-year";
+import { getCurrentFeeYear, getCurrentFeeMonth } from "@/lib/fee-year";
 import { clearFeeTrackSessionStorage, FEETRACK_SESSION_EXPIRED_EVENT } from "@/lib/client-auth";
 import { isPendingMonthStatus, remindableMonthlyAmount, type OutstandingFee } from "@/lib/fee-status";
 
@@ -155,7 +155,7 @@ async function fetchWithTimeout(
 async function fetchWithRetry(
   url: string,
   options: RequestInit = {},
-  retries = MAX_RETRIES,
+  retries = 0,
   timeout = DEFAULT_TIMEOUT,
 ): Promise<Response> {
   let lastError: Error | null = null;
@@ -169,7 +169,12 @@ async function fetchWithRetry(
         return response;
       }
 
-      // Server error - retry, but return the final response so callers can read its JSON error body.
+      // Setup errors need an operator action; replaying them cannot recover.
+      if (response.status === 503) {
+        const body = await response.clone().json().catch(() => null);
+        if (["NOTIFICATIONS_SETUP_REQUIRED", "FEETRACK_NOT_CONFIGURED"].includes(body?.code)) return response;
+      }
+      // Server error - retry reads, but return the final response so callers can read its JSON error body.
       if (attempt === retries) {
         return response;
       }
@@ -237,8 +242,9 @@ async function apiAction<T>(
   const response = await fetchWithRetry(API_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action, ...payload }),
-  }, MAX_RETRIES, heavyActions.has(action) ? HEAVY_ACTION_TIMEOUT : DEFAULT_TIMEOUT);
+    body: JSON.stringify({ ...payload, action }),
+  }, /^(get_|list_|search_|preview_)/.test(action) || (action === "read_notices" && !payload.noticeKey) ? MAX_RETRIES : 0,
+  heavyActions.has(action) ? HEAVY_ACTION_TIMEOUT : DEFAULT_TIMEOUT);
 
   const data = await readJsonResponse(response);
   if (response.status === 401) {
@@ -272,6 +278,12 @@ interface FetchGeneration {
 // the verified data returned by a forced refresh. `active` keeps the state
 // alive until every request that read a generation has settled.
 const fetchGenerations = new Map<string, FetchGeneration>();
+
+if (typeof window !== "undefined") {
+  // Account changes must also invalidate in-flight responses, not just values
+  // already cached by a previous staff member in this browser tab.
+  window.addEventListener("skf-session-changed", () => invalidateCache());
+}
 
 // Cache durations (in milliseconds)
 const CACHE_TTL = {
@@ -474,7 +486,7 @@ export async function getStudents(
  */
 export async function findStudent(
   skfId: string,
-  month = new Date().getMonth(),
+  month = getCurrentFeeMonth(),
   year = getCurrentFeeYear(),
 ): Promise<Student | null> {
   const data = await apiAction<{ success: boolean; student?: Student | null }>(
@@ -1245,8 +1257,9 @@ export async function markWebsiteNotificationContacted(
 // SERVER PUSH NOTIFICATIONS
 // ============================================
 
-export async function getPushConfig(): Promise<{ publicKey: string }> {
-  const data = await apiAction<{ data: { publicKey: string } }>("get_push_config");
+export type PushConfig = { publicKey: string; available?: boolean; deliveryEnabled?: boolean; reason?: string };
+export async function getPushConfig(): Promise<PushConfig> {
+  const data = await apiAction<{ data: PushConfig }>("get_push_config");
   return data.data;
 }
 
@@ -1783,7 +1796,7 @@ export async function uploadPracticePhoto(input: {
   formData.set("isPublished", String(input.isPublished !== false));
   formData.set("sortOrder", String(input.sortOrder || 0));
   formData.set("photo", compressedPhoto);
-  const response = await fetchWithRetry("/api/feetrack/practice-photos/upload", { method: "POST", body: formData }, MAX_RETRIES, 25_000);
+  const response = await fetchWithRetry("/api/feetrack/practice-photos/upload", { method: "POST", body: formData }, 0, 25_000);
   const data = await readJsonResponse(response);
   if (!response.ok || data.success === false) throw new Error(data.error || `Practice photo upload failed (${response.status})`);
   invalidateCache("portalVideos");
@@ -1914,7 +1927,7 @@ export async function uploadGalleryPhoto(input: {
   const response = await fetchWithRetry("/api/feetrack/gallery/upload", {
     method: "POST",
     body: formData,
-  }, MAX_RETRIES, 25_000);
+  }, 0, 25_000);
   const data = await readJsonResponse(response);
 
   if (response.status === 401) {

@@ -354,9 +354,9 @@ function MessagesContent() {
               <span className="h-[8px] w-[8px] rounded-full bg-[color:var(--color-accent)]" />
               <p className="text-xs font-mono uppercase tracking-widest text-[color:var(--color-text-dim)]">Manual WhatsApp Queue</p>
             </div>
-            <h2 className="font-sans text-[clamp(1.5rem,1.1rem+1vw,2.25rem)] font-semibold tracking-tight text-[color:var(--color-text)]">
+            <h1 className="font-sans text-[clamp(1.5rem,1.1rem+1vw,2.25rem)] font-semibold tracking-tight text-[color:var(--color-text)]">
               Fee Reminders
-            </h2>
+            </h1>
           </div>
           <div className="grid grid-cols-3 gap-[8px] rounded-xl border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[8px] text-center text-xs">
             <div className="px-[12px] py-[8px]">
@@ -421,8 +421,8 @@ function MessagesContent() {
           </div>
         ) : null}
 
-        <div className="grid gap-[20px] lg:grid-cols-[minmax(0,1fr)_380px]">
-          <section className="space-y-[20px]">
+        <div className="grid grid-cols-1 gap-[20px] lg:grid-cols-[minmax(0,1fr)_380px]">
+          <section className="min-w-0 space-y-[20px]">
             <div className="card-panel p-[16px] sm:p-[20px]">
               <div className="mb-[16px] flex flex-col gap-[12px] sm:flex-row sm:items-center sm:justify-between">
                 <div>
@@ -448,6 +448,7 @@ function MessagesContent() {
               <textarea
                 ref={textAreaRef}
                 id="message-template"
+                aria-label="Message template"
                 value={messageTemplate}
                 onChange={(event) => setMessageTemplate(event.target.value)}
                 className="input-minimal min-h-[288px] resize-y font-mono text-sm leading-relaxed"
@@ -477,6 +478,7 @@ function MessagesContent() {
                     onChange={(event) => setQuery(event.target.value)}
                     className="input-minimal min-h-[44px] pl-[44px]"
                     placeholder="Search student, SKF ID or phone"
+                    aria-label="Search reminder recipients"
                   />
                 </div>
                 <select
@@ -601,7 +603,7 @@ function MessagesContent() {
             </div>
           </section>
 
-          <aside className="space-y-[20px]">
+          <aside className="min-w-0 space-y-[20px]">
             <div className="card-panel p-[16px] sm:p-[20px]">
               <div className="mb-[16px] flex items-center justify-between gap-[12px]">
                 <div>

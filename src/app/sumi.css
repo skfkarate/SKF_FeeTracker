@@ -32,8 +32,8 @@
 
   /* Type */
   --text-primary: #202723;
-  --text-secondary: #666e68;
-  --text-tertiary: #666e68;
+  --text-secondary: #606861;
+  --text-tertiary: #606861;
   --text-muted: #606861;
 
   /* Compatibility aliases for existing component token names. */
@@ -1735,6 +1735,7 @@ select, option { color-scheme: light; }
 }
 
 .workspace-tabs > button {
+  min-width: 44px;
   min-height: 44px;
   flex: 0 0 auto;
   padding: 0 12px;
@@ -1745,7 +1746,8 @@ select, option { color-scheme: light; }
 }
 
 .workspace-tabs > button:hover { color: var(--text-primary); background: var(--row-hover); }
-.workspace-tabs > button[aria-selected="true"] { color: var(--text-primary); border-color: var(--text-primary); }
+.workspace-tabs > button[aria-selected="true"],
+.workspace-tabs > button[data-active="true"] { color: var(--text-primary); border-color: var(--text-primary); }
 .workspace-tabs > button:focus-visible { outline-offset: -3px !important; }
 
 .summary-strip {
@@ -1938,3 +1940,6 @@ select.today-branch { width: auto; max-width: 56%; min-height: 44px; padding-inl
 
 .app-content h1 { font-size: clamp(26px, 6.9vw, 30px); line-height: 1.2; font-weight: 620; letter-spacing: -.025em; }
 .student-identity h1 { font-size: 24px; }
+
+/* Standalone text actions retain the same touch target as other controls. */
+button.text-link { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; }

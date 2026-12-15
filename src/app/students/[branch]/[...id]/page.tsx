@@ -19,7 +19,7 @@ import Sheet from "@/components/ui/Sheet";
 import { editMonthlyFee, getStudents, Student } from "@/lib/api";
 import { canWriteFinance } from "@/lib/navigation";
 import { useFeeTrackAuth } from "@/lib/client-auth";
-import { normalizeFeeYear } from "@/lib/fee-year";
+import { normalizeFeeYear, getCurrentFeeMonth } from "@/lib/fee-year";
 import { isPaidMonthStatus, isPendingMonthStatus } from "@/lib/fee-status";
 import { formatINR } from "@/lib/money";
 import { getBlackBeltOverride } from "@/lib/temporary-black-belt-override";
@@ -86,7 +86,7 @@ function StudentProfileContent({
     Number.isInteger(parsedMonth) &&
     parsedMonth >= 0 &&
     parsedMonth <= 11;
-  const month = hasValidPeriod ? parsedMonth : new Date().getMonth();
+  const month = hasValidPeriod ? parsedMonth : getCurrentFeeMonth();
   const year = hasValidPeriod ? normalizeFeeYear(yearParam) : normalizeFeeYear(null);
 
   const applyFeeOverride = (row: Student | undefined): Student | undefined => {

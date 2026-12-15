@@ -8,8 +8,10 @@ const USER_KEY = "skf_user";
 const LOGIN_TIME_KEY = "skf_login_time";
 export const FEETRACK_SESSION_EXPIRED_EVENT = "skf-session-expired";
 let sessionGeneration = 0;
+let currentIdentity = "";
 
 type SessionResponse = {
+  staffId?: string;
   authenticated?: boolean;
   user?: string;
   role?: string;
@@ -36,11 +38,13 @@ function canUseStorage() {
 
 export function clearFeeTrackSessionStorage() {
   sessionGeneration += 1;
+  currentIdentity = "";
   if (!canUseStorage()) return;
   try {
     localStorage.removeItem(USER_KEY);
     localStorage.removeItem(LOGIN_TIME_KEY);
   } catch { /* The HTTP-only cookie remains authoritative in restricted storage. */ }
+  window.dispatchEvent(new Event("skf-session-changed"));
 }
 
 export function storeFeeTrackSession(user: string) {
@@ -97,10 +101,15 @@ async function readSession(): Promise<FeeTrackSession | null> {
     }
 
     storeFeeTrackSession(String(data.user));
+    const identity = JSON.stringify([data.staffId, data.user, data.role, data.branchScope]);
+    if (identity !== currentIdentity) {
+      currentIdentity = identity;
+      window.dispatchEvent(new Event("skf-session-changed"));
+    }
     return {
       user: String(data.user).toLowerCase(),
       role: data.role || "",
-      branchScope: data.branchScope || "all",
+      branchScope: data.branchScope ?? "",
       capabilities: {
         canEditStudentProfile: data.capabilities?.canEditStudentProfile === true,
         canReadStudentFinance: data.capabilities?.canReadStudentFinance !== false,
@@ -116,7 +125,7 @@ export function useFeeTrackAuth() {
   const router = useRouter();
   const [user, setUser] = useState<string | null>(() => getStoredFeeTrackUser());
   const [role, setRole] = useState<string>("");
-  const [branchScope, setBranchScope] = useState<string>("all");
+  const [branchScope, setBranchScope] = useState<string>("");
   const [capabilities, setCapabilities] = useState<FeeTrackSession["capabilities"]>({
     canEditStudentProfile: false,
     canReadStudentFinance: true,

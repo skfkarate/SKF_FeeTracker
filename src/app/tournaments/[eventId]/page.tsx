@@ -1,4 +1,6 @@
 "use client";
+import { getCurrentFeeYear } from "@/lib/fee-year";
+
 
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Loader2, Trophy, UserPlus } from "lucide-react";
@@ -130,7 +132,7 @@ export default function TournamentDetailPage() {
     setLoading(true);
     setError("");
     try {
-      const data = await getEventCollections("Overall", new Date().getFullYear());
+      const data = await getEventCollections("Overall", getCurrentFeeYear());
       const item = (data?.events ?? []).find((entry) => entry.event.id === eventId);
       if (!item) {
         setError("This tournament could not be found in the current fee year.");

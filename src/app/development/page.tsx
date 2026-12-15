@@ -21,12 +21,13 @@ import {
 } from "@/lib/api";
 import { useFeeTrackAuth } from "@/lib/client-auth";
 import { useToast } from "@/lib/use-toast";
-import { getCurrentFeeYear } from "@/lib/fee-year";
+import { getCurrentFeeYear, getCurrentFeeMonth } from "@/lib/fee-year";
 import { formatINR } from "@/lib/money";
 import FeeYearSelector from "@/components/common/FeeYearSelector";
 import MonthSelector from "@/components/common/MonthSelector";
 import NotificationBell from "@/components/common/NotificationBell";
 import PageShell from "@/components/ui/PageShell";
+import { useModalFocus } from "@/lib/use-modal-focus";
 
 const MONTHS = [
   "Jan",
@@ -86,7 +87,7 @@ export default function DevelopmentFundPage() {
   // Add Expense Modal
   const [showAddModal, setShowAddModal] = useState(false);
   const [newExpense, setNewExpense] = useState({
-    month: new Date().getMonth(),
+    month: getCurrentFeeMonth(),
     title: "",
     description: "",
     scope: "Both",
@@ -104,6 +105,12 @@ export default function DevelopmentFundPage() {
   );
   const [deleting, setDeleting] = useState(false);
   const requestRef = useRef({ year: 0, token: 0 });
+  const addDialogRef = useRef<HTMLDivElement>(null);
+  const confirmDialogRef = useRef<HTMLDivElement>(null);
+  const detailDialogRef = useRef<HTMLDivElement>(null);
+  useModalFocus({ open: showAddModal && !showConfirmModal, containerRef: addDialogRef, onEscape: () => setShowAddModal(false), lockScroll: true });
+  useModalFocus({ open: showConfirmModal, containerRef: confirmDialogRef, onEscape: () => { if (!adding) setShowConfirmModal(false); }, lockScroll: true });
+  useModalFocus({ open: Boolean(selectedExpense), containerRef: detailDialogRef, onEscape: () => { if (!deleting) setSelectedExpense(null); }, lockScroll: true });
 
   const loadData = useCallback(async (forceRefresh = false) => {
     if (!user || checking) return;
@@ -181,7 +188,7 @@ export default function DevelopmentFundPage() {
       setShowConfirmModal(false);
       setShowAddModal(false);
       setNewExpense({
-        month: new Date().getMonth(),
+        month: getCurrentFeeMonth(),
         title: "",
         description: "",
         scope: "Both",
@@ -302,7 +309,7 @@ export default function DevelopmentFundPage() {
         backHref: "/dashboard",
         actions: (
           <>
-            <span className="hidden text-[10px] uppercase tracking-wider text-[color:var(--color-text-faint)] sm:inline">
+            <span className="hidden text-xs uppercase tracking-wider text-[color:var(--color-text-faint)] sm:inline">
               30% Income Fund
             </span>
           </>
@@ -342,7 +349,7 @@ export default function DevelopmentFundPage() {
               Overview (all)
             </button>
             <button
-              onClick={() => setFilter(new Date().getMonth())}
+              onClick={() => setFilter(getCurrentFeeMonth())}
               className={`min-w-0 flex-1 min-h-[44px] break-words rounded-[var(--radius-pill)] px-[8px] text-xs leading-tight text-center font-sans transition-all duration-300 ${filter !== "all"
                 ? "bg-[var(--surface)] text-[color:var(--color-text)] shadow-lg border border-[color:var(--color-hairline)]"
                 : "text-[var(--text-muted)] hover:text-[color:var(--color-text)]"
@@ -405,7 +412,7 @@ export default function DevelopmentFundPage() {
                   <p className="font-sans text-xl sm:text-2xl text-[color:var(--color-text-dim)] mt-[8px]">
                     {formatINR(filteredStats.allocated)}
                   </p>
-                  <p className="text-[10px] text-[color:var(--color-text-dim)] mt-[4px] opacity-70">
+                  <p className="text-xs text-[color:var(--color-text-dim)] mt-[4px]">
                     From fees, admission and dress profit
                   </p>
                 </div>
@@ -419,7 +426,7 @@ export default function DevelopmentFundPage() {
                   <p className="font-sans text-xl sm:text-2xl text-[color:var(--color-text-dim)] mt-[8px]">
                     {formatINR(filteredStats.spent)}
                   </p>
-                  <p className="text-[10px] text-[color:var(--color-text-dim)] mt-[4px] opacity-70">
+                  <p className="text-xs text-[color:var(--color-text-dim)] mt-[4px]">
                     {filter === "all" ? "Across all months" : "Selected month"}
                   </p>
                 </div>
@@ -439,7 +446,7 @@ export default function DevelopmentFundPage() {
                       <span>Includes {formatINR(data.reserveUsed)} Reserve</span>
                     </div>
                   )}
-                  <p className="text-[10px] text-[color:var(--color-text-dim)] mt-[4px] opacity-70">
+                  <p className="text-xs text-[color:var(--color-text-dim)] mt-[4px]">
                     {filter === "all" ? "End of year-to-date position" : `After ${MONTHS[filter]}`}
                   </p>
                 </div>
@@ -454,7 +461,7 @@ export default function DevelopmentFundPage() {
                   <h2 className="text-[color:var(--color-text)] text-lg font-medium tracking-wide">Monthly Breakdown</h2>
                 </div>
                 <div className="bg-[color:var(--color-well)] border border-[color:var(--color-hairline)] rounded-xl overflow-hidden">
-                  <div className="overflow-x-auto scrollbar-hide">
+                  <div className="overflow-x-auto scrollbar-hide" tabIndex={0} role="region" aria-label="Monthly development fund ledger">
                     <table className="w-full text-sm min-w-[600px]">
                       <thead>
                         <tr className="border-b border-[color:var(--color-hairline)] text-[color:var(--color-text-dim)] text-xs uppercase tracking-wider bg-[color:var(--color-well)]">
@@ -518,7 +525,7 @@ export default function DevelopmentFundPage() {
                 </div>
                 <button
                   onClick={() => setShowAddModal(true)}
-                  className="px-[16px] py-[10px] text-sm rounded-lg border border-[color:var(--color-accent-border)] bg-[color:var(--color-well)] text-[color:var(--color-text-dim)] hover:bg-[color:var(--color-accent-strong)] hover:text-[color:var(--color-accent-ink)] transition-all duration-200 font-medium tracking-wide w-full sm:w-auto text-center"
+                  className="min-h-[44px] min-w-[44px] px-[16px] py-[10px] text-sm rounded-lg border border-[color:var(--color-accent-border)] bg-[color:var(--color-well)] text-[color:var(--color-text-dim)] hover:bg-[color:var(--color-accent-strong)] hover:text-[color:var(--color-accent-ink)] transition-all duration-200 font-medium tracking-wide w-full sm:w-auto text-center"
                 >
                   + Add Expense
                 </button>
@@ -530,10 +537,11 @@ export default function DevelopmentFundPage() {
                   </div>
                 ) : (
                   filteredExpenses.map((expense) => (
-                      <div
+                      <button
+                        type="button"
                         key={expense.id}
                         onClick={() => setSelectedExpense(expense)}
-                        className="bg-[color:var(--color-well)] border border-[color:var(--color-hairline)] rounded-xl p-[16px] cursor-pointer hover:border-[color:var(--color-hairline-strong)] hover:bg-[color:var(--color-well)] transition-all duration-200"
+                        className="w-full text-left bg-[color:var(--color-well)] border border-[color:var(--color-hairline)] rounded-xl p-[16px] cursor-pointer hover:border-[color:var(--color-hairline-strong)] hover:bg-[color:var(--color-well)] transition-all duration-200"
                       >
                         <div className="flex items-start justify-between">
                           <div className="flex-1 min-w-[0px]">
@@ -542,7 +550,7 @@ export default function DevelopmentFundPage() {
                                 {expense.title || expense.description}
                               </p>
                               <span
-                                className={`text-[10px] px-[8px] py-[2px] border rounded-md font-medium whitespace-nowrap flex-shrink-0 ${getScopeBadgeColor(expense.scope || "Both")}`}
+                                className={`text-xs px-[8px] py-[2px] border rounded-md font-medium whitespace-nowrap flex-shrink-0 ${getScopeBadgeColor(expense.scope || "Both")}`}
                               >
                                 {getScopeLabel(expense.scope || "Both")}
                               </span>
@@ -556,7 +564,7 @@ export default function DevelopmentFundPage() {
                             {formatINR(-expense.amount)}
                           </p>
                         </div>
-                      </div>
+                      </button>
                     ))
                 )}
               </div>
@@ -568,7 +576,7 @@ export default function DevelopmentFundPage() {
       {/* Add Expense Modal */}
       {showAddModal && (
         <div className="glass-modal-overlay" onClick={(e) => e.target === e.currentTarget && setShowAddModal(false)}>
-          <div className="glass-modal !max-w-md max-h-[90vh] overflow-y-auto">
+          <div ref={addDialogRef} role="dialog" aria-modal="true" aria-label="Add expense" tabIndex={-1} inert={showConfirmModal || undefined} className="glass-modal !max-w-md max-h-[90vh] overflow-y-auto">
             <div className="p-[24px]">
               <div className="flex items-center justify-between mb-[24px]">
                 <h2 className="font-sans text-xl tracking-wider">
@@ -576,7 +584,8 @@ export default function DevelopmentFundPage() {
                 </h2>
                 <button
                   onClick={() => setShowAddModal(false)}
-                  className="text-[var(--text-muted)] hover:text-[color:var(--color-text)] transition-colors"
+                  aria-label="Close add expense"
+                  className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-[var(--text-muted)] hover:text-[color:var(--color-text)] transition-colors"
                 >
                   <X className="w-[20px] h-[20px]" />
                 </button>
@@ -584,10 +593,10 @@ export default function DevelopmentFundPage() {
 
               <div className="space-y-[16px]">
                 <div>
-                  <label className="text-[var(--text-muted)] text-xs uppercase tracking-wider block mb-[8px] font-medium">
+                  <label htmlFor="expense-scope" className="text-[var(--text-muted)] text-xs uppercase tracking-wider block mb-[8px] font-medium">
                     Scope *
                   </label>
-                  <select
+                  <select id="expense-scope"
                     value={newExpense.scope}
                     onChange={(e) =>
                       setNewExpense({
@@ -607,10 +616,10 @@ export default function DevelopmentFundPage() {
 
                 {newExpense.scope === "Others" && (
                   <div className="animate-slide-down">
-                    <label className="text-[var(--text-muted)] text-xs uppercase tracking-wider block mb-[8px] font-medium flex items-center gap-[8px]">
-                      Specify Scope <span className="text-[10px] opacity-50 normal-case">(e.g. Tournament, Event)</span>
+                    <label htmlFor="expense-scopeOther" className="text-[var(--text-muted)] text-xs uppercase tracking-wider block mb-[8px] font-medium flex items-center gap-[8px]">
+                      Specify Scope <span className="text-xs normal-case">(e.g. Tournament, Event)</span>
                     </label>
-                    <input
+                    <input id="expense-scopeOther"
                       type="text"
                       value={newExpense.scopeOther}
                       onChange={(e) =>
@@ -627,10 +636,10 @@ export default function DevelopmentFundPage() {
                 )}
 
                 <div>
-                  <label className="text-[var(--text-muted)] text-xs uppercase tracking-wider block mb-[8px] font-medium">
+                  <label htmlFor="expense-month" className="text-[var(--text-muted)] text-xs uppercase tracking-wider block mb-[8px] font-medium">
                     Month *
                   </label>
-                  <select
+                  <select id="expense-month"
                     value={newExpense.month}
                     onChange={(e) =>
                       setNewExpense({
@@ -649,10 +658,10 @@ export default function DevelopmentFundPage() {
                 </div>
 
                 <div>
-                  <label className="text-[var(--text-muted)] text-xs uppercase tracking-wider block mb-[8px] font-medium">
+                  <label htmlFor="expense-title" className="text-[var(--text-muted)] text-xs uppercase tracking-wider block mb-[8px] font-medium">
                     Title *
                   </label>
-                  <input
+                  <input id="expense-title"
                     type="text"
                     value={newExpense.title}
                     onChange={(e) =>
@@ -667,10 +676,10 @@ export default function DevelopmentFundPage() {
                 </div>
 
                 <div>
-                  <label className="text-[var(--text-muted)] text-xs uppercase tracking-wider block mb-[8px] font-medium">
+                  <label htmlFor="expense-description" className="text-[var(--text-muted)] text-xs uppercase tracking-wider block mb-[8px] font-medium">
                     Description *
                   </label>
-                  <textarea
+                  <textarea id="expense-description"
                     value={newExpense.description}
                     onChange={(e) =>
                       setNewExpense({
@@ -685,10 +694,10 @@ export default function DevelopmentFundPage() {
                 </div>
 
                 <div>
-                  <label className="text-[var(--text-muted)] text-xs uppercase tracking-wider block mb-[8px] font-medium">
+                  <label htmlFor="expense-amount" className="text-[var(--text-muted)] text-xs uppercase tracking-wider block mb-[8px] font-medium">
                     Amount (₹) *
                   </label>
-                  <input
+                  <input id="expense-amount"
                     type="number"
                     value={newExpense.amount || ""}
                     onChange={(e) =>
@@ -725,7 +734,7 @@ export default function DevelopmentFundPage() {
       {/* Confirmation Modal */}
       {showConfirmModal && (
         <div className="glass-modal-overlay" style={{ zIndex: 110 }} onClick={(e) => e.target === e.currentTarget && setShowConfirmModal(false)}>
-          <div className="glass-modal !max-w-md" style={{ borderColor: "var(--color-hairline-strong)" }}>
+          <div ref={confirmDialogRef} role="dialog" aria-modal="true" aria-label="Confirm expense" tabIndex={-1} className="glass-modal !max-w-md max-h-[90vh] overflow-y-auto" style={{ borderColor: "var(--color-hairline-strong)" }}>
             <div className="p-[24px]">
               <div className="flex items-center gap-[12px] mb-[24px]">
                 <AlertTriangle className="w-[20px] h-[20px] text-[color:var(--color-text-dim)]" />
@@ -740,7 +749,7 @@ export default function DevelopmentFundPage() {
 
               <div className="glass-surface p-[16px] space-y-[12px] mb-[24px] rounded-lg">
                 <div>
-                  <p className="text-[var(--text-muted)] text-[10px] uppercase">Scope</p>
+                  <p className="text-[var(--text-muted)] text-xs uppercase">Scope</p>
                   <p className="text-[color:var(--color-text)] text-sm">
                     {newExpense.scope === "Others"
                       ? newExpense.scopeOther
@@ -748,15 +757,15 @@ export default function DevelopmentFundPage() {
                   </p>
                 </div>
                 <div>
-                  <p className="text-[var(--text-muted)] text-[10px] uppercase">Month</p>
+                  <p className="text-[var(--text-muted)] text-xs uppercase">Month</p>
                   <p className="text-[color:var(--color-text)] text-sm">{MONTHS[newExpense.month]} {feeYear}</p>
                 </div>
                 <div>
-                  <p className="text-[var(--text-muted)] text-[10px] uppercase">Title</p>
+                  <p className="text-[var(--text-muted)] text-xs uppercase">Title</p>
                   <p className="text-[color:var(--color-text)] text-sm">{newExpense.title}</p>
                 </div>
                 <div>
-                  <p className="text-[var(--text-muted)] text-[10px] uppercase">Description</p>
+                  <p className="text-[var(--text-muted)] text-xs uppercase">Description</p>
                   <p className="text-[color:var(--color-text)] text-sm">{newExpense.description}</p>
                 </div>
                 <div>
@@ -797,7 +806,7 @@ export default function DevelopmentFundPage() {
       {/* Expense Detail Modal */}
       {selectedExpense && (
         <div className="glass-modal-overlay" onClick={(e) => e.target === e.currentTarget && setSelectedExpense(null)}>
-          <div className="glass-modal !max-w-md">
+          <div ref={detailDialogRef} role="dialog" aria-modal="true" aria-label="Expense details" tabIndex={-1} className="glass-modal !max-w-md max-h-[90vh] overflow-y-auto">
             <div className="p-[24px]">
               <div className="flex items-center justify-between mb-[24px]">
                 <h2 className="font-sans text-xl tracking-wider">
@@ -805,7 +814,8 @@ export default function DevelopmentFundPage() {
                 </h2>
                 <button
                   onClick={() => setSelectedExpense(null)}
-                  className="text-[var(--text-muted)] hover:text-[color:var(--color-text)] transition-colors"
+                  aria-label="Close expense details"
+                  className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-[var(--text-muted)] hover:text-[color:var(--color-text)] transition-colors"
                 >
                   <X className="w-[20px] h-[20px]" />
                 </button>
@@ -814,7 +824,7 @@ export default function DevelopmentFundPage() {
               <div className="space-y-[16px] mb-[24px]">
                 <div className="flex items-center gap-[8px]">
                   <span
-                    className={`text-[10px] px-[8px] py-[4px] border rounded-full ${getScopeBadgeColor(selectedExpense.scope || "Both")}`}
+                    className={`text-xs px-[8px] py-[4px] border rounded-full ${getScopeBadgeColor(selectedExpense.scope || "Both")}`}
                   >
                     {getScopeLabel(selectedExpense.scope || "Both")}
                   </span>
@@ -824,7 +834,7 @@ export default function DevelopmentFundPage() {
                 </div>
 
                 <div>
-                  <p className="text-[var(--text-muted)] text-[10px] uppercase mb-[4px]">Title</p>
+                  <p className="text-[var(--text-muted)] text-xs uppercase mb-[4px]">Title</p>
                   <p className="font-sans text-lg tracking-wide">
                     {selectedExpense.title || selectedExpense.description}
                   </p>
@@ -833,7 +843,7 @@ export default function DevelopmentFundPage() {
                 {selectedExpense.description &&
                   selectedExpense.title !== selectedExpense.description && (
                     <div>
-                      <p className="text-[var(--text-muted)] text-[10px] uppercase mb-[4px]">
+                      <p className="text-[var(--text-muted)] text-xs uppercase mb-[4px]">
                         Description
                       </p>
                       <p className="text-[var(--text-secondary)] text-sm">{selectedExpense.description}</p>
@@ -848,7 +858,7 @@ export default function DevelopmentFundPage() {
                 </div>
 
                 <div>
-                  <p className="text-[var(--text-muted)] text-[10px] uppercase mb-[4px]">
+                  <p className="text-[var(--text-muted)] text-xs uppercase mb-[4px]">
                     Date Added
                   </p>
                   <p className="text-[var(--text-secondary)] text-sm">{selectedExpense.dateAdded}</p>

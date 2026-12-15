@@ -18,7 +18,7 @@ export function PhotoGuideCard({
   return (
     <button
       type="button"
-      onClick={() => window.open(src, "_blank")}
+      onClick={() => window.open(src, "_blank", "noopener,noreferrer")}
       onContextMenu={(event) => { event.preventDefault(); onContext(event.clientX, event.clientY); }}
       {...longPress}
       className="group relative overflow-hidden rounded-xl border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] transition-colors hover:border-[color:var(--color-hairline)] active:scale-[0.98]"

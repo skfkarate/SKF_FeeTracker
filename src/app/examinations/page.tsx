@@ -1,4 +1,6 @@
 "use client";
+import { getCurrentFeeYear } from "@/lib/fee-year";
+
 
 import { useEffect, useState } from "react";
 import { AlertTriangle, GraduationCap, Loader2, Plus } from "lucide-react";
@@ -85,7 +87,7 @@ export default function ExaminationsPage() {
 
     const loadInitial = async () => {
       try {
-        const data = await getEventCollections("Overall", new Date().getFullYear());
+        const data = await getEventCollections("Overall", getCurrentFeeYear());
         if (!active) return;
         const exams: ExamRow[] = (data?.events ?? [])
           .filter((item) => item?.event?.type === "grading" || item?.event?.type === "belt-exam")

@@ -31,6 +31,9 @@ jobs:
       - name: Security audit
         run: npm run audit:production
 
+      - name: Complete dependency audit
+        run: npm audit --audit-level=low
+
       - name: Production environment check
         run: node scripts/check-production-env.mjs
         env:

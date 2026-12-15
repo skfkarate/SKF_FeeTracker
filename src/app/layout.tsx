@@ -17,9 +17,9 @@ export const metadata: Metadata = {
     title: "Team SKF",
   },
   icons: {
-    icon: "/logo.png",
-    shortcut: "/logo.png",
-    apple: "/feetrack-180.png",
+    icon: "/brand/team-skf-icon-192.png",
+    shortcut: "/brand/team-skf-icon-192.png",
+    apple: "/brand/team-skf-icon-180.png",
   },
 };
 

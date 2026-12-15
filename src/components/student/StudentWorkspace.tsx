@@ -1,4 +1,6 @@
 "use client";
+import { getCurrentFeeMonth, getCurrentFeeYear } from "@/lib/fee-year";
+
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -154,7 +156,7 @@ export default function StudentWorkspace({
     activeSkfId.current = skfId.trim();
   }, [skfId]);
 
-  const thisYear = new Date().getFullYear();
+  const thisYear = getCurrentFeeYear();
   const [financeYear, setFinanceYear] = useState(thisYear);
 
   const [profile, setProfile] = useState<StudentProfile | null>(null);
@@ -441,7 +443,7 @@ export default function StudentWorkspace({
   const eventRows = finance?.events ?? [];
 
   const paymentHref = canWriteFinance(role)
-    ? feeRosterHref(profile.branch, new Date().getMonth(), thisYear, profile.skfId)
+    ? feeRosterHref(profile.branch, getCurrentFeeMonth(), thisYear, profile.skfId)
     : null;
 
   return (
