@@ -33,7 +33,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/lib/client-auth", () => ({
-  useFeeTrackAuth: () => ({ user: { username: "tester" }, checking: false }),
+  useFeeTrackAuth: () => ({ user: "tester", role: "admin", checking: false }),
 }));
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -84,7 +84,7 @@ describe("StudentList accessible fee rows", () => {
 
     fireEvent.keyDown(row, { key: "Enter" });
     expect(push).toHaveBeenCalledWith(
-      expect.stringContaining("/students/MPSC/SKF25MP001"),
+      expect.stringContaining("/student-workspace/SKF25MP001"),
     );
   });
 
@@ -95,9 +95,9 @@ describe("StudentList accessible fee rows", () => {
     fireEvent.keyDown(row, { key: "F10", shiftKey: true });
 
     const dialog = await screen.findByRole("dialog", { name: "Asha Rao" });
-    expect(dialog.textContent).toContain("MANAGE MONTHLY FEE");
+    expect(dialog.textContent).toContain("Open student profile");
     await waitFor(() => {
-      expect(document.activeElement?.textContent).toContain("MANAGE MONTHLY FEE");
+      expect(document.activeElement?.textContent).toContain("Open student profile");
     });
 
     fireEvent.keyDown(document, { key: "Escape" });
@@ -120,4 +120,14 @@ describe("StudentList accessible fee rows", () => {
       { timeout: 1000 },
     );
   });
+});
+
+it("routes pending event proof to the matching review instead of manual payment", async () => {
+  getStudents.mockResolvedValue([{ ...paidStudent, eventDues: [
+    { id: "due", label: "Exam", feeType: "belt_exam", amount: 500, status: "pending_verification", proofId: "proof-1" },
+  ] }]);
+  render(<StudentList branch="MPSC" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Verify Exam for Asha Rao" }));
+  expect(push).toHaveBeenCalledWith(expect.stringContaining("student=SKF25MP001&action=review&proof=proof-1"));
+  expect(screen.queryByRole("dialog")).toBeNull();
 });

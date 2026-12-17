@@ -32,12 +32,10 @@ import {
   tournamentResultQueue,
   examinationApprovalQueue,
 } from "@/components/dashboard/operations";
-import { ConfirmModal } from "./ConfirmModal";
 import {
-  approvePaymentVerification,
-  rejectPaymentVerification,
   type PaymentVerification,
 } from "@/lib/api";
+import { feeWorkspaceHref } from "@/lib/fee-workspace-link";
 import Sheet from "@/components/ui/Sheet";
 import { formatINR } from "@/lib/money";
 
@@ -64,12 +62,8 @@ export default function NotificationInbox({
   const [readAvailable, setReadAvailable] = useState(false);
   const [error, setError] = useState("");
   const [view, setView] = useState<View>("all");
-  const [lead, setLead] = useState<WebsiteNotification | null>(null);
-  const [proof, setProof] = useState<PaymentVerification | null>(null);
-  const [decision, setDecision] = useState<"approve" | "reject" | null>(null);
-  const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
-  const submitting = useRef(false);
+  const [lead, setLead] = useState<WebsiteNotification | null>(null);
   const requestVersion = useRef(0);
 
   const load = useCallback(async () => {
@@ -116,7 +110,7 @@ export default function NotificationInbox({
             id: "proof:" + p.id,
             title: "Verify payment",
             detail: p.studentName + " · " + formatINR(p.amount),
-            href: "/notifications",
+            href: feeWorkspaceHref({branch:p.branch,studentId:p.studentId,proofId:p.id,action:'review',returnTo:'/notifications'}),
             action: true,
             proof: p,
           });
@@ -279,27 +273,6 @@ export default function NotificationInbox({
       setError("Read status could not be saved.");
     }
   }
-  async function reviewProof() {
-    if (!proof || !decision || submitting.current) return;
-    submitting.current = true;
-    setBusy(true);
-    try {
-      if (decision === "approve") await approvePaymentVerification(proof.id);
-      else {
-        if (!reason.trim())
-          throw new Error("Enter a reason before rejecting the proof.");
-        await rejectPaymentVerification(proof.id, reason.trim());
-      }
-      setDecision(null);
-      setProof(null);
-      await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Payment review failed.");
-    } finally {
-      submitting.current = false;
-      setBusy(false);
-    }
-  }
   if (checking || !user) return null;
   const visible = items.filter(
     (i) => view === "all" || (view === "action" ? i.action : !reads.has(i.id)),
@@ -378,18 +351,6 @@ export default function NotificationInbox({
                   <span className="list-row-title block">{item.title}</span>
                   <span className="list-row-sub block">{item.detail}</span>
                 </button>
-              ) : item.proof ? (
-                <button
-                  className="min-w-0 flex-1 text-left"
-                  onClick={() => {
-                    void markRead(item);
-                    setReason("");
-                    setProof(item.proof!);
-                  }}
-                >
-                  <span className="list-row-title block">{item.title}</span>
-                  <span className="list-row-sub block">{item.detail}</span>
-                </button>
               ) : (
                 <Link
                   className="min-w-0 flex-1"
@@ -450,69 +411,6 @@ export default function NotificationInbox({
           </div>
         )}
       </Sheet>
-      <Sheet
-        open={Boolean(proof) && !decision}
-        title="Payment proof"
-        onClose={() => setProof(null)}
-      >
-        {proof && (
-          <div className="space-y-[16px]">
-            <p>
-              {proof.studentName} · {formatINR(proof.amount)}
-            </p>
-            <p>
-              {proof.monthName} {proof.year}
-            </p>
-            {proof.proofUrl && (
-              <a
-                className="btn-ghost inline-flex"
-                href={proof.proofUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                View submitted proof
-              </a>
-            )}
-            <label className="block">
-              Rejection reason
-              <input
-                className="input-minimal mt-[8px]"
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                maxLength={500}
-              />
-            </label>
-            <div className="grid grid-cols-2 gap-[12px]">
-              <button
-                className="btn-ghost"
-                disabled={!reason.trim()}
-                onClick={() => setDecision("reject")}
-              >
-                Reject
-              </button>
-              <button
-                className="btn-primary"
-                onClick={() => setDecision("approve")}
-              >
-                Approve
-              </button>
-            </div>
-          </div>
-        )}
-      </Sheet>
-      <ConfirmModal
-        open={Boolean(decision)}
-        title={decision === "approve" ? "Approve payment?" : "Reject payment?"}
-        message={`${proof?.studentName || ""} · ${proof ? formatINR(proof.amount) : ""}`}
-        confirmLabel={
-          decision === "approve" ? "Approve payment" : "Reject proof"
-        }
-        loading={busy}
-        onCancel={() => {
-          if (!busy) setDecision(null);
-        }}
-        onConfirm={() => void reviewProof()}
-      />
     </>
   );
 }

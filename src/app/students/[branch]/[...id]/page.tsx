@@ -9,22 +9,17 @@ import {
   AlertCircle,
   History,
   IndianRupee,
-  Pencil,
-  Save,
   RotateCcw,
 } from "lucide-react";
 import NotificationBell from "@/components/common/NotificationBell";
 import PageShell from "@/components/ui/PageShell";
-import Sheet from "@/components/ui/Sheet";
-import { editMonthlyFee, getStudents, Student } from "@/lib/api";
+import { getStudents, Student } from "@/lib/api";
 import { canWriteFinance } from "@/lib/navigation";
 import { useFeeTrackAuth } from "@/lib/client-auth";
 import { normalizeFeeYear, getCurrentFeeMonth } from "@/lib/fee-year";
-import { isPaidMonthStatus, isPendingMonthStatus } from "@/lib/fee-status";
-import { formatINR } from "@/lib/money";
-import { getBlackBeltOverride } from "@/lib/temporary-black-belt-override";
 import { avatarTintStyle, initials, normalizeProfilePhotoUrl } from "@/lib/profile-photo";
-import { useToast } from "@/lib/use-toast";
+import Link from "next/link";
+import { feeWorkspaceHref } from "@/lib/fee-workspace-link";
 
 const MONTH_NAMES = [
   "January",
@@ -60,16 +55,10 @@ function StudentProfileContent({
   params: Promise<{ branch: string; id: string[] }>;
 }) {
   const { user, role, checking } = useFeeTrackAuth();
-  const { toast } = useToast();
   const searchParams = useSearchParams();
   const [student, setStudent] = useState<Student | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [feeEditorOpen, setFeeEditorOpen] = useState(false);
-  const [feeAmount, setFeeAmount] = useState("");
-  const [feeReason, setFeeReason] = useState("");
-  const [feeError, setFeeError] = useState("");
-  const [savingFee, setSavingFee] = useState(false);
   const requestRef = useRef(0);
   const unwrappedParams = use(params);
 
@@ -89,13 +78,6 @@ function StudentProfileContent({
   const month = hasValidPeriod ? parsedMonth : getCurrentFeeMonth();
   const year = hasValidPeriod ? normalizeFeeYear(yearParam) : normalizeFeeYear(null);
 
-  const applyFeeOverride = (row: Student | undefined): Student | undefined => {
-    if (!row || row.feeEdited) return row;
-    const override = getBlackBeltOverride(row.id, month, year);
-    if (!override) return row;
-    return { ...row, fee: override.fee, isExamInstallment: override.isExamInstallment };
-  };
-
   const loadStudent = async (forceRefresh = false) => {
     if (checking || !user) return;
     const token = ++requestRef.current;
@@ -104,7 +86,7 @@ function StudentProfileContent({
     try {
       const rows = await getStudents(branch, month, forceRefresh, year);
       if (token !== requestRef.current) return;
-      setStudent(applyFeeOverride(rows.find((row) => row.id === studentId)) || null);
+      setStudent(rows.find((row) => row.id === studentId) || null);
     } catch (err) {
       if (token !== requestRef.current) return;
       setStudent(null);
@@ -120,57 +102,6 @@ function StudentProfileContent({
     // loadStudent is intentionally recreated with the period/auth inputs below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, checking, branch, studentId, month, year]);
-
-  const openFeeEditor = () => {
-    if (!student || !hasValidPeriod || !canWriteFinance(role)) return;
-    setFeeAmount(String(student.fee ?? 0));
-    setFeeReason("");
-    setFeeError("");
-    setFeeEditorOpen(true);
-  };
-
-  const saveFee = async () => {
-    if (!student || savingFee || !canWriteFinance(role)) return;
-    if (!hasValidPeriod) {
-      setFeeError("Choose a fee month and year from the fee list before editing.");
-      return;
-    }
-    const amount = Number(feeAmount);
-    if (!Number.isFinite(amount) || amount <= 0) {
-      setFeeError("Enter a valid amount greater than zero.");
-      return;
-    }
-
-    setSavingFee(true);
-    setFeeError("");
-    try {
-      await editMonthlyFee({
-        studentId: student.id,
-        branch,
-        month,
-        year,
-        amount,
-        reason: feeReason.trim() || undefined,
-      });
-
-      const rows = await getStudents(branch, month, true, year);
-      const verified = rows.find((row) => row.id === student.id);
-      if (!verified || Number(verified.fee) !== amount) {
-        throw new Error("Fee update could not be verified. Refresh and try again.");
-      }
-      setStudent(applyFeeOverride(verified) || null);
-      setFeeEditorOpen(false);
-      setFeeReason("");
-      toast(
-        `${student.name}'s fee for ${MONTH_NAMES[month]} ${year} is now ${formatINR(amount)}.`,
-        "success",
-      );
-    } catch (err) {
-      setFeeError(err instanceof Error ? err.message : "Failed to update monthly fee");
-    } finally {
-      setSavingFee(false);
-    }
-  };
 
   if (checking || !user) {
     return (
@@ -189,13 +120,7 @@ function StudentProfileContent({
   }
   const studentPhotoUrl = student ? normalizeProfilePhotoUrl(student.photoUrl) : "";
   const status = (student?.status || "").trim().toLowerCase();
-  const feeLocked =
-    !student ||
-    !hasValidPeriod ||
-    !canWriteFinance(role) ||
-    isPaidMonthStatus(student.monthStatus) ||
-    isPendingMonthStatus(student.monthStatus) ||
-    status === "discontinued";
+
 
   return (
     <PageShell
@@ -313,9 +238,7 @@ function StudentProfileContent({
               </div>
               <div className="p-[16px] flex justify-between items-center gap-[12px] hover:bg-[color:var(--color-well)] transition-colors">
                 <div className="min-w-[0px]">
-                  <span className="text-[color:var(--color-text-dim)] text-sm">
-                    {student.isExamInstallment ? "Black Belt Exam Installment" : "Monthly Fee"}
-                  </span>
+                  <span className="text-[color:var(--color-text-dim)] text-sm">Monthly Fee</span>
                   <p className="mt-[4px] text-xs uppercase tracking-widest text-[color:var(--color-text-faint)]">
                     {MONTH_NAMES[month]} {year}
                   </p>
@@ -324,20 +247,10 @@ function StudentProfileContent({
                   <span className="text-[color:var(--color-text)] text-sm font-medium flex items-center gap-[4px]">
                     <IndianRupee className="w-[14px] h-[14px] text-[color:var(--color-text-dim)]" /> {student.fee}
                   </span>
-                  {feeLocked ? (
-                    <span className="text-xs uppercase tracking-wider text-[color:var(--color-text-faint)]">
-                      {hasValidPeriod ? "Locked" : "Select period"}
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={openFeeEditor}
-                      className="btn-ghost inline-flex min-h-[44px] items-center gap-[6px] px-[12px] text-xs"
-                      aria-label={`Edit monthly fee for ${student.name} in ${MONTH_NAMES[month]} ${year}`}
-                    >
-                      <Pencil className="w-[14px] h-[14px]" /> Edit fee
-                    </button>
-                  )}
+                  {canWriteFinance(role) && hasValidPeriod && <Link
+                    href={feeWorkspaceHref({branch,studentId:student.id,month,year,action:'edit',returnTo:`/students/${encodeURIComponent(branch)}/${encodeURIComponent(student.id)}?month=${month}&year=${year}`})}
+                    className="btn-ghost min-h-[44px]">Manage fee</Link>}
+
                 </div>
               </div>
               <div className="p-[16px] flex justify-between items-center hover:bg-[color:var(--color-well)] transition-colors">
@@ -351,36 +264,6 @@ function StudentProfileContent({
         </div>
       )}
 
-      <Sheet
-        open={feeEditorOpen && Boolean(student)}
-        title="Edit monthly fee"
-        onClose={() => { if (!savingFee) setFeeEditorOpen(false); }}
-        footer={(
-          <div className="flex flex-wrap justify-end gap-[8px]">
-            <button type="button" onClick={() => setFeeEditorOpen(false)} disabled={savingFee} className="btn-ghost">Cancel</button>
-            <button type="submit" form="monthly-fee-form" disabled={savingFee} className="btn-primary inline-flex items-center gap-[8px]">
-              <Save size={16} aria-hidden="true" /> {savingFee ? "Saving…" : "Save fee"}
-            </button>
-          </div>
-        )}
-      >
-        <form id="monthly-fee-form" className="grid gap-[16px]" onSubmit={(event) => { event.preventDefault(); void saveFee(); }}>
-          <div>
-            <p className="text-sm font-semibold">{student?.name} · {MONTH_NAMES[month]} {year}</p>
-            <p className="surface-meta">Applies to this month only. The recurring monthly fee stays the same.</p>
-          </div>
-          <div>
-            <label htmlFor="monthly-fee-amount" className="field-label">Fee amount (₹)</label>
-            <input id="monthly-fee-amount" type="number" min="1" step="1" inputMode="numeric" required
-              value={feeAmount} onChange={(event) => setFeeAmount(event.target.value)} className="input-minimal" />
-          </div>
-          <div>
-            <label htmlFor="monthly-fee-reason" className="field-label">Reason (optional)</label>
-            <textarea id="monthly-fee-reason" rows={3} value={feeReason} onChange={(event) => setFeeReason(event.target.value)} className="input-minimal resize-y" />
-          </div>
-          {feeError && <p className="inline-notice inline-notice--error" role="alert">{feeError}</p>}
-        </form>
-      </Sheet>
     </PageShell>
   );
 }

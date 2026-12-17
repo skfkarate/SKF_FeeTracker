@@ -14,13 +14,14 @@ function buildContentSecurityPolicy() {
     "form-action 'self'",
     "frame-ancestors 'none'",
     "object-src 'none'",
-    "img-src 'self' data: blob: https://i.ytimg.com https://img.youtube.com",
+    // Certificate previews and direct signed uploads use private Supabase storage.
+    "img-src 'self' data: blob: https://i.ytimg.com https://img.youtube.com https://sxdnnxquskjouzihlsgo.supabase.co",
     "media-src 'self' blob:",
     "worker-src 'self' blob:",
     `script-src ${scriptSrc.join(" ")}`,
     `style-src-elem ${styleSrcElem.join(" ")}`,
     "style-src-attr 'unsafe-inline'",
-    "connect-src 'self' https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://sentry.io",
+    "connect-src 'self' https://sxdnnxquskjouzihlsgo.supabase.co https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://sentry.io",
     "manifest-src 'self'",
     ...(isDev ? [] : ["upgrade-insecure-requests"]),
   ].join("; ");

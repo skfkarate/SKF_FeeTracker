@@ -15,12 +15,11 @@ import {
   getEventCollections,
   getEventCertificates,
   publishEventResults,
-  saveEventResults,
   previewEventFees,
-  generateEventFees,
   upsertEventRegistration,
   listGradingAttempts,
   recordGradingAttempt,
+  reviewPriorQualification,
   approveGradingPromotion,
   syncBeltExamParticipants,
   type EventFeePreviewRow,
@@ -30,7 +29,9 @@ import {
 } from "@/lib/api";
 import { beltExamFeeDescription, beltExamSyncConfirmation } from "@/lib/exam-policy";
 import { BELT_EXAM_MIN_TRAINING_MONTHS } from "@/lib/exam-policy";
-import { KYU_EXAM_BELTS, beltLabel } from "@/lib/belt-registry";
+import Link from "next/link";
+import { canonicalDanQualification } from "@/lib/dan-qualifications";
+import { examinationQualificationChoices, beltLabel } from "@/lib/belt-registry";
 import { formatINR } from "@/lib/money";
 
 type Section =
@@ -44,6 +45,8 @@ type Section =
   | "activity";
 
 interface Participant {
+  athleteId?: string;
+  target?: string | null;
   id: string;
   skfId: string;
   athleteName: string;
@@ -106,8 +109,6 @@ const SECTIONS: Array<{ value: Section; label: string }> = [
 
 const OUTCOMES = [
   { value: "pass", label: "Pass" },
-  { value: "pass-merit", label: "Pass — merit" },
-  { value: "pass-distinction", label: "Pass — distinction" },
   { value: "fail", label: "Fail" },
   { value: "provisional", label: "Provisional" },
   { value: "absent", label: "Absent" },
@@ -122,6 +123,7 @@ const PROMOTIONS = [
 
 interface AssessmentDraft {
   skfId: string;
+  previousBelt?: string;
   attemptedBelt: string;
   awardedBelt: string;
   resultStatus: string;
@@ -141,16 +143,18 @@ interface AssessmentDraft {
  * every attempt is authoritative history. Recording an assessment is a
  * PROPOSAL; an authenticated independent approval is required before a
  * promotion is applied, and publication applies it exactly once. The existing
- * five-month minimum training rule and the Black Belt programme pathway are
- * preserved.
+ * five-month minimum training rule for Kyu examinations is preserved. Dan
+ * candidates are event-specific registrations and are assessed against their
+ * intended Dan grade.
  */
-export default function ExaminationWorkspace({ eventId, role, initialSection = "overview" }: { eventId: string; role: string; initialSection?: Section }) {
+export default function ExaminationWorkspace({ year = getCurrentFeeYear(), eventId, role, initialSection = "overview" }: { year?: number; eventId: string; role: string; initialSection?: Section }) {
   const { toast } = useToast();
   const [section, setSection] = useState<Section>(initialSection);
   const [detail, setDetail] = useState<{
     id: string;
     name: string;
     date: string;
+    dan: boolean;
     participants: Participant[];
     expected: number;
     collected: number;
@@ -177,12 +181,21 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
   const canWrite = role === "admin" || role === "instructor" || role === "fee_manager";
   const canApprove = role === "admin" || role === "instructor";
 
+  const dan = detail?.dan === true;
+  const candidates = detail?.participants.filter(p=>!p.withdrawn && p.skfId) ?? [];
+  const candidate = candidates.find(p=>p.skfId === skfId);
+  const target = candidate?.target;
+  const grades = examinationQualificationChoices(dan ? "D" : "C");
+  const previous = grades[grades.findIndex(g=>g.key === target)-1]?.key || (target === "Shodan" ? "brown-i" : "");
+  const rosterHref = `/events?event=${encodeURIComponent(eventId)}&view=students&year=${year}`;
+  const [historyIncomplete,setHistoryIncomplete] = useState(false);
+
   const load = useCallback(async () => {
     if (!eventId) return;
     setLoading(true);
     setError("");
     try {
-      const data = await getEventCollections("Overall", getCurrentFeeYear());
+      const data = await getEventCollections("Overall", year, true);
       const item = (data?.events ?? []).find((entry) => entry.event.id === eventId);
       if (!item) {
         setError("This examination could not be found in the current fee year.");
@@ -193,9 +206,11 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
         const raw = (participant ?? {}) as EventParticipant;
         return {
           id: raw.id ?? `p_${index}`,
+          athleteId: raw.athleteId,
           skfId: raw.skfId ?? "",
           athleteName: raw.athleteName ?? "",
           branchName: raw.branchName ?? "",
+          target: canonicalDanQualification(item.event.qualificationTarget || raw.qualificationTarget),
           belt: raw.belt ?? "",
           attendance: raw.registrationAttendance ?? null,
           withdrawn: Boolean(raw.registrationWithdrawn),
@@ -205,6 +220,7 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
         id: item.event.id,
         name: item.event.name,
         date: item.event.date,
+        dan: item.event.certificateCategory === "D",
         participants,
         expected: item.collection?.expected ?? 0,
         collected: item.collection?.collected ?? 0,
@@ -217,10 +233,11 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
       // dropped so publication stays fail-closed until the outcome is available.
       const settled = await Promise.all(
         participants
-          .filter((participant) => participant.skfId)
+          .filter((participant) => participant.skfId && !participant.withdrawn)
           .map((participant) => fetchPromotionAttempts(participant.skfId).catch(() => null))
       );
       const loaded = settled.filter((group): group is PromotionAttempt[] => group !== null);
+      setHistoryIncomplete(loaded.length !== settled.length);
       setAttempts(mergePromotionAttempts(loaded));
       setAttemptsFor(participants.length === 1 ? participants[0].skfId : "");
     } catch {
@@ -228,7 +245,7 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
     } finally {
       setLoading(false);
     }
-  }, [eventId]);
+  }, [eventId, year]);
 
   useEffect(() => {
     let active = true;
@@ -248,15 +265,15 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
     setHistoryLoading(true);
     try {
       const fresh = await fetchPromotionAttempts(student);
-      const others = attempts.filter((attempt) => attempt.skfId !== student);
-      setAttempts(mergePromotionAttempts([others, fresh]));
+      setAttempts(current => mergePromotionAttempts([current.filter(attempt => attempt.skfId !== student), fresh]));
       setAttemptsFor(student);
     } catch {
+      setHistoryIncomplete(true);
       toast("Grading history is unavailable.", "error");
     } finally {
       setHistoryLoading(false);
     }
-  }, [attempts, toast]);
+  }, [toast]);
 
   async function syncEligible() {
     setSyncing(true);
@@ -292,6 +309,7 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
   }
 
   async function previewFees() {
+    setFeePreview(null);
     setFeeBusy(true);
     try {
       const preview = await previewEventFees(eventId);
@@ -304,28 +322,20 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
     }
   }
 
-  async function generateFees() {
-    setFeeBusy(true);
-    try {
-      const result = await generateEventFees(eventId);
-      toast(`Grading fees generated: ${result.createdOrUpdated}, skipped ${result.skipped}.`);
-      setFeePreview(null);
-      await load();
-    } catch {
-      toast("Grading fee generation failed.", "error");
-    } finally {
-      setFeeBusy(false);
-    }
-  }
-
   async function saveAttempt() {
-    if (!editing) return;
+    if (!editing || saving) return;
+    if (dan && (!target || editing.skfId !== skfId || !editing.resultStatus ||
+      (editing.resultStatus === "pass" && editing.previousBelt !== previous))) {
+      toast("Select an outcome and verify the previous qualification before proposing promotion.", "error");
+      return;
+    }
     setSaving(true);
     try {
-      await recordGradingAttempt(eventId, {
+      const recorded = await recordGradingAttempt(eventId, {
         skfId: editing.skfId,
-        attemptedBelt: editing.attemptedBelt,
-        awardedBelt: editing.awardedBelt || undefined,
+        attemptedBelt: dan ? target! : editing.attemptedBelt,
+        previousBelt: dan ? editing.previousBelt : undefined,
+        awardedBelt: editing.resultStatus.startsWith("pass") ? (dan ? target! : editing.awardedBelt || undefined) : undefined,
         resultStatus: editing.resultStatus,
         promotionType: editing.promotionType,
         examinerName: editing.examinerName || undefined,
@@ -335,15 +345,17 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
         needsReview: editing.needsReview,
         attemptNumber: editing.attemptNumber,
       });
-      if (editing.resultStatus.startsWith("pass")) {
+      if (recorded.alreadyRecorded) {
+        toast("This attempt already exists. Check the saved assessment before continuing.");
+      } else if (editing.resultStatus.startsWith("pass")) {
         toast("Assessment recorded. The promotion is proposed and awaits independent approval.");
       } else {
         toast("Assessment recorded as permanent history.");
       }
       setEditing(null);
       await loadHistory(editing.skfId);
-    } catch {
-      toast("The assessment could not be recorded.", "error");
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "The assessment could not be recorded.", "error");
     } finally {
       setSaving(false);
     }
@@ -382,12 +394,20 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
     try {
       // A student's history spans many examinations; only outcomes recorded for
       // THIS event may be published here.
-      const eventAttempts = attempts.filter((attempt) => attempt.eventId === eventId);
+      const eventAttempts = attempts.filter((attempt) => attempt.eventId === eventId && candidates.some(p=>p.skfId === attempt.skfId));
+      if (eventAttempts.some(a=>!["pass","fail","absent"].includes(a.resultStatus))) {
+        toast("Review provisional and withheld assessments before publication.", "error");
+        return;
+      }
+      if (historyIncomplete || eventAttempts.some(a=>a.resultStatus.startsWith("pass") && a.promotionState === "proposed")) {
+        toast("Resolve missing history and outstanding pass approvals before publishing.", "error");
+        return;
+      }
       if (eventAttempts.length === 0) {
         toast("Record assessments before publishing.", "error");
         return;
       }
-      const unrecorded = detail?.participants.filter(
+      const unrecorded = candidates.filter(
         (participant) => !eventAttempts.some((attempt) => attempt.skfId === participant.skfId)
       ) ?? [];
       if (unrecorded.length > 0) {
@@ -402,7 +422,7 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
         const participant = detail?.participants.find((p) => p.skfId === attempt.skfId);
         const base: Record<string, unknown> = {
           participantId: participant?.id,
-          athleteId: participant?.skfId,
+          athleteId: participant?.athleteId,
           skfId: attempt.skfId,
           athleteName: participant?.athleteName ?? attempt.skfId,
           result: attempt.resultStatus,
@@ -420,19 +440,15 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
         return base;
       });
 
-      const saved = await saveEventResults(eventId, results as never);
-      if (!saved) {
-        toast("Results were not saved.", "error");
-        return;
-      }
+      // The publication action claims the operation before it saves the outcomes.
       const response = await publishEventResults(eventId, results as never);
       if (!response) {
         toast("Publication was not confirmed.", "error");
         return;
       }
-      const applied = eventAttempts.filter((attempt) => attempt.promotionState === "approved" || attempt.promotionState === "awarded").length;
+
       setCertificateRevision((revision) => revision + 1);
-      toast(`Published. ${applied} approved promotion(s) applied exactly once.`);
+      toast("Results published. Refreshing qualification status…");
       if (attemptsFor) await loadHistory(attemptsFor);
       await load();
     } catch (publishError) {
@@ -459,12 +475,14 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
     );
   }
 
-  const eventAttempts = attempts.filter((attempt) => attempt.eventId === eventId);
+  const eventAttempts = attempts.filter((attempt) => attempt.eventId === eventId && candidates.some(p=>p.skfId === attempt.skfId));
+  const historyRows = (section === "approval" ? eventAttempts : attempts)
+    .filter(attempt => !dan || !skfId || attempt.skfId === skfId);
   const approvedCount = eventAttempts.filter((attempt) => attempt.promotionState === "approved").length;
   const awardedCount = eventAttempts.filter((attempt) => attempt.promotionState === "awarded").length;
   const proposedCount = eventAttempts.filter((attempt) => attempt.promotionState === "proposed" && attempt.resultStatus.startsWith("pass") && attempt.awardedBelt).length;
   const missingOutcomes = detail
-    ? detail.participants.filter(
+    ? candidates.filter(
         (participant) => !eventAttempts.some((attempt) => attempt.skfId === participant.skfId)
       ).length
     : 0;
@@ -475,32 +493,38 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
         <header className="surface-card p-[16px] sm:p-[24px]">
           <div className="flex flex-wrap items-start justify-between gap-[16px]">
             <div className="min-w-0">
-              <p className="mb-[8px] flex items-center gap-[8px] text-sm text-[color:var(--text-secondary)]"><GraduationCap size={16} aria-hidden="true" /> Belt examination</p>
+              <p className="mb-[8px] flex items-center gap-[8px] text-sm text-[color:var(--text-secondary)]"><GraduationCap size={16} aria-hidden="true" /> {dan ? "Dan examination" : "Colour belt examination"}</p>
               <h1 className="ws-title break-words">{detail.name}</h1>
               <p className="ws-sub">{detail.date}</p>
+              {canWrite && <Link className="btn-ghost mt-[12px]" href={rosterHref}>Candidate roster</Link>}
             </div>
             <StatusPill status={detail.isResultsPublished ? "paid" : "neutral"} label={detail.isResultsPublished ? "Results published" : "Results draft"} />
           </div>
         </header>
       ) : null}
 
+      {historyIncomplete && <p role="alert" className="inline-notice">Some assessment histories are unavailable. Counts are incomplete. <button onClick={()=>void load()}>Retry</button></p>}
       <SegmentedTabs ariaLabel="Examination section" value={section} onChange={setSection} options={SECTIONS} />
 
       {section === "overview" && detail && (
         <section className="surface-card" aria-labelledby="exam-readiness">
           <div className="surface-head"><h2 id="exam-readiness" className="surface-title">Examination readiness</h2></div>
           <dl className="grid gap-[16px] p-[16px] sm:grid-cols-3 sm:p-[24px]">
-            <div><dt className="surface-meta">Registered candidates</dt><dd className="numeric text-xl">{detail.participants.length}</dd></div>
+            <div><dt className="surface-meta">Registered candidates</dt><dd className="numeric text-xl">{candidates.length}</dd></div>
             <div><dt className="surface-meta">Candidates without an outcome</dt><dd className="numeric text-xl">{missingOutcomes}</dd></div>
             <div><dt className="surface-meta">Proposals awaiting approval</dt><dd className="numeric text-xl">{proposedCount}</dd></div>
           </dl>
           <p className="border-t border-[color:var(--border)] p-[16px] text-sm text-[color:var(--text-secondary)] sm:p-[24px]">
-            Candidates need {BELT_EXAM_MIN_TRAINING_MONTHS} months of training by the examination date. Brown I candidates progress through the Black Belt programme.
+            Kyu candidates need {BELT_EXAM_MIN_TRAINING_MONTHS} months of training by the examination date. Dan candidates are registered explicitly for this event and assessed against their intended Dan grade.
           </p>
         </section>
       )}
 
-      {section === "eligibility" ? (
+      {section === "eligibility" && dan ? <section className="surface-card p-[16px]">
+          <h2 className="surface-title">Qualification review</h2>
+          <p>Check the immediate previous grade against an approved, applied attempt or dated original evidence. A general Black Belt entry cannot establish a Dan grade.</p>
+          <Link href={rosterHref} className="btn-ghost">Select candidates and targets</Link>
+        </section> : section === "eligibility" ? (
         <section className="surface-card space-y-[12px] p-[16px] sm:p-[24px]">
           <h3 className="text-sm font-semibold text-[color:var(--color-text)]">Eligible students</h3>
           <p className="text-[11px] text-[color:var(--color-text-faint)]">{beltExamSyncConfirmation()}</p>
@@ -528,19 +552,19 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
         <section className="surface-card space-y-[12px] p-[16px] sm:p-[24px]">
           <h3 className="text-sm font-semibold text-[color:var(--color-text)]">Attendance</h3>
           {detail?.participants.length === 0 ? (
-            <p className="text-[11px] text-[color:var(--color-text-faint)]">No registered participants. Sync eligible students first.</p>
+            <p className="text-[11px] text-[color:var(--color-text-faint)]">No registered participants. Open the candidate roster to assign students.</p>
           ) : (
             <ul className="space-y-[6px]">
               {(detail?.participants ?? []).map((participant) => (
                 <li
                   key={participant.id}
-                  className="flex flex-wrap items-center gap-[8px] rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-glass)] px-[12px] py-[8px] text-[11px]"
+                  className="flex flex-wrap items-center gap-[8px] rounded-[var(--radius-card)] border border-[color:var(--color-hairline)] bg-[color:var(--color-glass)] px-[12px] py-[8px] text-[11px]"
                 >
                   <span className="font-semibold text-[color:var(--color-text)]">
                     {participant.athleteName || participant.skfId}
                   </span>
                   <span className="text-[color:var(--color-text-faint)]">
-                    {participant.skfId} · {participant.branchName || "branch unknown"} · {beltLabel(participant.belt) || "belt not recorded"}
+                    {participant.skfId} · {participant.branchName || "branch unknown"} · {beltLabel(participant.belt) || "belt not recorded"}{dan && ` · Intended grade ${participant.target || "missing"}`}
                   </span>
                   <StatusPill
                     status={
@@ -597,7 +621,7 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
             <StatTile label="Collected" value={formatINR(detail?.collected ?? 0)} />
             <StatTile label="Pending" value={formatINR(detail?.pending ?? 0)} />
           </div>
-          <p className="text-xs text-[color:var(--color-text)]">{beltExamFeeDescription()}</p>
+          <p className="text-xs text-[color:var(--color-text)]">{beltExamFeeDescription(dan)}</p>
           {canWrite ? (
             <div className="flex flex-wrap gap-[8px]">
               <button
@@ -608,14 +632,9 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
               >
                 {feeBusy ? "Working…" : "Preview grading fees"}
               </button>
-              <button
-                type="button"
-                onClick={() => void generateFees()}
-                disabled={feeBusy}
-                className="tap-target rounded-[var(--radius-pill)] border border-[color:var(--color-accent-border)] bg-[color:var(--color-glass-strong)] px-[14px] py-[8px] text-xs font-semibold text-[color:var(--accent-text)]"
-              >
-                {feeBusy ? "Working…" : "Generate grading fees"}
-              </button>
+              <Link className="btn-ghost" href={`/events?event=${encodeURIComponent(eventId)}&view=fees&year=${year}`}>
+                Manage fees and settlement
+              </Link>
             </div>
           ) : null}
           {feePreview ? (
@@ -641,13 +660,16 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
           <h2 className="surface-title">{section === "assessment" ? "Assessment history" : "Independent approval"}</h2>
           {section === "approval" && <p className="surface-meta">Review proposed promotions for this examination. The assessor and approver must be different staff members.</p>}
           <div className="flex flex-wrap items-center gap-[8px]">
-            <input
+            {dan ? <select aria-label="Registered candidate" className="input-minimal" value={skfId} onChange={e=>setSkfId(e.target.value)}>
+              <option value="">Choose a registered candidate</option>
+              {candidates.map(p=><option key={p.skfId} value={p.skfId}>{p.athleteName} · {p.skfId} · {p.target || "Review target"}</option>)}
+            </select> : <input
               aria-label="Student SKF ID"
               value={skfId}
               onChange={(event) => setSkfId(event.target.value)}
               placeholder="Student SKF ID"
               className="min-w-[200px] flex-1 rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-glass)] px-[12px] py-[8px] text-xs text-[color:var(--color-text)]"
-            />
+            />}
             <button
               type="button"
               onClick={() => {
@@ -665,16 +687,20 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
             </button>
           </div>
 
-          {(section === "approval" ? eventAttempts : attempts).length === 0 ? (
+          {dan && candidate && <div className="space-y-[8px]">
+            <p>Intended grade · {target || "Review missing target"} · Required prior grade · {beltLabel(previous)}</p>
+            {canApprove && previous && <EvidenceReview key={skfId} skfId={skfId} previous={previous} examDate={detail?.date} />}
+          </div>}
+          {historyRows.length === 0 ? (
             <p className="surface-meta">{section === "approval" ? "No assessments for this examination are awaiting review." : "No grading history is loaded. Select a candidate or enter their SKF ID."}</p>
           ) : (
             <ul className="space-y-[6px]">
-              {(section === "approval" ? eventAttempts : attempts).map((attempt) => (
+              {historyRows.map((attempt) => (
                 <li
                   key={attempt.id}
-                  className="flex flex-wrap items-center gap-[8px] rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-glass)] px-[12px] py-[8px]"
+                  className="flex flex-wrap items-center gap-[8px] rounded-[var(--radius-card)] border border-[color:var(--color-hairline)] bg-[color:var(--color-glass)] px-[12px] py-[8px]"
                 >
-                  <span className="text-xs font-semibold text-[color:var(--color-text)]">{attempt.examDate}</span>
+                  <span className="text-xs font-semibold text-[color:var(--color-text)]">{attempt.skfId} · {attempt.examDate}</span>
                   <StatusPill
                     status={
                       attempt.resultStatus.startsWith("pass")
@@ -688,8 +714,9 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
                   <span className="text-[11px] text-[color:var(--color-text-faint)]">
                     {beltLabel(attempt.attemptedBelt)} → {attempt.awardedBelt ? beltLabel(attempt.awardedBelt) : "—"}
                     {attempt.assessmentScore !== null ? ` · ${attempt.assessmentScore}` : ""}
-                    {` · ${promotionStateLabel(attempt.promotionState)}`}
+                    {attempt.resultStatus === "pass" && ` · ${promotionStateLabel(attempt.promotionState)}`}
                     {attempt.needsReview ? " · needs review" : ""}
+                    {attempt.resultStatus === "pass" && attempt.approvalReason && attempt.promotionState === "proposed" && ` · ${attempt.approvalReason.replaceAll("_", " ")}`}
                   </span>
                   {section === "approval" && attempt.promotionState === "proposed" && attempt.resultStatus.startsWith("pass") ? (
                     canApprove ? (
@@ -706,7 +733,7 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
                         Awaiting an administrator or instructor approval
                       </span>
                     )
-                  ) : section === "assessment" && canWrite ? (
+                  ) : section === "assessment" && canWrite && !dan ? (
                     <button
                       type="button"
                       onClick={() =>
@@ -721,7 +748,7 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
                           grade: attempt.grade ?? "",
                           remarks: attempt.remarks ?? "",
                           needsReview: attempt.needsReview,
-                          attemptNumber: attempts.length + 1,
+                          attemptNumber: attempts.filter(a=>a.eventId === eventId && a.skfId === attempt.skfId).length + 1,
                         })
                       }
                       className="tap-target ml-auto rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] px-[10px] py-[6px] text-[11px] font-semibold text-[color:var(--color-text)]"
@@ -740,19 +767,19 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
               onClick={() =>
                 setEditing({
                   skfId: skfId.trim(),
-                  attemptedBelt: "",
+                  attemptedBelt: target || "",
                   awardedBelt: "",
-                  resultStatus: "pass",
+                  resultStatus: dan ? "" : "pass",
                   promotionType: "single",
                   examinerName: "",
                   assessmentScore: null,
                   grade: "",
                   remarks: "",
                   needsReview: false,
-                  attemptNumber: attempts.length + 1,
+                  attemptNumber: attempts.filter(a=>a.eventId === eventId && a.skfId === skfId.trim()).length + 1,
                 })
               }
-              disabled={!skfId.trim()}
+              disabled={!skfId.trim() || (dan && !target) || historyIncomplete}
               className="tap-target rounded-[var(--radius-pill)] border border-[color:var(--color-accent-border)] bg-[color:var(--color-glass-strong)] px-[14px] py-[8px] text-xs font-semibold text-[color:var(--accent-text)]"
             >
               Record assessment
@@ -770,7 +797,7 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
               label={detail?.isResultsPublished ? "results published" : "not published"}
             />
             {detail?.isResultsPublished
-              ? "Athlete belts and certificates reflect the published outcomes."
+              ? "Results published. Check applied promotions and certificate status separately."
               : "Outcomes are persisted but not published yet."}
           </p>
           <div className="grid grid-cols-3 gap-[8px] text-[11px]">
@@ -797,7 +824,7 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
               <button
                 type="button"
                 onClick={() => setConfirmPublish(true)}
-                disabled={publishing}
+                disabled={publishing || historyIncomplete || !!missingOutcomes || !!proposedCount || !eventAttempts.length}
                 className="tap-target inline-flex items-center gap-[6px] rounded-[var(--radius-pill)] border border-[color:var(--color-accent-border)] bg-[color:var(--color-glass-strong)] px-[14px] py-[8px] text-xs font-semibold text-[color:var(--accent-text)]"
               >
                 {publishing ? <Loader2 className="h-[14px] w-[14px] animate-spin" /> : null}
@@ -810,7 +837,7 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
             empty result array is never sent: missing outcome data blocks publication instead of publishing
             an empty examination.
           </p>
-          <Certificates key={certificateRevision} eventId={eventId} />
+          {canApprove && <><Link className="btn-ghost" href="/academy/certificates">Certificate registry</Link><Certificates key={certificateRevision} eventId={eventId} /></>}
         </section>
       ) : null}
 
@@ -856,17 +883,26 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
       >
         {editing ? (
           <div className="space-y-[10px] text-xs text-[color:var(--color-text)]">
-            <label className="block space-y-[6px]">
+            {dan ? <div className="space-y-[8px]">
+              <p>Intended grade · {target} · Single promotion only</p>
+              {editing.resultStatus === "pass" && <label>Verified previous qualification
+                <select className="input-minimal" value={editing.previousBelt || ""} onChange={e=>setEditing({...editing,previousBelt:e.target.value})}>
+                  <option value="">Check dated evidence first</option>
+                  <option value={previous}>{beltLabel(previous)}</option>
+                </select>
+              </label>}
+              <p>Recording an assessment awards no qualification. Approval requires independent verification.</p>
+            </div> : <><label className="block space-y-[6px]">
               <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[color:var(--color-text-faint)]">
                 Attempted belt
               </span>
               <select
                 value={editing.attemptedBelt}
                 onChange={(event) => setEditing({ ...editing, attemptedBelt: event.target.value })}
-                className="w-full rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] py-[8px] text-xs"
+                className="input-minimal"
               >
                 <option value="">Select a belt</option>
-                {KYU_EXAM_BELTS.map((belt) => (
+                {grades.map((belt) => (
                   <option key={belt.key} value={belt.key}>{beltLabel(belt.key)}</option>
                 ))}
               </select>
@@ -879,15 +915,16 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
               <select
                 value={editing.awardedBelt}
                 onChange={(event) => setEditing({ ...editing, awardedBelt: event.target.value })}
-                className="w-full rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] py-[8px] text-xs"
+                className="input-minimal"
               >
                 <option value="">Not proposed</option>
-                {KYU_EXAM_BELTS.map((belt) => (
+                {grades.map((belt) => (
                   <option key={belt.key} value={belt.key}>{beltLabel(belt.key)}</option>
                 ))}
               </select>
             </label>
 
+            </>}
             <label className="block space-y-[6px]">
               <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[color:var(--color-text-faint)]">
                 Outcome
@@ -895,29 +932,33 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
               <select
                 value={editing.resultStatus}
                 onChange={(event) => setEditing({ ...editing, resultStatus: event.target.value })}
-                className="w-full rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] py-[8px] text-xs"
+                className="input-minimal"
               >
-                {OUTCOMES.map((outcome) => (
+                {dan && <option value="">Select actual outcome</option>}
+                {OUTCOMES.filter(o=>!dan || ["pass","fail","absent"].includes(o.value)).map((outcome) => (
                   <option key={outcome.value} value={outcome.value}>{outcome.label}</option>
                 ))}
               </select>
             </label>
 
-            <label className="block space-y-[6px]">
+            {!dan && <label className="block space-y-[6px]">
               <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[color:var(--color-text-faint)]">
                 Promotion type (proposed)
               </span>
               <select
                 value={editing.promotionType}
                 onChange={(event) => setEditing({ ...editing, promotionType: event.target.value })}
-                className="w-full rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] py-[8px] text-xs"
+                className="input-minimal"
               >
                 {PROMOTIONS.map((promotion) => (
                   <option key={promotion.value} value={promotion.value}>{promotion.label}</option>
                 ))}
               </select>
-            </label>
+            </label>}
 
+            <label className="block">Examiner grade (optional)
+              <input className="input-minimal" value={editing.grade} onChange={event=>setEditing({...editing,grade:event.target.value})} />
+            </label>
             <div className="grid grid-cols-2 gap-[8px]">
               <label className="block space-y-[6px]">
                 <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[color:var(--color-text-faint)]">
@@ -932,7 +973,7 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
                       assessmentScore: event.target.value === "" ? null : Number(event.target.value),
                     })
                   }
-                  className="w-full rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[10px] py-[8px] text-xs"
+                  className="input-minimal"
                 />
               </label>
               <label className="block space-y-[6px]">
@@ -942,7 +983,7 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
                 <input
                   value={editing.examinerName}
                   onChange={(event) => setEditing({ ...editing, examinerName: event.target.value })}
-                  className="w-full rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[10px] py-[8px] text-xs"
+                  className="input-minimal"
                 />
               </label>
             </div>
@@ -955,7 +996,7 @@ export default function ExaminationWorkspace({ eventId, role, initialSection = "
                 value={editing.remarks}
                 onChange={(event) => setEditing({ ...editing, remarks: event.target.value })}
                 rows={3}
-                className="w-full rounded-[var(--radius-pill)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] py-[8px] text-xs"
+                className="input-minimal"
               />
             </label>
 
@@ -1015,4 +1056,33 @@ function Certificates({ eventId }: { eventId: string }) {
       outcomes.
     </p>
   );
+}
+
+function EvidenceReview({skfId,previous,examDate}:{skfId:string;previous:string;examDate?:string}) {
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState("");
+  return <details className="surface-card p-[12px]">
+    <summary className="cursor-pointer">Record reviewed prior evidence</summary>
+    <form className="space-y-[12px]" onSubmit={async event=>{
+      event.preventDefault();
+      const form=event.currentTarget;
+      const fields=new FormData(form);
+      if(busy)return;
+      setBusy(true);
+      setMessage("");
+      try {
+        await reviewPriorQualification({skfId,qualification:previous,qualifiedOn:String(fields.get("date")),evidenceReference:String(fields.get("reference")).trim()});
+        form.reset();
+        setMessage("Prior evidence recorded. Current grade unchanged.");
+      } catch(error) {
+        setMessage(error instanceof Error ? error.message : "Review could not be confirmed. Check the record before retrying.");
+      } finally { setBusy(false); }
+    }}>
+      <label>Qualification date<input type="date" name="date" className="input-minimal" required max={examDate}/></label>
+      <label>Original register or certificate reference<input className="input-minimal" name="reference" required minLength={10} maxLength={1000}/></label>
+      <label className="flex items-center gap-[8px]"><input type="checkbox" required/>I verified {beltLabel(previous)} for {skfId} against the original record.</label>
+      <button disabled={busy} className="btn-ghost">Save evidence review</button>
+      <p role="status">{message}</p>
+    </form>
+  </details>
 }

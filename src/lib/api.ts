@@ -89,7 +89,6 @@ export interface Student {
   dressStatus?: "Paid" | "Pending";
   dressReceiptId?: string | null;
   eventDues?: EventStudentDue[];
-  isExamInstallment?: boolean;
 }
 
 export interface EventStudentDue {
@@ -2813,6 +2812,7 @@ export interface EventFeePreviewRow {
 }
 
 export interface EventParticipant {
+  qualificationTarget?: string | null;
   id: string;
   athleteId?: string;
   athleteName: string;
@@ -2866,6 +2866,7 @@ export interface EventResultRecord {
 }
 
 export interface EventAthleteSearchResult {
+  qualificationTarget?: string;
   id: string;
   skfId: string;
   firstName: string;
@@ -2876,6 +2877,8 @@ export interface EventAthleteSearchResult {
 }
 
 export interface EventCreateInput {
+  certificateCategory?: "C" | "D" | null;
+  qualificationTarget?: string | null;
   name: string;
   shortName?: string;
   slug?: string;
@@ -2908,6 +2911,9 @@ export interface EventCollectionItem {
     endDate?: string;
     status: string;
     hostingBranch: string;
+    certificateCategory?: "C" | "D" | null;
+    qualificationTarget?: string | null;
+    qualificationChoices?: Array<{ key: string; label: string; order?: number; kyuOrDan?: string; kyu?: string }>;
     venue?: string;
     city?: string;
     state?: string;
@@ -2949,9 +2955,8 @@ export interface EventCertificateRecord {
   skfId: string;
   studentName: string;
   certificateNumber: string;
-  verificationCode: string;
   certificateType: string;
-  status: "draft" | "issued" | "revoked";
+  status: "draft" | "issued" | "reissued" | "revoked" | "void" | "superseded";
   programName: string;
   beltLevel: string | null;
   verifyUrl: string;
@@ -3033,12 +3038,13 @@ export async function searchEventAthletes(query: string): Promise<EventAthleteSe
 
 export async function assignEventStudent(
   eventId: string,
-  athlete: Pick<EventAthleteSearchResult, "id" | "skfId">,
+  athlete: Pick<EventAthleteSearchResult, "id" | "skfId" | "qualificationTarget">,
 ): Promise<EventCollectionItem["event"]> {
   const data = await apiAction<{ data: { event: EventCollectionItem["event"] } }>("assign_event_student", {
     eventId,
     athleteId: athlete.id,
     skfId: athlete.skfId,
+    qualificationTarget: athlete.qualificationTarget,
   });
   invalidateCache("eventCollections:");
   return data.data.event;
@@ -3162,7 +3168,8 @@ export async function getEventCertificates(eventId: string): Promise<{
 
 export async function prepareEventCertificates(
   eventId: string,
-  results: EventResultRecord[],
+  selectedSkfIds: string[],
+  allocationApproved: true,
 ): Promise<{
   event: EventCollectionItem["event"];
   certificateSummary: EventCertificateSummary;
@@ -3174,7 +3181,8 @@ export async function prepareEventCertificates(
     };
   }>("prepare_event_certificates", {
     eventId,
-    results,
+    selectedSkfIds,
+    allocationApproved,
   });
   invalidateCache("eventCollections:");
   return data.data;
@@ -3349,6 +3357,7 @@ export interface GradingPromotionStatus {
 }
 
 export interface GradingAttemptInput {
+  previousBelt?: string;
   skfId: string;
   attemptedBelt: string;
   awardedBelt?: string;
@@ -3518,43 +3527,6 @@ export async function withdrawRecognitionNomination(
   return data.data.nomination;
 }
 
-export type BlackBeltCandidateRecord = {
-  id: string;
-  skf_id: string;
-  display_name: string;
-  first_aid_status: string;
-  marketing_status: string;
-  enrollment_fee_status: string;
-  tournament_kata_status: string;
-  tournament_kumite_status: string;
-  fitness_baseline_done: boolean;
-  fitness_retest_done: boolean;
-  wkf_kumite_status: string;
-  wkf_kata_status: string;
-  wkf_referee_status: string;
-  weapon_status: string;
-  bunkai_status: string;
-  video_count: number;
-  teaching_status: string;
-  teaching_hours: number;
-  mock_exam_done: boolean;
-  self_defense_months: Record<string, boolean>;
-  readiness: string;
-  exam_score: number | null;
-  exam_result: string | null;
-  instructor_notes: string;
-};
-
-export async function getBBCandidates(): Promise<BlackBeltCandidateRecord[]> {
-  const data = await apiAction<{ data: BlackBeltCandidateRecord[] }>("get_bb_candidates");
-  return data.data || [];
-}
-
-export async function updateBBCandidate(candidateId: string, updates: Record<string, unknown>): Promise<BlackBeltCandidateRecord> {
-  const data = await apiAction<{ data: BlackBeltCandidateRecord }>("update_bb_candidate", { candidateId, updates });
-  return data.data;
-}
-
 export async function readNoticeState(noticeKey?: string) {
   const result = await apiAction<{data:Array<{notice_key:string;read_at:string}>}>("read_notices",{noticeKey});
   return result.data;
@@ -3563,4 +3535,9 @@ export async function readNoticeState(noticeKey?: string) {
 export async function getStaffActivity() {
   const result = await apiAction<{data:Array<{id:string;actor_name:string|null;action:string;skf_id:string|null;created_at:string}>}>("get_staff_activity");
   return result.data;
+}
+
+/** Reviewed historical evidence only. Never changes the athlete belt or issues a certificate. */
+export async function reviewPriorQualification(input: { skfId: string; qualification: string; qualifiedOn: string; evidenceReference: string }) {
+  return apiAction<{ data: { reviewId: string; qualificationAwarded: false } }>("review_prior_qualification", input);
 }

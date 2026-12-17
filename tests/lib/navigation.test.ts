@@ -36,7 +36,6 @@ describe("five-destination navigation model", () => {
     const keys = SIDEBAR_GROUPS.flatMap((group) => group.tiles.map((tile) => tile.key));
     expect(keys).not.toContain("tournaments");
     expect(keys).not.toContain("examinations");
-    expect(keys).not.toContain("blackbelt");
     expect(keys).not.toContain("student-workspace");
     expect(keys).not.toContain("insights");
   });
@@ -55,6 +54,12 @@ describe("five-destination navigation model", () => {
       expect(tile.href.startsWith("/")).toBe(true);
       expect(tile.description.length).toBeGreaterThan(8);
     }
+  });
+
+  it("does not expose a standalone black belt programme route", () => {
+    expect(DESTINATION_TILES.some((tile) => tile.key === "blackbelt" || tile.href === "/blackbelt")).toBe(false);
+    const events = DESTINATION_TILES.find((tile) => tile.key === "events")!;
+    expect(events.match ?? []).not.toContain("/blackbelt");
   });
 });
 
@@ -93,6 +98,14 @@ describe("navigation access", () => {
     expect(canAccess("operator", "instructor")).toBe(true);
     expect(canAccess("operator", "fee_manager")).toBe(true);
     expect(canAccess("operator", "read_only")).toBe(false);
+  });
+
+  it("matches certificate authority to admins and instructors", () => {
+    expect(canAccess("certificate", "admin")).toBe(true);
+    expect(canAccess("certificate", "instructor")).toBe(true);
+    expect(canAccess("certificate", "fee_manager")).toBe(false);
+    expect(canAccess("certificate", "fee_viewer")).toBe(false);
+    expect(canAccess("certificate", null)).toBe(false);
   });
 
   it("leaves unrestricted destinations available to every role", () => {

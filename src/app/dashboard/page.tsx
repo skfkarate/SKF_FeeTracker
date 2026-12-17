@@ -1,4 +1,5 @@
 "use client";
+import { feeWorkspaceHref } from '@/lib/fee-workspace-link';
 
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -25,7 +26,6 @@ import {
   buildActionQueue,
   examinationApprovalQueue,
   tournamentResultQueue,
-  countBlackBeltAttention,
   upcomingEvents,
   type ActionQueueItem,
   type UpcomingEvent,
@@ -34,7 +34,6 @@ import PageShell from "@/components/ui/PageShell";
 import StatusPill, { type LedgerStatus } from "@/components/ui/StatusPill";
 import {
   getAdmissionDashboard,
-  getBBCandidates,
   getStudents,
   summarizeMonthlyRoster,
   getEventCollections,
@@ -65,7 +64,6 @@ type OperationsState = {
   paymentProofs: number | null;
   admissions: number | null;
   examApprovals: ActionQueueItem[] | null;
-  blackBeltAttention: number | null;
   orders: number | null;
 };
 
@@ -82,7 +80,7 @@ function longDate() {
 }
 
 function studentHref(branch: string, year: number, month: number) {
-  return `/students/${branch}?month=${month}&year=${year}`;
+  return feeWorkspaceHref({branch,month,year});
 }
 
 function relativeDay(date: Date) {
@@ -147,7 +145,6 @@ function DashboardContent() {
     paymentProofs: null,
     admissions: null,
     examApprovals: [],
-    blackBeltAttention: null,
     orders: null,
   });
   const [operationsReloadKey, setOperationsReloadKey] = useState(0);
@@ -215,27 +212,24 @@ function DashboardContent() {
         getEventCollections(branch, selectedYear),
         getPaymentVerifications(branch),
         canCreateEvents(role) ? getAdmissionDashboard("pending") : null,
-        branch === "Overall" ? getBBCandidates() : [],
         role === "admin" && branch === "Overall" ? getShopOrders() : [],
       ]);
       if (!active) return;
-      const [eventResult, proofResult, admissionResult, blackBeltResult, orderResult] = results;
+      const [eventResult, proofResult, admissionResult, orderResult] = results;
       setOperations({
-        loading: eventResult.status === "fulfilled" && canCreateEvents(role),
+        loading: eventResult.status === "fulfilled" && (role === "admin" || role === "instructor"),
         year: selectedYear,
         eventItems: eventResult.status === "fulfilled" ? eventResult.value.events || [] : null,
         eventPendingAmount:
-          eventResult.status === "fulfilled" ? Number(eventResult.value.totals?.pending ?? 0) : null,
+          eventResult.status === "fulfilled" && Number.isFinite(eventResult.value.totals?.pending) ? eventResult.value.totals.pending : null,
         paymentProofs: proofResult.status === "fulfilled" ? proofResult.value.length : null,
         admissions:
           admissionResult.status === "fulfilled" ? (admissionResult.value?.applications ?? [])
             .filter((item) => branch === "Overall" || feeRosterBranch(item.branchName || item.branchSlug) === branch).length : null,
         orders: orderResult.status === "fulfilled" ? orderResult.value.filter(order => ["payment-pending","pending-approval","processing"].includes(order.status.toLowerCase())).length : null,
         examApprovals: [],
-        blackBeltAttention:
-          blackBeltResult.status === "fulfilled" ? countBlackBeltAttention(blackBeltResult.value) : null,
       });
-      if (eventResult.status === "fulfilled" && canCreateEvents(role)) {
+      if (eventResult.status === "fulfilled" && (role === "admin" || role === "instructor")) {
         const examApprovals = await examinationApprovalQueue(eventResult.value.events ?? [], branch).catch(() => null);
         if (active) setOperations((state) => ({ ...state, examApprovals, loading: false }));
       }
@@ -268,8 +262,7 @@ function DashboardContent() {
     paymentProofs: operations.paymentProofs,
     admissions: operations.admissions,
     orders: operations.orders,
-    blackBeltAttention: operations.blackBeltAttention,
-  }), ...tournamentResultQueue(operations.eventItems ?? []), ...(operations.examApprovals ?? [])];
+  }), ...(canCreateEvents(role) ? tournamentResultQueue(operations.eventItems ?? []) : []), ...(operations.examApprovals ?? [])];
   const queueIncomplete = [
     operations.eventItems,
     operations.eventPendingAmount,
@@ -277,9 +270,8 @@ function DashboardContent() {
     operations.orders,
     operations.admissions,
     operations.examApprovals,
-    operations.blackBeltAttention,
   ].some((value) => value === null);
-  const paymentHref = `/finances?section=payments&month=${selectedMonth}&year=${selectedYear}&branch=${encodeURIComponent(branch)}`;
+  const paymentHref = feeWorkspaceHref({branch,month:selectedMonth,year:selectedYear,returnTo:"/dashboard"});
   const collectionsHref = `/pending-fees?month=${selectedMonth}&year=${selectedYear}&branch=${encodeURIComponent(branch)}`;
   const needsReminders = stats.loaded && stats.pendingStudents > 0;
   const canRecord = canWriteFinance(role);
@@ -403,7 +395,7 @@ function DashboardContent() {
                   {queue.map((item) => (
                     <li key={item.key}>
                       <button type="button" onClick={() => {
-                        if (item.key === "payments") router.push(`/notifications?branch=${encodeURIComponent(branch)}`);
+                        if (item.key === "payments") router.push(feeWorkspaceHref({branch,action:'review',returnTo:'/dashboard'}));
                         else router.push(item.key === "event-fees" ? `/finances?section=events&year=${selectedYear}&month=${selectedMonth}&branch=${encodeURIComponent(branch)}` : item.href);
                       }} className="list-row w-full text-left">
                         <span className="min-w-[0px] flex-1">

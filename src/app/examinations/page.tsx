@@ -17,7 +17,6 @@ import {
   KYU_EXAM_BELTS,
   beltLabel,
   nextBeltKey,
-  requiresBlackBeltProgramme,
 } from "@/lib/belt-registry";
 import { beltExamFeeDescription, beltExamSyncConfirmation } from "@/lib/exam-policy";
 import {
@@ -308,9 +307,8 @@ export default function ExaminationsPage() {
               </ul>
             </Field>
             <p className="text-[11px] text-[color:var(--color-text-faint)]">
-              {requiresBlackBeltProgramme("brown-i")
-                ? "Brown I promotion routes to the Black Belt programme in the Kyu grading flow."
-                : "Kyu students grade here."}
+              Kyu students grade here. Dan candidates are registered explicitly on their event and assessed
+              against their intended grade in the event workspace.
             </p>
             <p className="text-[11px] text-[color:var(--color-text-faint)]">
               Fee: {beltExamFeeDescription()}

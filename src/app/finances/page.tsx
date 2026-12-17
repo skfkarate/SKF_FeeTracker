@@ -28,6 +28,7 @@ import {
 import { useFeeTrackAuth } from "@/lib/client-auth";
 import { isPendingMonthStatus, normalizeFeeStatus } from "@/lib/fee-status";
 import { normalizeFeeMonth, normalizeFeeYear } from "@/lib/fee-year";
+import { feeWorkspaceHref } from "@/lib/fee-workspace-link";
 import { feeRosterBranch, feeRosterHref, isGlobalBranchScope } from "@/lib/fee-roster-link";
 import { canWriteFinance } from "@/lib/navigation";
 
@@ -82,6 +83,8 @@ function ledgerStatus(status: FinanceLedgerRow["status"]): LedgerStatus {
   const value = normalizeFeeStatus(status);
   if (value === "paid" || value === "settled") return "paid";
   if (value === "credit") return "credit";
+  if (value === "pending_verification" || value === "pending verification") return "verifying";
+  if (value === "rejected" || value === "break" || value === "discontinued") return value;
   if (value === "due" || isPendingMonthStatus(value)) return "due";
   if (value === "partial") return "partial";
   if (value === "overdue") return "overdue";
@@ -186,7 +189,7 @@ function FinanceWorkspace() {
   const [error, setError] = useState("");
   const [activeFormula, setActiveFormula] = useState("all");
   const [showAddIncome, setShowAddIncome] = useState(false);
-  const [section, setSection] = useState<MoneySection>(() => params.get("section") === "payments" ? "ledger" : params.get("section") === "events" ? "events" : "overview");
+  const [section, setSection] = useState<MoneySection>(() => ["ledger", "payments"].includes(params.get("section") || "") ? "ledger" : params.get("section") === "events" ? "events" : "overview");
   const [ledgerQuery, setLedgerQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState(() => params.get("section") === "payments" ? "due" : "");
   const [ledgerLimit, setLedgerLimit] = useState(30);
@@ -344,7 +347,7 @@ function FinanceWorkspace() {
                 </section>
                 <div className="flex flex-wrap gap-[8px]">
                   <Link href={`/pending-fees?branch=${encodeURIComponent(branch)}&month=${month}&year=${feeYear}`} className="btn-ghost">Fee reminders</Link>
-                  <button type="button" className="btn-ghost" onClick={() => window.dispatchEvent(new Event("skf-open-notifications"))}>Payment proofs</button>
+                  <Link className="btn-ghost" href={feeWorkspaceHref({branch,month,year:feeYear,action:"review"})}>Payment proofs</Link>
                 </div>
               </>
             )}
@@ -409,6 +412,7 @@ function FinanceWorkspace() {
               </div>
               <div className="mb-[16px] flex flex-wrap gap-[8px]">
                 {canRecord && <button type="button" className="btn-ghost inline-flex gap-[8px]" onClick={() => setShowAddIncome(true)}><Plus size={15} aria-hidden="true" /> Add income</button>}
+                <Link href={feeWorkspaceHref({branch,month,year:feeYear})} className="btn-ghost">Manage fees &amp; payments</Link>
                 <Link href="/custom" className="btn-ghost">Treasury</Link>
                 <Link href="/pending-fees" className="btn-ghost">Outstanding dues &amp; reminders</Link>
                 <Link href="/referrals" className="btn-ghost">Referral credits</Link>
@@ -539,7 +543,7 @@ function FinanceWorkspace() {
                   </div>
                   <select aria-label="Payment status" className="input-minimal !w-auto min-h-[44px]" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setLedgerLimit(30); }}>
                     <option value="">All statuses</option><option value="paid">Paid</option><option value="due">Pending</option>
-                    <option value="partial">Partial</option><option value="overdue">Overdue</option><option value="credit">Credit</option>
+                    <option value="verifying">Verifying</option><option value="rejected">Rejected</option><option value="partial">Partial</option><option value="overdue">Overdue</option><option value="credit">Credit</option>
                   </select>
                 </div>
                 {filteredLedger.length === 0 ? (
@@ -548,9 +552,13 @@ function FinanceWorkspace() {
                   <ul className="divide-y divide-[color:var(--border)]">
                     {filteredLedger.slice(0, ledgerLimit).map((row) => {
                       const status = ledgerStatus(row.status);
-                      const href = row.studentId ? feeRosterHref(row.branch, row.month, row.year, row.studentId) : null;
+                      const href = row.studentId && feeRosterBranch(row.branch) ? feeWorkspaceHref({
+                        branch: row.branch, month: row.month, year: row.year, studentId: row.studentId,
+                        feeRecordId: row.id, action: status === "verifying" ? "review" : "collect",
+                        returnTo: `/finances?section=ledger&branch=${encodeURIComponent(branch)}&month=${month}&year=${feeYear}`,
+                      }) : null;
                       const monthly = ["monthly", "monthly_fee"].includes(row.category.toLowerCase());
-                      const recordable = canRecord && href && monthly && (status === "due" || status === "overdue" || status === "partial");
+                      const recordable = canRecord && href && monthly && (status === "due" || status === "overdue" || status === "rejected" || status === "partial");
                       return (
                         <li key={`${row.type}-${row.id}-${row.label}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-[12px] gap-y-[8px] px-[16px] py-[12px] sm:grid-cols-[minmax(0,1fr)_minmax(90px,0.4fr)_minmax(100px,0.4fr)_minmax(85px,0.3fr)]">
                           <div className="min-w-0">
@@ -561,10 +569,11 @@ function FinanceWorkspace() {
                             ) : <p className="break-words text-sm font-semibold">{row.label}</p>}
                             <p className="surface-meta break-words">{[row.studentId, row.branch, row.category].filter(Boolean).join(" · ")}</p>
                           </div>
-                          <div className="row-start-2 sm:row-auto"><StatusPill status={status} /></div>
+                          <div className="row-start-2 sm:row-auto"><StatusPill status={status} label={status === "neutral" ? row.status || "Unknown" : undefined} /></div>
                           <p className="numeric col-start-2 row-start-1 text-right text-sm sm:col-start-3">{currency(row.amount)}</p>
                           <div className="justify-self-end">
                             {row.receiptId && <Link className="text-link min-h-[32px] underline" href={`/api/feetrack/receipts/${encodeURIComponent(row.receiptId)}`}>Receipt</Link>}
+                            {canRecord && href && status === "verifying" && <Link className="text-link underline" href={href}>Review proof</Link>}
                             {recordable && <Link className="text-link min-h-[32px] underline" href={href}>Record</Link>}
                           </div>
                         </li>

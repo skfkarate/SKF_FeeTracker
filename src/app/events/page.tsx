@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { examinationQualificationChoices } from "@/lib/belt-registry";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import {
@@ -54,7 +55,6 @@ import {
   KYU_EXAM_BELTS,
   beltLabel,
   nextBeltKey,
-  requiresBlackBeltProgramme,
   resolveBelt,
 } from "@/lib/belt-registry";
 import {
@@ -80,7 +80,6 @@ import {
   getStudents,
   previewEventFees,
   prepareEventCertificates,
-  publishEventCertificates,
   publishEventResults,
   removeEventStudent,
   saveEventResults,
@@ -201,6 +200,8 @@ function freshEventForm(branch = "Overall", year = getCurrentFeeYear()) {
   return {
     name: "",
     type: "grading",
+    certificateCategory: "C" as "C" | "D",
+    qualificationTarget: "",
     level: "district",
     status: "upcoming",
     date: seedDateForYear(year),
@@ -284,7 +285,8 @@ function nextBeltValue(value?: string | null) {
 
 function defaultConfig(event: EventCollectionItem, feeYear = getCurrentFeeYear()): EventFeeConfig {
   const branchName = String(event.event.hostingBranch || "").trim();
-  const preset = BELT_EXAM_PRICE_PRESETS[branchName] || null;
+  const dan = event.event.certificateCategory === "D";
+  const preset = dan ? null : BELT_EXAM_PRICE_PRESETS[branchName] || null;
   const isBeltExam = isBeltEvent(event.event.type);
   return {
     eventId: event.event.id,
@@ -295,9 +297,9 @@ function defaultConfig(event: EventCollectionItem, feeYear = getCurrentFeeYear()
         : isBeltExam
           ? "belt_exam"
           : "event"),
-    targetingMode: event.config?.targetingMode || (isBeltExam ? "branch_and_eligibility" : "participants_only"),
+    targetingMode: dan ? "participants_only" : event.config?.targetingMode || (isBeltExam ? "branch_and_eligibility" : "participants_only"),
     pricingMode: event.config?.pricingMode || "branch_belt",
-    defaultAmount: event.config?.defaultAmount || preset?.defaultAmount || 0,
+    defaultAmount: event.config?.defaultAmount ?? preset?.defaultAmount ?? 0,
     dueDate: event.config?.dueDate || event.event.date || seedDateForYear(feeYear),
     branchScope: event.config?.branchScope?.length
       ? event.config.branchScope
@@ -353,15 +355,14 @@ function defaultResult(participant: EventCollectionItem["event"]["participants"]
 
   if (isBeltEvent(type)) {
     const resolvedCurrent = resolveBelt(participant.belt);
-    const blackBeltPath = requiresBlackBeltProgramme(participant.belt);
-    const nextBelt = blackBeltPath ? "" : nextBeltValue(participant.belt);
+    const nextBelt = nextBeltValue(participant.belt);
     const registrationNote =
       resolvedCurrent.state === "ambiguous"
         ? `Current belt "${resolvedCurrent.raw}" is ambiguous. Resolve it to a specific grade before recording a promotion.`
         : resolvedCurrent.state === "unknown" && participant.belt
           ? `Current belt "${participant.belt}" is not in the canonical registry. Resolve it before recording a promotion.`
-          : blackBeltPath
-            ? "Brown I promotion is handled only through the authorized Black Belt programme."
+          : resolvedCurrent.state === "verified" && !nextBelt
+            ? "No automatic next grade is mapped. Select the event-specific grade explicitly."
             : "";
     return {
       ...base,
@@ -419,7 +420,7 @@ function EventCollections() {
   const params = useSearchParams();
   const requestedEventId = params.get("event") ?? "";
   const view = params.get("view");
-  const requestedStep = view === "results" || view === "fees" ? view : "details";
+  const requestedStep = view === "students" || view === "results" || view === "fees" ? view : "details";
   const createType = params.get("create");
   const { user, role, checking } = useFeeTrackAuth();
   const canWrite = canCreateEvents(role);
@@ -439,6 +440,13 @@ function EventCollections() {
   const [config, setConfig] = useState<EventFeeConfig | null>(null);
   const [previewRows, setPreviewRows] = useState<EventFeePreviewRow[]>([]);
   const [overrides, setOverrides] = useState<Record<string, EventFeeOverride>>({});
+  // All fee edits are immutable. Only the exact inputs previewed may be confirmed.
+  const [previewContext, setPreviewContext] = useState<{
+    config: EventFeeConfig;
+    overrides: typeof overrides;
+  } | null>(null);
+  const previewCurrent = previewContext?.config === config &&
+    previewContext.overrides === overrides && config.eventId === selectedEventId;
   const [resultDrafts, setResultDrafts] = useState<EventResultRecord[]>([]);
   const [certificateSummary, setCertificateSummary] = useState<EventCertificateSummary | null>(null);
   const [certificateBusy, setCertificateBusy] = useState<"" | "load" | "prepare" | "publish">("");
@@ -523,7 +531,15 @@ function EventCollections() {
       if (!result) return;
       setData(result);
       const requestedId = selectedEventId || requestedEventId;
-      const next = result.events.find((item) => item.event.id === requestedId) ?? result.events[0];
+      setPreviewRows([]);
+      setPreviewContext(null);
+      const next = requestedId ? result.events.find((item) => item.event.id === requestedId) : result.events[0];
+      if (!next) {
+        setConfig(null);
+        setCertificateSummary(null);
+        setResultDrafts([]);
+        if (requestedId) setError("Event unavailable for this branch and year. Select an event to continue.");
+      }
       if (next) {
         setSelectedEventId(next.event.id);
         const nextConfig = defaultConfig(next, feeYear);
@@ -663,6 +679,8 @@ function EventCollections() {
     setEventForm({
       name: event.name || "",
       type: event.type || "grading",
+      certificateCategory: event.certificateCategory || "C",
+      qualificationTarget: event.qualificationTarget || "",
       level: event.level || "district",
       status: event.status || "upcoming",
       date: event.date || seedDateForYear(feeYear),
@@ -702,6 +720,8 @@ function EventCollections() {
     try {
       const payload = {
         ...eventForm,
+        certificateCategory: eventForm.type === "grading" ? eventForm.certificateCategory : undefined,
+        qualificationTarget: eventForm.type === "grading" && eventForm.certificateCategory === "D" ? eventForm.qualificationTarget || null : null,
         name: eventForm.name.trim(),
         shortName: eventForm.name.trim(),
         venue: eventForm.venue.trim(),
@@ -919,15 +939,17 @@ function EventCollections() {
   }
 
   async function handleSaveAndPreview() {
-    if (!config) return;
+    if (!config || saving || config.eventId !== selectedEventId) return;
+    setPreviewContext(null);
     setSaving(true);
     setError("");
     setNotice("");
     try {
       const overrideList = Object.values(overrides);
       const saved = await upsertEventFeeConfig({ ...config, studentOverrides: overrideList });
-      setConfig(saved);
       const preview = await previewEventFees(saved.eventId, { ...saved, studentOverrides: overrideList });
+      setConfig(current => current === config ? saved : current);
+      setPreviewContext({ config: saved, overrides });
       setPreviewRows(preview.rows);
       setNotice("Fee preview ready.");
     } catch (err) {
@@ -938,7 +960,7 @@ function EventCollections() {
   }
 
   async function handleGenerate() {
-    if (!config) return;
+    if (!config || !previewCurrent || saving) return;
     const payable = previewRows.filter((row) => row.status === "ready" || row.status === "waived");
     if (payable.length === 0) {
       setError("Preview has no payable students. Resolve review rows or enter the grading fee first.");
@@ -949,30 +971,37 @@ function EventCollections() {
     const expectedTotal = previewSummary.total;
     const expenseTotal = selectedEvent?.finance.spent || 0;
     const savingsAmount = Math.max(0, expectedTotal - expenseTotal);
+    const summary = `Generate ${previewSummary.ready} dues totaling ${currency(expectedTotal)} and apply ${previewSummary.waived} waivers? ${reviewCount} rows under review or excluded will be skipped.`;
     setConfirmState({
       open: true,
-      title: isBeltFee ? "Settle Grading Savings" : "Generate Pending Fees",
+      title: isBeltFee ? "Generate fees and settle grading" : "Generate pending fees",
       message: isBeltFee
-        ? `Settle grading savings for ${payable.length} students?\n\nExpected: ${currency(expectedTotal)}\nExpenses: ${currency(expenseTotal)}\nSavings: ${currency(savingsAmount)}\n\n${reviewCount} review/excluded rows will be skipped.`
-        : `Generate pending fees for ${payable.length} students totaling ${currency(previewSummary.total)}? ${reviewCount} review/excluded rows will be skipped.`,
+        ? `${summary} This will also settle grading. Expenses ${currency(expenseTotal)}. Estimated savings ${currency(savingsAmount)}.`
+        : summary,
       variant: "default",
       onConfirm: async () => {
         setSaving(true);
         setError("");
+        setPreviewContext(null);
+        setNotice("");
+        let generated = false;
         try {
           const result = await generateEventFees(config.eventId, Object.values(overrides));
+          generated = true;
           if (isBeltFee && config.status !== "settled") {
             await upsertEventFeeConfig({ ...config, status: "settled" });
           }
-          const finalSavings = Math.max(0, (selectedEvent?.collection.expected || expectedTotal) - (selectedEvent?.finance.spent || 0));
           setNotice(
             isBeltFee
-              ? `Grading settled: ${result.createdOrUpdated} dues, ${result.waived} waived, ${result.skipped} skipped. Savings: ${currency(finalSavings)}.`
+              ? `Grading settled: ${result.createdOrUpdated} dues, ${result.waived} waived, ${result.skipped} skipped.`
               : `Generated ${result.createdOrUpdated} dues, waived ${result.waived}, skipped ${result.skipped}.`
           );
           await loadData(true);
         } catch (err) {
-          setError(err instanceof Error ? err.message : "Failed to generate event fees");
+          const detail = err instanceof Error ? err.message : "No confirmation received.";
+          setError(generated
+            ? `Fees generated. Settlement unconfirmed. Reload and check before continuing. ${detail}`
+            : `Fee generation unconfirmed. Reload and check before retrying. ${detail}`);
         } finally {
           setSaving(false);
         }
@@ -1058,52 +1087,38 @@ function EventCollections() {
     }
   }
 
-  async function handlePrepareCertificates() {
-    if (!selectedEvent) return;
-    if (resultDrafts.length === 0) {
-      setError("Record outcomes before preparing certificates.");
-      return;
-    }
-
-    setCertificateBusy("prepare");
-    setError("");
-    setNotice("");
-    try {
-      const result = await prepareEventCertificates(selectedEvent.event.id, resultDrafts);
-      await reloadAndSelect(result.event.id);
-      setCertificateSummary(result.certificateSummary);
-      setNotice(`Prepared ${result.certificateSummary.preparedCount} certificate QR code${result.certificateSummary.preparedCount === 1 ? "" : "s"}. Skipped ${result.certificateSummary.skippedCount}.`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to prepare certificate QR codes");
-    } finally {
-      setCertificateBusy("");
-    }
-  }
-
-  function handlePublishCertificates() {
-    if (!selectedEvent) return;
-    const count = certificateSummary?.draftCount || certificateSummary?.preparedCount || resultDrafts.length;
+  function handlePrepareCertificates() {
+    if (!selectedEvent || !canWrite) return;
+    const selectedSkfIds = selectedParticipants.filter(p=>!p.registrationWithdrawn).map((p) => String(p.skfId || "")).filter(Boolean);
+    if (!selectedSkfIds.length) { setError("Select and confirm the examination roster first."); return; }
     setConfirmState({
-      open: true,
-      title: "Publish Certificates",
-      message: `Publish ${count} certificate${count === 1 ? "" : "s"} for ${selectedEvent.event.name}? QR scans, athlete portal certificates, and public verification will become visible.`,
+      open: true, title: "Reserve certificate identities",
+      message: `Approve permanent registration allocation for ${selectedSkfIds.length} assigned candidates in ${selectedEvent.event.name}: ${selectedSkfIds.join(", ")}. Reservations do not award a grade or issue a certificate. Existing identities will be reused.`,
       variant: "default",
       onConfirm: async () => {
-        setCertificateBusy("publish");
-        setError("");
-        setNotice("");
+        setCertificateBusy("prepare"); setError(""); setNotice("");
         try {
-          const result = await publishEventCertificates(selectedEvent.event.id, resultDrafts);
-          await reloadAndSelect(result.event.id);
+          const result = await prepareEventCertificates(selectedEvent.event.id, selectedSkfIds, true);
           setCertificateSummary(result.certificateSummary);
-          setNotice(`Published ${result.certificateSummary.issuedCount} certificate${result.certificateSummary.issuedCount === 1 ? "" : "s"} for public verification.`);
-        } catch (err) {
-          setError(err instanceof Error ? err.message : "Failed to publish certificates");
-        } finally {
-          setCertificateBusy("");
-        }
+          setNotice(`Certificate register contains ${result.certificateSummary.preparedCount} permanent identities. No qualifications were awarded.`);
+        } catch (err) { setError(err instanceof Error ? err.message : "Unable to reserve certificate identities."); }
+        finally { setCertificateBusy(""); }
       },
     });
+  }
+
+  async function handlePublishCertificates() {
+    const numbers = (certificateSummary?.certificates || []).filter((c) => !["revoked", "void", "superseded"].includes(c.status)).map((c) => c.certificateNumber);
+    if (!numbers.length) return;
+    setCertificateBusy("publish");
+    try {
+      const response = await fetch("/api/feetrack/certificates/qr-package", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ certificateNumbers: numbers }), cache: "no-store" });
+      if (!response.ok) throw new Error("Unable to export QR package. Check your staff access.");
+      const url = URL.createObjectURL(await response.blob()), link = document.createElement("a");
+      link.href = url; link.download = "SKF-internal-certificate-qrs.zip"; link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) { setError(err instanceof Error ? err.message : "Unable to export QRs."); }
+    finally { setCertificateBusy(""); }
   }
 
   if (checking || !user) return null;
@@ -1198,7 +1213,7 @@ function EventCollections() {
                       selected={selectedEventId === item.event.id}
                       onClick={() => {
                         if (isTournament(item.event.type) || isBeltEvent(item.event.type)) {
-                          router.push(`/${isTournament(item.event.type) ? "tournaments" : "examinations"}/${encodeURIComponent(item.event.id)}`);
+                          router.push(`/${isTournament(item.event.type) ? "tournaments" : "examinations"}/${encodeURIComponent(item.event.id)}?year=${feeYear}`);
                         } else {
                           selectEvent(item); router.push(`/events?event=${encodeURIComponent(item.event.id)}&year=${feeYear}`);
                         }
@@ -1221,7 +1236,7 @@ function EventCollections() {
                       {selectedEvent?.event.isPublished ? <Badge>Website visible</Badge> : <Badge>Internal</Badge>}
                       {selectedEvent?.event.resultsAppliedAt ? <Badge>Profiles synced</Badge> : <Badge>Results draft</Badge>}
                     </div>
-                    <h2 className="truncate text-2xl font-semibold text-[color:var(--color-text)]">
+                    <h2 className="break-words text-2xl font-semibold text-[color:var(--color-text)]">
                       {selectedEvent?.event.name || "Create or select an event"}
                     </h2>
                     <p className="mt-[8px] text-sm text-[color:var(--color-text-dim)]">
@@ -1232,7 +1247,7 @@ function EventCollections() {
                   </div>
                   <div className="flex flex-wrap gap-[8px]">
                     {selectedEvent && (isTournament(selectedEvent.event.type) || isBeltEvent(selectedEvent.event.type)) && (
-                      <Link href={`/${isTournament(selectedEvent.event.type) ? "tournaments" : "examinations"}/${encodeURIComponent(selectedEvent.event.id)}`} className="btn-ghost">Open workspace</Link>
+                      <Link href={`/${isTournament(selectedEvent.event.type) ? "tournaments" : "examinations"}/${encodeURIComponent(selectedEvent.event.id)}?year=${feeYear}`} className="btn-ghost">Open workspace</Link>
                     )}
                     {canWrite && <button
                       type="button"
@@ -1258,7 +1273,7 @@ function EventCollections() {
                 <SegmentedTabs<EventStep> ariaLabel="Selected event section" value={step} onChange={setStep} className="mt-[12px]"
                   options={[
                     { value: "details", label: "Overview" },
-                    { value: "students", label: "Participants" },
+                    ...(canWrite ? [{ value: "students" as const, label: "Participants" }] : []),
                     { value: "fees", label: "Fees" },
                     { value: "results", label: "Results" },
                     { value: "photos", label: "Photos" },
@@ -1272,7 +1287,8 @@ function EventCollections() {
                 />
               )}
 
-              {step === "students" && (
+              {step === "students" && !canWrite && <p role="status">Participant assignment requires event management access.</p>}
+              {step === "students" && canWrite && (
                 <StudentsStep
                   selectedEvent={selectedEvent}
                   selectedParticipants={selectedParticipants}
@@ -1294,7 +1310,8 @@ function EventCollections() {
                 />
               )}
 
-              {step === "fees" && selectedEvent && config && (
+              {step === "fees" && !canWrite && <Link className="btn-ghost" href={`/finances?section=events&year=${feeYear}`}>View event collections</Link>}
+              {step === "fees" && canWrite && selectedEvent && config && (
                 <FeesStep
                   data={data}
                   selectedEvent={selectedEvent}
@@ -1312,6 +1329,7 @@ function EventCollections() {
                   updateBeltPrice={updateBeltPrice}
                   updateOverride={updateOverride}
                   onPreview={handleSaveAndPreview}
+                  previewCurrent={previewCurrent}
                   onGenerate={handleGenerate}
                   onAddExpense={handleAddExpense}
                   onAddDeposit={handleAddDeposit}
@@ -1465,6 +1483,20 @@ function DetailsStep({
         </Field>
       {eventForm.type && <>
       <div className="grid grid-cols-1 gap-[12px] md:grid-cols-2">
+        {eventForm.type === "grading" && <>
+          <Field label="Examination category">
+            <select className={baseInputClass()} value={eventForm.certificateCategory} onChange={e=>setEventForm({...eventForm, certificateCategory:e.target.value === "D" ? "D" : "C", qualificationTarget:""})}>
+              <option value="C">Colour belt · Kyu</option>
+              <option value="D">Black belt · Dan</option>
+            </select>
+          </Field>
+          {eventForm.certificateCategory === "D" && <Field label="Intended grade">
+            <select className={baseInputClass()} value={eventForm.qualificationTarget} onChange={e=>setEventForm({...eventForm, qualificationTarget:e.target.value})}>
+              <option value="">Choose per candidate</option>
+              {examinationQualificationChoices("D").map(g=><option key={g.key} value={g.key}>{g.label}</option>)}
+            </select>
+          </Field>}
+        </>}
         <Field label="Event name">
           <input value={eventForm.name} onChange={(e) => setEventForm({ ...eventForm, name: e.target.value })} className={baseInputClass()} required />
         </Field>
@@ -1582,7 +1614,22 @@ function StudentsStep({
   const allRosterSelected = unassignedRoster.length > 0 && unassignedRoster.every((student) => selectedRosterIds.has(athleteKey(student)));
   const bulkBusy = assignmentBusyId === "__bulk__";
   const beltSyncBusy = assignmentBusyId === "__belt_exam_sync__";
-  const canSyncBeltExam = isBeltEvent(selectedEvent.event.type);
+  const dan = selectedEvent.event.certificateCategory === "D";
+  const fixedTarget = selectedEvent.event.qualificationTarget;
+  const canSyncBeltExam = !dan && isBeltEvent(selectedEvent.event.type);
+  function assignDan(student: EventAthleteSearchResult) {
+    return <form className="flex flex-wrap gap-[8px]" onSubmit={event => {
+      event.preventDefault();
+      const qualificationTarget = fixedTarget || String(new FormData(event.currentTarget).get("grade") || "");
+      if (qualificationTarget) onAssign({...student,qualificationTarget});
+    }}>
+      {fixedTarget || <select required name="grade" aria-label={`Intended grade for ${student.skfId}`} className="input-minimal" defaultValue="">
+        <option value="">Select grade</option>
+        {examinationQualificationChoices("D").map(g=><option key={g.key} value={g.key}>{g.label}</option>)}
+      </select>}
+      <button disabled={Boolean(assignmentBusyId)} className="btn-ghost">Assign</button>
+    </form>;
+  }
   const rosterBranchLabel = eventBranchLabel(selectedEvent.event.hostingBranch);
 
   return (
@@ -1595,7 +1642,7 @@ function StudentsStep({
             <p className="text-[10px] uppercase tracking-wider text-[color:var(--color-text-dim)]">Default Roster</p>
             <h3 className="mt-[4px] text-sm font-semibold text-[color:var(--color-text)]">{rosterBranchLabel} students</h3>
           </div>
-          <div className="grid grid-cols-2 gap-[8px] sm:flex">
+          {dan ? <p className="surface-meta">Choose each candidate and intended grade. Assignment creates no fee, result or certificate.</p> : <div className="grid grid-cols-2 gap-[8px] sm:flex">
             {canSyncBeltExam && (
               <button
                 type="button"
@@ -1622,7 +1669,7 @@ function StudentsStep({
             >
               {bulkBusy ? "Assigning..." : `Assign ${selectedRosterAthletes.length || ""}`.trim()}
             </button>
-          </div>
+          </div>}
         </div>
       </div>
 
@@ -1638,7 +1685,7 @@ function StudentsStep({
               const checked = selectedRosterIds.has(key);
               return (
                 <StudentRow key={key} name={studentName(student)} meta={`${student.skfId} • ${student.branchName || "SKF"}${student.currentBelt ? ` • ${student.currentBelt}` : ""}`}>
-                  <label className="flex min-h-[36px] items-center gap-[8px] rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] text-xs font-semibold text-[color:var(--color-text)]">
+                  {dan ? assignDan(student) : <label className="flex min-h-[36px] items-center gap-[8px] rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] text-xs font-semibold text-[color:var(--color-text)]">
                     <input
                       type="checkbox"
                       checked={checked}
@@ -1647,7 +1694,7 @@ function StudentsStep({
                       className="h-[16px] w-[16px] accent-[color:var(--color-accent)]"
                     />
                     Select
-                  </label>
+                  </label>}
                 </StudentRow>
               );
             })
@@ -1658,7 +1705,7 @@ function StudentsStep({
 
         <StudentList title={`Assigned (${selectedParticipants.length})`}>
           {selectedParticipants.map((participant) => (
-            <StudentRow key={participant.id || participant.skfId} name={participant.athleteName} meta={`${participant.skfId} • ${participant.branchName || "SKF"}`}>
+            <StudentRow key={participant.id || participant.skfId} name={participant.athleteName} meta={`${participant.skfId} • ${participant.branchName || "SKF"} ${participant.qualificationTarget || ""}`}>
               <button type="button" onClick={() => onRemove(participant.id, participant.skfId)} disabled={beltSyncBusy || assignmentBusyId === (participant.id || participant.skfId)} className="flex h-[44px] w-[44px] items-center justify-center rounded-lg border border-[color:var(--color-hairline)] text-[color:var(--color-text-dim)] hover:border-[color:var(--color-hairline-strong)] hover:bg-[color:var(--color-well)] hover:text-[color:var(--color-text)] disabled:cursor-not-allowed disabled:opacity-50">
                 {assignmentBusyId === (participant.id || participant.skfId) ? <Loader2 className="h-[16px] w-[16px] animate-spin" /> : <Trash2 className="h-[16px] w-[16px]" />}
               </button>
@@ -1685,9 +1732,9 @@ function StudentsStep({
             const isAssigned = assignedKeys.has(student.id) || assignedKeys.has(student.skfId);
             return (
               <StudentRow key={busyId} name={studentName(student)} meta={`${student.skfId} • ${student.branchName || "SKF"}${student.currentBelt ? ` • ${student.currentBelt}` : ""}`}>
-                <button type="button" onClick={() => onAssign(student)} disabled={isAssigned || assignmentBusyId === busyId || bulkBusy || beltSyncBusy} className="min-w-[80px] rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] py-[8px] text-xs text-[color:var(--color-text)] hover:text-[color:var(--color-text)] disabled:bg-[color:var(--color-well)] disabled:text-[color:var(--color-text-faint)]">
+                {dan && !isAssigned ? assignDan(student) : <button type="button" onClick={() => onAssign(student)} disabled={isAssigned || assignmentBusyId === busyId || bulkBusy || beltSyncBusy} className="min-w-[80px] rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] py-[8px] text-xs text-[color:var(--color-text)] hover:text-[color:var(--color-text)] disabled:bg-[color:var(--color-well)] disabled:text-[color:var(--color-text-faint)]">
                   {assignmentBusyId === busyId ? <Loader2 className="mx-auto h-[16px] w-[16px] animate-spin" /> : isAssigned ? "Added" : "Assign"}
-                </button>
+                </button>}
               </StudentRow>
             );
           })}
@@ -1709,7 +1756,7 @@ function StudentList({ title, children }: { title: string; children: ReactNode }
 
 function StudentRow({ name, meta, children }: { name: string; meta: string; children: ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-[12px] rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[12px]">
+    <div className="flex flex-wrap items-center justify-between gap-[12px] rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[12px]">
       <div className="min-w-[0px]">
         <p className="truncate text-sm font-medium text-[color:var(--color-text)]">{name}</p>
         <p className="truncate text-[10px] uppercase tracking-wider text-[color:var(--color-text-dim)]">{meta}</p>
@@ -1736,12 +1783,14 @@ function FeesStep(props: {
   updateBeltPrice: (beltKey: string, amount: string) => void;
   updateOverride: (skfId: string, patch: Partial<EventFeeOverride>) => void;
   onPreview: () => void;
+  previewCurrent: boolean;
   onGenerate: () => void;
   onAddExpense: () => void;
   onAddDeposit: () => void;
 }) {
   const { data, selectedEvent, config, setConfig, previewRows, previewSummary, overrides, saving, expense, deposit, setExpense, setDeposit, updateBranchPrice, updateBeltPrice, updateOverride, onPreview, onGenerate, onAddExpense, onAddDeposit } = props;
   const isBeltFee = config.feeCategory === "belt_exam";
+  const dan = selectedEvent.event.certificateCategory === "D";
   const payablePreviewCount = previewRows.filter((row) => row.status === "ready" || row.status === "waived").length;
   const savings = selectedEvent.finance.savings;
   const surplus = selectedEvent.finance.surplus;
@@ -1809,7 +1858,7 @@ function FeesStep(props: {
             </select>
           </Field>
           <Field label="Targeting">
-            <select value={config.targetingMode} onChange={(e) => setConfig({ ...config, targetingMode: e.target.value as EventFeeConfig["targetingMode"] })} className={baseInputClass()}>
+            <select disabled={dan} value={config.targetingMode} onChange={(e) => setConfig({ ...config, targetingMode: e.target.value as EventFeeConfig["targetingMode"] })} className={baseInputClass()}>
               <option value="participants_only">Assigned students only</option>
               <option value="branch_and_eligibility">Branch eligible students</option>
               <option value="manual_selection">Manual selection</option>
@@ -1840,7 +1889,7 @@ function FeesStep(props: {
 
         {isBeltFee && (
           <div className="rounded-xl border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[12px] text-xs leading-5 text-[color:var(--color-text)]">
-            {beltExamFeeDescription()}
+            {beltExamFeeDescription(dan)}
           </div>
         )}
 
@@ -1848,7 +1897,7 @@ function FeesStep(props: {
           <div>
             <p className="mb-[8px] text-xs uppercase tracking-wider text-[color:var(--color-text-dim)]">Promotion target prices</p>
             <div className="grid grid-cols-2 gap-[8px] md:grid-cols-5">
-              {data.beltSequence.map((belt) => (
+              {(dan ? examinationQualificationChoices("D") : data.beltSequence).map((belt) => (
                 <label key={belt.key} className="rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] p-[8px]">
                   <span className="block truncate text-[10px] text-[color:var(--color-text-dim)]">{belt.label}</span>
                   <input type="number" value={config.beltPrices[belt.key] || ""} onChange={(e) => updateBeltPrice(belt.key, e.target.value)} className="mt-[4px] w-full rounded border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[8px] py-[4px] text-xs text-[color:var(--color-text)]" />
@@ -1858,18 +1907,21 @@ function FeesStep(props: {
           </div>
         )}
 
+        {previewRows.length > 0 && !props.previewCurrent && !saving && (
+          <p role="status" className="inline-notice">Preview out of date. Save and preview again before generating fees.</p>
+        )}
         <div className="flex flex-col gap-[12px] sm:flex-row">
           <button type="button" onClick={onPreview} disabled={saving} className="btn-primary flex-1 rounded-lg py-[12px] flex items-center justify-center gap-[8px]">
             {saving ? <Loader2 className="h-[16px] w-[16px] animate-spin" /> : <ShieldCheck className="h-[16px] w-[16px]" />}
             Save & Preview
           </button>
           {isBeltFee ? (
-            <button type="button" onClick={onGenerate} disabled={saving || payablePreviewCount === 0} className="flex-1 rounded-lg bg-[color:var(--color-accent)] py-[12px] font-medium text-[color:var(--color-accent-ink)] hover:bg-[color:var(--color-accent-strong)] disabled:bg-[color:var(--color-well)] disabled:text-[color:var(--color-text-dim)] flex items-center justify-center gap-[8px]">
+            <button type="button" onClick={onGenerate} disabled={saving || !props.previewCurrent || payablePreviewCount === 0} className="flex-1 rounded-lg bg-[color:var(--color-accent)] py-[12px] font-medium text-[color:var(--color-accent-ink)] hover:bg-[color:var(--color-accent-strong)] disabled:bg-[color:var(--color-well)] disabled:text-[color:var(--color-text-dim)] flex items-center justify-center gap-[8px]">
               <Wallet className="h-[16px] w-[16px]" />
-              {isSettled ? "Re-Settle Grading Savings" : "Settle Grading Savings"}
+              Generate fees and settle grading
             </button>
           ) : (
-            <button type="button" onClick={onGenerate} disabled={saving || payablePreviewCount === 0} className="flex-1 rounded-lg bg-[color:var(--color-accent)] py-[12px] font-medium text-[color:var(--color-accent-ink)] hover:bg-[color:var(--color-accent-strong)] disabled:bg-[color:var(--color-well)] disabled:text-[color:var(--color-text-dim)] flex items-center justify-center gap-[8px]">
+            <button type="button" onClick={onGenerate} disabled={saving || !props.previewCurrent || payablePreviewCount === 0} className="flex-1 rounded-lg bg-[color:var(--color-accent)] py-[12px] font-medium text-[color:var(--color-accent-ink)] hover:bg-[color:var(--color-accent-strong)] disabled:bg-[color:var(--color-well)] disabled:text-[color:var(--color-text-dim)] flex items-center justify-center gap-[8px]">
               <Users className="h-[16px] w-[16px]" />
               Generate Pending Fees
             </button>
@@ -1895,15 +1947,15 @@ function FeesStep(props: {
                   <p className="mt-[4px] text-xs text-[color:var(--color-text-dim)]">
                     {row.branch} {row.targetBelt ? `• ${row.currentBelt || "Current belt"} to ${row.targetBelt}` : ""}
                     {isBeltFee && row.joinedDate ? ` • Joined ${formatDateLabel(row.joinedDate)}` : ""}
-                    {isBeltFee && row.eligibilityCutoffDate ? ` • Cutoff ${formatDateLabel(row.eligibilityCutoffDate)}` : ""}
+                    {isBeltFee && !dan && row.eligibilityCutoffDate ? ` • Cutoff ${formatDateLabel(row.eligibilityCutoffDate)}` : ""}
                   </p>
                   {row.reason && <p className="mt-[4px] text-xs text-[color:var(--color-text-dim)]">{row.reason}</p>}
                 </div>
-                <input type="number" value={overrides[row.skfId]?.amount ?? row.finalAmount} onChange={(e) => updateOverride(row.skfId, { amount: Number(e.target.value || 0), reason: "Student-specific amount" })} className={baseInputClass()} />
+                <input type="number" min="0" aria-label={`Fee for ${row.studentName}`} value={overrides[row.skfId]?.amount ?? row.finalAmount} onChange={(e) => updateOverride(row.skfId, { amount: Number(e.target.value || 0), reason: "Student-specific amount" })} className={baseInputClass()} />
                 <div className="flex gap-[4px] sm:gap-[8px]">
-                  <button type="button" onClick={() => updateOverride(row.skfId, { included: !overrides[row.skfId]?.included, excluded: false, waived: false, reason: "Manually included for event fee" })} className={`flex-1 rounded-lg border px-[4px] sm:px-[8px] py-[8px] text-[10px] sm:text-xs ${overrides[row.skfId]?.included ? "border-[color:var(--color-accent-border)] bg-[color:var(--color-well)] text-[color:var(--color-text)]" : "border-[color:var(--color-hairline)] text-[color:var(--color-text-dim)] hover:text-[color:var(--color-text)] hover:border-[color:var(--color-hairline)]"}`}>Include</button>
-                  <button type="button" onClick={() => updateOverride(row.skfId, { excluded: !overrides[row.skfId]?.excluded, included: false, waived: false, reason: "Excluded from event fee" })} className={`flex-1 rounded-lg border px-[4px] sm:px-[8px] py-[8px] text-[10px] sm:text-xs ${overrides[row.skfId]?.excluded ? "border-[color:var(--color-hairline-strong)] bg-[color:var(--color-panel-strong)] text-[color:var(--color-text)]" : "border-[color:var(--color-hairline)] text-[color:var(--color-text-dim)] hover:text-[color:var(--color-text)] hover:border-[color:var(--color-hairline)]"}`}>Exclude</button>
-                  <button type="button" onClick={() => updateOverride(row.skfId, { waived: !overrides[row.skfId]?.waived, excluded: false, included: false, amount: 0, reason: "Waived from event fee" })} className={`flex-1 rounded-lg border px-[4px] sm:px-[8px] py-[8px] text-[10px] sm:text-xs ${overrides[row.skfId]?.waived ? "border-[color:var(--color-accent-border)] bg-[color:var(--color-well)] text-[color:var(--color-text)]" : "border-[color:var(--color-hairline)] text-[color:var(--color-text-dim)] hover:text-[color:var(--color-text)] hover:border-[color:var(--color-hairline)]"}`}>Waive</button>
+                  <button type="button" aria-pressed={Boolean(overrides[row.skfId]?.included)} onClick={() => updateOverride(row.skfId, { included: !overrides[row.skfId]?.included, excluded: false, waived: false, reason: "Manually included for event fee" })} className={`flex-1 rounded-lg border px-[4px] sm:px-[8px] py-[8px] text-[10px] sm:text-xs ${overrides[row.skfId]?.included ? "border-[color:var(--color-accent-border)] bg-[color:var(--color-well)] text-[color:var(--color-text)]" : "border-[color:var(--color-hairline)] text-[color:var(--color-text-dim)] hover:text-[color:var(--color-text)] hover:border-[color:var(--color-hairline)]"}`}>Include</button>
+                  <button type="button" aria-pressed={Boolean(overrides[row.skfId]?.excluded)} onClick={() => updateOverride(row.skfId, { excluded: !overrides[row.skfId]?.excluded, included: false, waived: false, reason: "Excluded from event fee" })} className={`flex-1 rounded-lg border px-[4px] sm:px-[8px] py-[8px] text-[10px] sm:text-xs ${overrides[row.skfId]?.excluded ? "border-[color:var(--color-hairline-strong)] bg-[color:var(--color-panel-strong)] text-[color:var(--color-text)]" : "border-[color:var(--color-hairline)] text-[color:var(--color-text-dim)] hover:text-[color:var(--color-text)] hover:border-[color:var(--color-hairline)]"}`}>Exclude</button>
+                  <button type="button" aria-pressed={Boolean(overrides[row.skfId]?.waived)} onClick={() => updateOverride(row.skfId, { waived: !overrides[row.skfId]?.waived, excluded: false, included: false, amount: 0, reason: "Waived from event fee" })} className={`flex-1 rounded-lg border px-[4px] sm:px-[8px] py-[8px] text-[10px] sm:text-xs ${overrides[row.skfId]?.waived ? "border-[color:var(--color-accent-border)] bg-[color:var(--color-well)] text-[color:var(--color-text)]" : "border-[color:var(--color-hairline)] text-[color:var(--color-text-dim)] hover:text-[color:var(--color-text)] hover:border-[color:var(--color-hairline)]"}`}>Waive</button>
                 </div>
               </div>
             ))}
@@ -2000,8 +2052,8 @@ function ResultsStep({
     return (
       <section className="surface-card p-[16px]">
         <h2 className="surface-title">Examination results</h2>
-        <p className="surface-meta mb-[12px]">Record assessments, request independent approval and issue certificates in the examination workspace.</p>
-        <Link href={`/examinations/${encodeURIComponent(selectedEvent.event.id)}`} className="btn-primary">Open examination</Link>
+        <p className="surface-meta mb-[12px]">Record assessments and request independent approval here. Manage registrations and issuance in Academy → Certificates.</p>
+        <Link href={`/examinations/${encodeURIComponent(selectedEvent.event.id)}?year=${selectedEvent.event.date.slice(0,4)}`} className="btn-primary">Open examination</Link>
       </section>
     );
   }
@@ -2181,8 +2233,7 @@ function CertificateWorkflowPanel({
   onRefresh: () => void;
 }) {
   const certificates = summary?.certificates || [];
-  const hasDrafts = certificates.some((certificate) => certificate.status === "draft");
-  const canPublish = certificates.length > 0 && (hasDrafts || (summary?.issuedCount || 0) < certificates.length);
+  const canPublish = certificates.some((certificate) => !["revoked", "void", "superseded"].includes(certificate.status));
   const isPreparing = busy === "prepare";
   const isPublishing = busy === "publish";
   const isLoading = busy === "load";
@@ -2215,7 +2266,7 @@ function CertificateWorkflowPanel({
             className="rounded-lg border border-[color:var(--color-accent-border)] bg-[color:var(--color-well)] px-[12px] py-[8px] text-xs font-semibold text-[color:var(--color-text)] hover:border-[color:var(--color-accent-border)] disabled:cursor-not-allowed disabled:opacity-50 flex items-center justify-center gap-[8px]"
           >
             {isPreparing ? <Loader2 className="h-[16px] w-[16px] animate-spin" /> : <QrCode className="h-[16px] w-[16px]" />}
-            Prepare QR
+            Reserve identities
           </button>
           <button
             type="button"
@@ -2224,7 +2275,7 @@ function CertificateWorkflowPanel({
             className="rounded-lg border border-[color:var(--color-accent-border)] bg-[color:var(--color-well)] px-[12px] py-[8px] text-xs font-semibold text-[color:var(--color-text)] hover:border-[color:var(--color-accent-border)] disabled:cursor-not-allowed disabled:opacity-50 flex items-center justify-center gap-[8px]"
           >
             {isPublishing ? <Loader2 className="h-[16px] w-[16px] animate-spin" /> : <ShieldCheck className="h-[16px] w-[16px]" />}
-            Publish Certs
+            Export QR ZIP
           </button>
           <button
             type="button"
@@ -2255,7 +2306,7 @@ function CertificateWorkflowPanel({
               </div>
 
               <a
-                href={certificate.qrDownloadUrl}
+                href={`/api/feetrack/certificates/qr/${encodeURIComponent(certificate.certificateNumber)}`}
                 className="rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] py-[8px] text-xs font-semibold text-[color:var(--color-text)] hover:border-[color:var(--color-hairline)] hover:text-[color:var(--color-text)] flex items-center justify-center gap-[8px]"
                 target="_blank"
                 rel="noreferrer"

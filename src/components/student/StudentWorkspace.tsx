@@ -31,7 +31,7 @@ import { formatINR } from "@/lib/money";
 import { formatPoints } from "@/lib/ranking-admin-helpers";
 import { beltColorKey, beltLabel } from "@/lib/belt-registry";
 import { canWriteFinance, normalizeRole } from "@/lib/navigation";
-import { feeRosterHref } from "@/lib/fee-roster-link";
+import { feeWorkspaceHref } from "@/lib/fee-workspace-link";
 import { buildStudentProfilePatch } from "@/lib/student-profile-edit";
 import {
   fetchLegacyDiagnostics,
@@ -139,11 +139,13 @@ function EmptyLine({ children }: { children: React.ReactNode }) {
 export default function StudentWorkspace({
   skfId,
   initialSection = "overview",
+  initialYear,
   role = "",
   canEditProfile = false,
 }: {
   skfId: string;
   initialSection?: Section;
+  initialYear?: number;
   role?: string;
   canEditProfile?: boolean;
 }) {
@@ -157,7 +159,7 @@ export default function StudentWorkspace({
   }, [skfId]);
 
   const thisYear = getCurrentFeeYear();
-  const [financeYear, setFinanceYear] = useState(thisYear);
+  const [financeYear, setFinanceYear] = useState(initialYear ?? thisYear);
 
   const [profile, setProfile] = useState<StudentProfile | null>(null);
   const [profileLoading, setProfileLoading] = useState(true);
@@ -443,7 +445,7 @@ export default function StudentWorkspace({
   const eventRows = finance?.events ?? [];
 
   const paymentHref = canWriteFinance(role)
-    ? feeRosterHref(profile.branch, getCurrentFeeMonth(), thisYear, profile.skfId)
+    ? feeWorkspaceHref({branch:profile.branch,month:getCurrentFeeMonth(),year:thisYear,studentId:profile.skfId,returnTo:`/student-workspace/${encodeURIComponent(profile.skfId)}?section=finance`})
     : null;
 
   return (
@@ -638,6 +640,13 @@ export default function StudentWorkspace({
                           </span>
                           <span className="flex items-center gap-[8px]">
                             {feeStatusPill(entry)}
+                            {canWriteFinance(role) && entry.monthIndex !== null && !entry.receiptId && (
+                              <Link className="btn-ghost" href={feeWorkspaceHref({
+                                branch: entry.branch, studentId: profile.skfId, feeRecordId: entry.id,
+                                feeType: entry.feeType, month: entry.monthIndex, year: entry.year,
+                                returnTo: `/student-workspace/${encodeURIComponent(profile.skfId)}?section=finance&year=${entry.year}`,
+                              })}>Manage fee</Link>
+                            )}
                             {entry.receiptId ? (
                               <a
                                 href={`/api/feetrack/receipts/${encodeURIComponent(entry.receiptId)}`}

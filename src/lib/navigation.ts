@@ -35,7 +35,7 @@ export type NavigationGroup =
   | "Management"
   | "Workspace";
 
-export type NavAccess = "everyone" | "operator" | "manager";
+export type NavAccess = "everyone" | "operator" | "manager" | "certificate";
 
 export type NavigationTile = {
   key: string;
@@ -119,7 +119,7 @@ export const DESTINATION_TILES: NavigationTile[] = [
     group: "Primary",
     primary: true,
     mobile: true,
-    match: ["/events", "/tournaments", "/examinations", "/blackbelt", "/recognition", "/notification-timeline"],
+    match: ["/events", "/tournaments", "/examinations", "/recognition", "/notification-timeline"],
   },
   {
     key: "academy", href: "/academy", label: "Academy", title: "Academy",
@@ -149,6 +149,18 @@ export const DESTINATION_TILES: NavigationTile[] = [
     more: true,
     access: "manager",
     match: ["/management"],
+  },
+  {
+    key: "certificates",
+    href: "/academy/certificates",
+    label: "Certificates",
+    title: "Certificates",
+    description: "Registry, templates, reservations and issuance",
+    icon: ShieldCheck,
+    group: "Management",
+    more: true,
+    access: "certificate",
+    match: ["/academy/certificates"],
   },
 
   /* Contextual destinations — visible below the six workspaces. */
@@ -254,18 +266,6 @@ export const DESTINATION_TILES: NavigationTile[] = [
     match: ["/examinations"],
   },
   {
-    key: "blackbelt",
-    href: "/blackbelt",
-    label: "Black belt",
-    title: "Black belt programme",
-    description: "Readiness, candidates and programme results",
-    icon: ShieldCheck,
-    group: "Events",
-    more: true,
-    access: "operator",
-    match: ["/blackbelt", "/recognition"],
-  },
-  {
     key: "rankings",
     href: "/rankings",
     label: "Rankings",
@@ -367,13 +367,12 @@ export const MORE_TILES = DESTINATION_TILES.filter((tile) => tile.more);
 
 /**
  * Secondary sidebar groups. Entity routes that already live *inside* a
- * workspace (tournaments, examinations, black belt, the student workspace) are
+ * workspace (tournaments, examinations, the student workspace) are
  * intentionally absent so the sidebar never re-fragments a unified workspace.
  */
 const SIDEBAR_EXCLUDED = new Set([
   "tournaments",
   "examinations",
-  "blackbelt",
   "student-workspace",
   "insights",
 ]);
@@ -401,12 +400,17 @@ export function normalizeRole(role?: string | null) {
   return String(role || "").trim().toLowerCase();
 }
 
-/** Management tools are admin-only; operators can run events and admissions. */
+/**
+ * Management tools are admin-only; operators can run events and admissions.
+ * Certificate management mirrors the backend authority: admin or instructor,
+ * never finance-only staff.
+ */
 export function canAccess(access: NavAccess | undefined, role?: string | null) {
   if (!access || access === "everyone") return true;
   const normalized = normalizeRole(role);
   if (normalized === "admin") return true;
   if (access === "manager") return false;
+  if (access === "certificate") return normalized === "instructor";
   return normalized === "instructor" || normalized === "fee_manager";
 }
 

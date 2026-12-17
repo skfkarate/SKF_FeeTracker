@@ -1,5 +1,6 @@
 "use client";
 
+import { normalizeFeeYear } from "@/lib/fee-year";
 import { Suspense } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 
@@ -35,7 +36,7 @@ function ExaminationDetailContent() {
 
   return (
     <PageShell hud={{ title: "Examination", backHref: "/events" }}>
-      <ExaminationWorkspace eventId={eventId} role={role} initialSection={searchParams.get("section") === "approval" ? "approval" : "overview"} />
+      <ExaminationWorkspace key={`${user}:${eventId}:${searchParams}`} year={normalizeFeeYear(searchParams.get("year"))} eventId={eventId} role={role} initialSection={searchParams.get("section") === "approval" ? "approval" : "overview"} />
     </PageShell>
   );
 }

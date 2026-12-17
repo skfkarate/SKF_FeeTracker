@@ -32,9 +32,9 @@
 
   /* Type */
   --text-primary: #202723;
-  --text-secondary: #606861;
-  --text-tertiary: #606861;
-  --text-muted: #606861;
+  --text-secondary: #525c55;
+  --text-tertiary: #525c55;
+  --text-muted: #525c55;
 
   /* Compatibility aliases for existing component token names. */
   --bg: var(--bg-base);
@@ -59,14 +59,14 @@
 
   /* Semantic states — always paired with a label, never colour alone. */
   --birthday: #79658f;
-  --status-paid-text: #39745c;
+  --status-paid-text: #286448;
   --status-paid-fill: rgba(105, 198, 160, 0.11);
   --status-paid-outline: rgba(105, 198, 160, 0.26);
-  --status-paid-solid: #39745c;
-  --status-pending-text: #8a612c;
+  --status-paid-solid: #286448;
+  --status-pending-text: #765022;
   --status-pending-fill: rgba(214, 180, 117, 0.11);
   --status-pending-outline: rgba(214, 180, 117, 0.28);
-  --status-pending-solid: #8a612c;
+  --status-pending-solid: #765022;
   --status-partial-text: var(--status-pending-text);
   --status-partial-fill: var(--status-pending-fill);
   --status-partial-outline: var(--status-pending-outline);
@@ -467,7 +467,7 @@ textarea {
   background: var(--text-primary);
   color: var(--btn-primary-fg);
   border: 1px solid rgba(255, 255, 255, 0.55);
-  box-shadow: 0 2px 0 #52525b, 0 6px 14px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  box-shadow: var(--shadow-1);
   transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
 }
 
@@ -479,7 +479,7 @@ textarea {
 .coin-action:hover {
   filter: brightness(1.06);
   transform: translateY(-1px);
-  box-shadow: 0 3px 0 #52525b, 0 8px 18px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  box-shadow: var(--shadow-2);
 }
 
 .coin-action:active {
@@ -491,7 +491,7 @@ textarea {
   height: 6px;
   flex: 1;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--border);
   transition: background 0.2s ease, box-shadow 0.2s ease;
 }
 
@@ -556,8 +556,10 @@ textarea {
 }
 
 /* Inputs and controls */
-.input-minimal {
+.input-minimal,
+.field-input {
   width: 100%;
+  min-width: 0;
   min-height: 44px;
   background: var(--well);
   border: 1px solid var(--border-control);
@@ -569,24 +571,29 @@ textarea {
   transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
 }
 
-.input-minimal:hover:not(:focus):not(:disabled) {
+.input-minimal:hover:not(:focus):not(:disabled),
+.field-input:hover:not(:focus):not(:disabled) {
   border-color: var(--text-muted);
 }
 
-.input-minimal:focus {
+.input-minimal:focus,
+.field-input:focus {
   border-color: var(--text-secondary);
 }
 
-.input-minimal::placeholder {
+.input-minimal::placeholder,
+.field-input::placeholder {
   color: var(--text-tertiary);
 }
 
-.input-minimal:disabled {
+.input-minimal:disabled,
+.field-input:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
 
-select.input-minimal {
+select.input-minimal,
+select.field-input {
   appearance: none;
   background-image: linear-gradient(45deg, transparent 50%, var(--text-muted) 50%), linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
   background-position: calc(100% - 18px) calc(50% - 2px), calc(100% - 12px) calc(50% - 2px);
@@ -619,6 +626,10 @@ select.input-minimal {
 
 .btn-primary,
 .btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   min-height: 44px;
   border-radius: var(--radius-input);
   font-size: 0.875rem;
@@ -654,9 +665,35 @@ select.input-minimal {
 
 .btn-ghost {
   background: var(--surface-raised);
+  border: 1px solid var(--border-control);
+  color: var(--text-secondary);
+  padding: 0.65rem 0.9rem;
+}
+
+/* Certificate workspace secondary controls. These are real tap targets, not
+   inline text links, so keep them at the same minimum height as primary. */
+.btn-secondary {
+  min-height: 44px;
+  border-radius: var(--radius-input);
+  font-size: 0.875rem;
+  font-weight: 650;
+  cursor: pointer;
+  background: var(--surface-raised);
   border: 1px solid var(--border-subtle);
   color: var(--text-secondary);
   padding: 0.65rem 0.9rem;
+  transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease, opacity 0.2s ease;
+}
+
+.btn-secondary:hover {
+  border-color: var(--border-strong);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-primary);
+}
+
+.btn-secondary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .btn-ghost:hover {
@@ -1561,6 +1598,11 @@ select.input-minimal {
     min-inline-size: 0;
     min-block-size: 44px;
   }
+  /* Blurring an input can restore the fixed bar between pointerdown and
+     pointerup. Keep the release on the form control that received the press. */
+  .app-frame:has(.app-main :is(button, a, select, label):active) .mobile-nav {
+    pointer-events: none;
+  }
   .app-frame:has(:is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea):focus) .mobile-nav {
     visibility: hidden;
   }
@@ -1683,7 +1725,7 @@ select.input-minimal {
 .desk-only { display: none; }
 @media (min-width: 768px) { .desk-only { display: initial; } .mob-only { display: none !important; } }
 
-/* Keep native selects and date fields legible in dark mode. */
+/* Native controls use the same linen palette. */
 select, option { color-scheme: light; }
 
 /* Sign-in uses the same surfaces and alignment as the application. */
@@ -1815,7 +1857,7 @@ select, option { color-scheme: light; }
 .today-heading { display: flex; align-items: end; justify-content: space-between; gap: 12px; }
 .today-date { margin-bottom: 4px; font-size: 13px; line-height: 1.4; color: var(--text-secondary); }
 .today-payment { display: inline-flex; min-height: 48px; align-items: center; justify-content: center; gap: 8px; }
-select.today-branch { width: auto; max-width: 56%; min-height: 44px; padding-inline: 12px 28px; border-color: var(--border); background-color: var(--surface-base); }
+select.today-branch { width: 150px; flex-shrink: 0; max-width: 56%; min-height: 44px; padding-inline: 12px 28px; border-color: var(--border-control); background-color: var(--surface-base); }
 .today-collections, .ledger-hero {
   --text-primary: #f7f6f0; --text-secondary: #bdc9bf; --surface-base: #26312c;
   --border: #49564d; --surface-selected: #505e54; --status-paid-solid: #9ac8ae;
@@ -1943,3 +1985,8 @@ select.today-branch { width: auto; max-width: 56%; min-height: 44px; padding-inl
 
 /* Standalone text actions retain the same touch target as other controls. */
 button.text-link { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; }
+
+@media (max-width: 374px) {
+  .today-heading { flex-wrap: wrap; align-items: start; }
+  select.today-branch { width: 100%; max-width: none; }
+}

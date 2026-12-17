@@ -7,7 +7,6 @@ import {
   beltLabel,
   isKyuExamBelt,
   nextBeltKey,
-  requiresBlackBeltProgramme,
   resolveBelt,
 } from '@/lib/belt-registry'
 import {
@@ -69,9 +68,7 @@ describe('canonical belt registry', () => {
     expect(nextBeltKey('black')).toBe('')
   })
 
-  it('routes Brown I through the black-belt programme, not a kyu exam', () => {
-    expect(requiresBlackBeltProgramme('brown-i')).toBe(true)
-    expect(requiresBlackBeltProgramme('brown-ii')).toBe(false)
+  it('treats Black Belt / Dan as outside the automatic Kyu progression', () => {
     expect(isKyuExamBelt('brown-i')).toBe(true)
     expect(isKyuExamBelt('black')).toBe(false)
   })

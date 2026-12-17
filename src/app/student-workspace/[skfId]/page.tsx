@@ -1,5 +1,7 @@
 "use client";
 
+import { normalizeFeeYear } from "@/lib/fee-year";
+import { safeFeeReturn } from "@/lib/fee-workspace-link";
 import { Suspense } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 
@@ -38,7 +40,7 @@ function StudentWorkspaceContent() {
   // Back control returns to the same list instead of a reset one. Only the
   // student-workspace path is accepted, so this cannot become an open redirect.
   const from = searchParams.get("from") || "";
-  const backHref = /^\/(?:students|student-workspace)(?:\?|$)/.test(from) ? from : "/students";
+  const backHref = safeFeeReturn(from) || "/students";
 
   if (checking) {
     return (
@@ -52,7 +54,7 @@ function StudentWorkspaceContent() {
 
   return (
     <PageShell hud={{ title: "Student", backHref }}>
-      <StudentWorkspace skfId={skfId} initialSection={searchParams.get("section") === "finance" ? "finance" : "overview"} role={role} canEditProfile={capabilities.canEditStudentProfile} />
+      <StudentWorkspace initialYear={normalizeFeeYear(searchParams.get("year"))} skfId={skfId} initialSection={searchParams.get("section") === "finance" ? "finance" : "overview"} role={role} canEditProfile={capabilities.canEditStudentProfile} />
     </PageShell>
   );
 }

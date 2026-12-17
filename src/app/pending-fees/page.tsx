@@ -40,6 +40,7 @@ import {
 import { FEE_START_YEAR, normalizeFeeMonth, normalizeFeeYear, shiftFeePeriod } from "@/lib/fee-year";
 import { formatINR, formatIndianNumber } from "@/lib/money";
 import { feeRosterBranch, isGlobalBranchScope } from "@/lib/fee-roster-link";
+import { feeWorkspaceHref } from "@/lib/fee-workspace-link";
 import { startOfToday } from "@/lib/timeline";
 
 type BranchFilter = "Overall" | "MPSC" | "Herohalli";
@@ -489,11 +490,11 @@ function PendingFeesContent({ searchParams }: { searchParams: Pick<URLSearchPara
                 </a>
               ) : null}
               <Link
-                href={`/students/${previewStudent.branch}/${encodeURIComponent(previewStudent.id)}?month=${previewDue?.monthIndex ?? month}&year=${previewDue?.year ?? feeYear}`}
+                href={feeWorkspaceHref({branch:previewStudent.branch,studentId:previewStudent.id,feeRecordId:previewDue?.sourceId,month:previewDue?.monthIndex ?? month,year:previewDue?.year ?? feeYear,action:"collect",returnTo:`/pending-fees?branch=${branch}&month=${month}&year=${feeYear}`})}
                 className="tap-target inline-flex items-center gap-[8px] rounded-[var(--radius-row)] border border-[color:var(--color-hairline)] bg-[color:var(--color-well)] px-[12px] text-xs text-[color:var(--color-text)]"
               >
                 <ArrowRight className="h-[16px] w-[16px]" />
-                Profile
+                Manage fees
               </Link>
               <Link
                 href={`/student-workspace/${encodeURIComponent(previewStudent.id)}`}

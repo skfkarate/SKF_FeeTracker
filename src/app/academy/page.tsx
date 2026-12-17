@@ -15,7 +15,7 @@ const sections = [
   { title: "Communication", keys: ["messages", "birthdays"] },
   {
     title: "Administration",
-    keys: ["management", "timetable", "shop", "media", "insights", "activity"],
+    keys: ["certificates", "management", "timetable", "shop", "media", "insights", "activity"],
   },
 ];
 

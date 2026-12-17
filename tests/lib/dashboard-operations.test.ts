@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import type { EventCollectionItem, ShopOrder } from "@/lib/api";
 import {
   buildActionQueue,
-  countBlackBeltAttention,
   countEventsWithUnpublishedResults,
   countOrdersNeedingAction,
   isExaminationEvent,
@@ -89,16 +88,6 @@ describe("dashboard operations", () => {
     expect(countOrdersNeedingAction(orders)).toBe(3);
   });
 
-  it("counts black belt candidates needing attention", () => {
-    expect(
-      countBlackBeltAttention([
-        { readiness: "attention_needed" },
-        { readiness: "ready" },
-        { readiness: "attention_needed" },
-      ]),
-    ).toBe(2);
-  });
-
   it("builds an action queue in priority order and skips empty buckets", () => {
     const queue = buildActionQueue({
       eventItems: [
@@ -108,7 +97,6 @@ describe("dashboard operations", () => {
       paymentProofs: 2,
       admissions: 0,
       orders: 1,
-      blackBeltAttention: 3,
     });
 
     expect(queue.map((item) => item.key)).toEqual([
@@ -116,7 +104,6 @@ describe("dashboard operations", () => {
       "event-fees",
       "results",
       "orders",
-      "black-belt",
     ]);
     expect(queue.find((item) => item.key === "event-fees")?.value).toContain("2,500");
   });
@@ -129,7 +116,6 @@ describe("dashboard operations", () => {
         paymentProofs: 0,
         admissions: null,
         orders: 0,
-        blackBeltAttention: 0,
       }),
     ).toEqual([]);
   });

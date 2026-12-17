@@ -31,7 +31,6 @@ export type ActionQueueInput = {
   paymentProofs: number | null;
   admissions: number | null;
   orders: number | null;
-  blackBeltAttention: number | null;
 };
 
 const CLOSED_EVENT_STATUSES = new Set(["completed", "archived", "cancelled", "canceled"]);
@@ -132,16 +131,17 @@ export async function examinationApprovalQueue(events: EventCollectionItem[], br
       !event.isResultsPublished && !event.resultsAppliedAt &&
       !["cancelled", "canceled", "archived", "draft"].includes(event.status.toLowerCase());
   });
-  const ids = [...new Set(exams.flatMap(({ event }) => event.participants
-    .filter((person) => !person.registrationWithdrawn && person.registrationAttendance !== "absent" &&
-      (branch === "Overall" || feeRosterBranch(person.branchName || event.hostingBranch) === branch))
-    .map((person) => person.skfId).filter(Boolean)))];
+  const roster = new Map(exams.map(({event})=>[event.id,new Set(event.participants.filter(person=>
+    !person.registrationWithdrawn && person.registrationAttendance !== "absent" &&
+    (branch === "Overall" || feeRosterBranch(person.branchName || event.hostingBranch) === branch)
+  ).map(person=>person.skfId).filter(Boolean))]));
+  const ids = [...new Set([...roster.values()].flatMap(group=>[...group]))];
   const counts = new Map<string, number>();
   for (let index = 0; index < ids.length; index += 4) {
     const histories = await Promise.all(ids.slice(index, index + 4).map(listGradingAttempts));
     for (const history of histories) {
       for (const attempt of history.attempts) {
-        if (!attempt.eventId || attempt.appliedToQualification || !attempt.awardedBelt ||
+        if (!attempt.eventId || !roster.get(attempt.eventId)?.has(attempt.skfId) || attempt.appliedToQualification || !attempt.awardedBelt ||
           !attempt.resultStatus.toLowerCase().startsWith("pass") ||
           (history.promotions ?? []).some((item) => item.attemptKey === attempt.attemptKey &&
             ["approved", "awarded"].includes(item.promotionState))) continue;
@@ -160,12 +160,6 @@ export async function examinationApprovalQueue(events: EventCollectionItem[], br
 
 export function countOrdersNeedingAction(orders: ShopOrder[]) {
   return orders.filter((order) => SHOP_ORDER_ACTION_STATUSES.has(order.status)).length;
-}
-
-export function countBlackBeltAttention(
-  candidates: Array<{ readiness: string }>,
-) {
-  return candidates.filter((candidate) => candidate.readiness === "attention_needed").length;
 }
 
 export function buildActionQueue(input: ActionQueueInput): ActionQueueItem[] {
@@ -226,17 +220,6 @@ export function buildActionQueue(input: ActionQueueInput): ActionQueueItem[] {
       value: String(input.orders),
       valueLabel: "to action",
       href: "/shop",
-    });
-  }
-
-  if (input.blackBeltAttention !== null && input.blackBeltAttention > 0) {
-    items.push({
-      key: "black-belt",
-      label: "Black belt readiness",
-      detail: "Candidates flagged as attention needed",
-      value: String(input.blackBeltAttention),
-      valueLabel: "candidates",
-      href: "/blackbelt",
     });
   }
 

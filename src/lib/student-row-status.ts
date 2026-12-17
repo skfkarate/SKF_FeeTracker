@@ -18,14 +18,6 @@ export function getStudentRowStatus(student: Student): StudentRowStatus {
   const monthStatus = normalizeFeeStatus(student.monthStatus);
 
   if (isPaidStudentPayment(student)) {
-    if (student.isExamInstallment) {
-      return {
-        word: "Paid",
-        statusLabel: "Fee paid by installment; no receipt.",
-        tone: "paid",
-      };
-    }
-
     if (student.receiptId?.trim()) {
       return {
         word: "Paid",
@@ -41,12 +33,16 @@ export function getStudentRowStatus(student: Student): StudentRowStatus {
     };
   }
 
-  if (monthStatus === "pending verification") {
+  if (monthStatus === "pending verification" || monthStatus === "pending_verification") {
     return {
       word: "Verifying",
       statusLabel: "Payment proof waiting for review.",
       tone: "pending",
     };
+  }
+
+  if (monthStatus === "n/a" || monthStatus === "waived") {
+    return { word: "Exempt", statusLabel: "No monthly fee is due.", tone: "neutral" };
   }
 
   if (monthStatus === "break") {

@@ -38,25 +38,19 @@ describe("getStudentRowStatus", () => {
     });
   });
 
-  it("distinguishes installment and receipt-unavailable paid rows", () => {
+  it("describes paid rows whose receipt is unavailable", () => {
     expect(
       getStudentRowStatus({
         ...baseStudent,
         paid: true,
         monthStatus: "Paid",
-        isExamInstallment: true,
         receiptId: null,
       }),
-    ).toMatchObject({ word: "Paid", tone: "paid" });
-
-    expect(
-      getStudentRowStatus({
-        ...baseStudent,
-        paid: true,
-        monthStatus: "Paid",
-        receiptId: null,
-      }).statusLabel,
-    ).toBe("Fee paid; receipt unavailable.");
+    ).toEqual({
+      word: "Paid",
+      statusLabel: "Fee paid; receipt unavailable.",
+      tone: "paid",
+    });
   });
 
   it("keeps the status word aligned with the rendered payment orb", () => {

@@ -1,3 +1,4 @@
+import { DAN_QUALIFICATIONS } from './dan-qualifications';
 /**
  * Canonical SKF belt registry for FeeTrack.
  *
@@ -99,12 +100,12 @@ export function nextBeltKey(value?: string | null): string {
   return BELT_REGISTRY.find((belt) => belt.order === current.belt.order + 1)?.key ?? '';
 }
 
-/** Brown I may only progress through the authorized Black Belt programme. */
-export function requiresBlackBeltProgramme(value?: string | null): boolean {
-  return beltKey(value) === 'brown-i';
-}
-
 export function isKyuExamBelt(value?: string | null): boolean {
   const key = beltKey(value);
   return Boolean(key) && key !== 'black';
+}
+
+/** Explicit event classification selects options; names never grant eligibility. */
+export function examinationQualificationChoices(category?: 'C' | 'D' | null) {
+  return category === 'D' ? DAN_QUALIFICATIONS : KYU_EXAM_BELTS;
 }

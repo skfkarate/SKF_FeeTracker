@@ -44,6 +44,8 @@
     "browserslist": "4.29.0",
     "fast-uri": "3.1.9",
     "source-map-js": "1.2.2",
+    "fflate": "0.8.4",
+    "minimatch@11": "11.0.13",
     "sharp": "0.35.5",
     "baseline-browser-mapping": "2.11.24",
     "@opentelemetry/core": "2.12.0",
@@ -54,7 +56,6 @@
     "brace-expansion@1": "1.1.21",
     "@eslint/eslintrc": {
       "js-yaml": "4.3.2"
-    },
-    "minimatch@11": "11.0.13"
+    }
   }
 }
